@@ -9,7 +9,6 @@ export default {
     const owner = await guild.fetchOwner().catch(() => null);
     const channels = guild.channels.cache;
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Server Overview')
-      .setThumbnail(guild.iconURL({ extension: 'png', size: 256 }))
       .addFields(
         { name: 'Server', value: guild.name, inline: true },
         { name: 'Server ID', value: guild.id, inline: true },
@@ -22,7 +21,8 @@ export default {
         { name: 'Created', value: '<t:' + Math.floor(guild.createdTimestamp / 1000) + ':F>', inline: false },
         { name: 'Verification', value: String(guild.verificationLevel), inline: true }
       ).setTimestamp();
-    if (guild.iconURL()) embed.setImage(guild.iconURL({ extension: 'png', size: 512 }));
+    const icon = guild.iconURL({ extension: 'png', size: 512 });
+    if (icon) embed.setThumbnail(icon);
     return i.reply({ embeds: [embed], ephemeral: true });
   }
 };
