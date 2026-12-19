@@ -29,6 +29,7 @@ export default {
     const config = service.get(i.guildId, 'welcome');
     if (sub === 'status') return i.reply({ content: config ? 'Welcome: ' + (config.enabled ? 'ENABLED' : 'DISABLED') + '\nChannel: <#' + config.channel_id + '>\nBanner: ' + (config.banner_url ? 'Configured' : 'None') + '\nText: ' + config.template : 'Welcome messages are not configured.', ephemeral: true });
     if (!config || !config.enabled) return i.reply({ content: 'Configure welcome messages first with /welcome setup.', ephemeral: true });
-    return i.reply({ ...buildMemberMessage(i.member, config, 'welcome'), ephemeral: true });
+    const member = await i.guild.members.fetch(i.user.id);
+    return i.reply({ ...buildMemberMessage(member, config, 'welcome'), ephemeral: true });
   }
 };
