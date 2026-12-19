@@ -55,7 +55,7 @@ export function registerReactionRoleListeners(client) {
         guild.members.fetchMe(),
         guild.members.fetch(user.id)
       ]);
-      if (!isSelfAssignableRole(role, botMember) || !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
+      if (!isSelfAssignableRole(role, botMember, client.database) || !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
       if (adding && !member.roles.cache.has(role.id)) {
         await member.roles.add(role, 'DEMON reaction role assignment');
         void sendGuildLog(client, guild.id, 'roles', { content: `Reaction role added: ${role} to <@${user.id}>.` });
