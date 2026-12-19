@@ -45,7 +45,7 @@ export default {
   const t=svc.getByChannel(i.channelId,i.guildId);
   if(!t)return i.reply({content:'This channel is not a registered DEMON ticket.',ephemeral:true});
   const s=svc.getSettings(i.guildId),staff=i.memberPermissions.has(manage)||(s?.support_role_id&&i.member.roles.cache.has(s.support_role_id));
-  if(sub==='claim'){if(!staff)return i.reply({content:'Only support staff can claim tickets.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket is closed.',ephemeral:true});svc.claim(t.ticket_id,i.guildId,i.user.id);await i.reply({content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});return;}
+  if(sub==='claim'){if(!staff)return i.reply({content:'Only support staff can claim tickets.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket is closed.',ephemeral:true});if(!svc.claim(t.ticket_id,i.guildId,i.user.id))return i.reply({content:'Ticket could not be claimed. It may have just been closed.',ephemeral:true});await i.reply({content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});return;}
   if(sub==='assign'){
    if(!staff)return i.reply({content:'Only support staff can assign tickets.',ephemeral:true});
    const member=i.options.getMember('member',true);
