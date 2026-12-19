@@ -74,9 +74,14 @@ export async function handlePrefixMessage(message,client,prefix){
   else if(category==='embeds'&&action==='embed')commandName='embed';
   else if(category==='tickets'&&action==='ticket')commandName='ticket';
   else if(!['backup','rules','verification'].includes(category)&&!CATEGORIES[category]?.includes(action))return message.reply('Unknown category/action. Use d!help.');
-  const command=client.legacyCommands.get(commandName);
+  let command=client.legacyCommands.get(commandName);
   if(!command)return message.reply('Command unavailable.');
-  const json=command.data.toJSON();
+  let json=command.data.toJSON();
+  if(nested&&!json.options?.some(o=>o.type===1&&o.name===nested)){
+    commandName=nested;nested=null;command=client.legacyCommands.get(commandName);
+    if(!command)return message.reply('Command unavailable.');
+    json=command.data.toJSON();
+  }
   if(!nested&&json.options?.some(o=>o.type===1||o.type===2))nested=args.shift()?.toLowerCase();
   const nestedDef=nested?(json.options||[]).find(o=>o.type===1&&o.name===nested):null;
   if(nested&&!nestedDef)return message.reply('Unknown action: '+nested);
