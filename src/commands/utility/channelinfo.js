@@ -7,7 +7,14 @@ export default {
   async execute(i) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     const channel = i.options.getChannel('channel', true);
-    const typeNames = Object.fromEntries(Object.entries(ChannelType).filter(([key]) => Number.isNaN(Number(key))).map(([key,value]) => [value,key]));
+    if (!channel.guild || channel.guild.id !== i.guildId) return i.reply({ content: 'Choose a channel from this server.', ephemeral: true });
+    const typeNames = {
+      [ChannelType.GuildText]: 'Text', [ChannelType.GuildVoice]: 'Voice',
+      [ChannelType.GuildCategory]: 'Category', [ChannelType.GuildAnnouncement]: 'Announcement',
+      [ChannelType.AnnouncementThread]: 'Announcement Thread', [ChannelType.PublicThread]: 'Public Thread',
+      [ChannelType.PrivateThread]: 'Private Thread', [ChannelType.GuildStageVoice]: 'Stage',
+      [ChannelType.GuildForum]: 'Forum', [ChannelType.GuildMedia]: 'Media'
+    };
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Channel Inspector')
       .addFields(
         { name: 'Channel', value: channel.toString(), inline: true },
