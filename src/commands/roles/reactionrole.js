@@ -35,7 +35,7 @@ export default {
     const role = i.options.getRole('role', true);
     const botMember = await i.guild.members.fetchMe();
     if (!isSelfAssignableRole(role, botMember)) return i.reply({ content: 'That role is unsafe for self-assignment or above the bot role.', ephemeral: true });
-    const permissions = channel.permissionsFor(botMember);
+    if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return i.reply({ content: 'DEMON needs Manage Roles permission.', ephemeral: true });\n    const permissions = channel.permissionsFor(botMember);
     if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.AddReactions])) {
       return i.reply({ content: 'I need View Channel, Read Message History and Add Reactions in the target channel.', ephemeral: true });
     }
