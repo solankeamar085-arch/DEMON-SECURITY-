@@ -1,41 +1,49 @@
-import { SlashCommandBuilder, EmbedBuilder, PermissionsBitField } from 'discord.js';
-import { createSecurityService } from '../../services/security.js';
-
-const choices = [
-  ['Anti-Nuke', 'anti_nuke'], ['Anti-Raid', 'anti_raid'], ['Anti-Bot', 'anti_bot'],
-  ['Anti-Spam', 'anti_spam'], ['Anti-Link', 'anti_link'], ['Anti-Phishing', 'anti_phishing'],
-  ['Anti-Webhook', 'anti_webhook'], ['Anti-Mass Mention', 'anti_mass_mention'],
-  ['Anti-Everyone/Here', 'anti_everyone'], ['Anti-Alt', 'anti_alt'], ['Anti-Scam']
-];
-
+import {SlashCommandBuilder,EmbedBuilder,PermissionsBitField} from 'discord.js';
+import {createSecurityService} from '../../services/security.js';
+import {sendGuildLog} from '../../services/logChannels.js';
+const choices=[['Anti-Nuke','anti_nuke'],['Anti-Raid','anti_raid'],['Anti-Bot','anti_bot'],['Anti-Spam','anti_spam'],['Anti-Link','anti_link'],['Anti-Phishing','anti_phishing'],['Anti-Webhook','anti_webhook'],['Anti-Mass Mention','anti_mass_mention'],['Anti-Everyone/Here','anti_everyone'],['Anti-Alt','anti_alt']];
+const canManage=i=>i.user.id===i.guild.ownerId||i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild);
 export default {
-  category: 'security',
-  data: new SlashCommandBuilder().setName('security').setDescription('Configure and inspect DEMON security modules.')
-    .addSubcommand(s => s.setName('status').setDescription('View security module status and recent incidents.'))
-    .addSubcommand(s => s.setName('module').setDescription('Enable or disable a security module.')
-      .addStringOption(o => o.setName('name').setDescription('Security module').setRequired(true)
-        .addChoices(...choices.map(([name, value]) => ({ name, value }))))
-      .addBooleanOption(o => o.setName('enabled').setDescription('Enable this module').setRequired(true))),
-  async execute(i, client) {
-    if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
-    const service = createSecurityService(client.database);
-    if (i.options.getSubcommand() === 'module') {
-      if (!i.memberPermissions.has(PermissionsBitField.Flags.ManageGuild) && i.user.id !== i.guild.ownerId) {
-        return i.reply({ content: 'You need Manage Server permission to change security settings.', ephemeral: true });
-      }
-      const name = i.options.getString('name', true);
-      const enabled = i.options.getBoolean('enabled', true);
-      service.setModule(i.guildId, name, enabled, i.user.id);
-      return i.reply({ content: `**${name}** is now **${enabled ? 'ENABLED' : 'DISABLED'}**. Detection is active only for implemented listeners; this setting does not promise automatic punishment.`, ephemeral: true });
-    }
-    const overview = service.getOverview(i.guildId);
-    const enabled = overview.modules.filter(m => m.enabled).map(m => m.key.replaceAll('_', ' '));
-    const recent = overview.incidents.slice(0, 5).map(row => `#${row.id} • **${row.severity.toUpperCase()}** • ${row.incident_type}`).join('\n');
-    const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Security Center')
-      .addFields(
-        { name: `Enabled modules (${enabled.length}/${overview.modules.length})`, value: enabled.length ? enabled.join(', ') : 'No modules enabled yet.' },
-        { name: 'Recent incidents', value: recent || 'No incidents recorded.' }
-      ).setFooter({ text: 'Detection and incident recording • Per-server settings' }).setTimestamp();
-    return i.reply({ embeds: [embed], ephemeral: true });
+ category:'security',
+ data:new SlashCommandBuilder().setName('security').setDescription('Configure and inspect DEMON security modules.')
+ .addSubcommand(s=>s.setName('status').setDescription('View enabled modules and recent incidents.'))
+ .addSubcommand(s=>s.setName('module').setDescription('Enable or disable a detection module.')
+  .addStringOption(o=>o.setName('name').setDescription('Security module').setRequired(true).addChoices(...choices.map(([name,value])=>({name,value}))))
+  .addBooleanOption(o=>o.setName('enabled').setDescription('Enable this module').setRequired(true)))
+ .addSubcommand(s=>s.setName('incidents').setDescription('Review recent security incidents.')
+  .addStringOption(o=>o.setName('status').setDescription('Incident status').addChoices({name:'Open',value:'open'},{name:'Closed',value:'closed'},{name:'All',value:'all'}))
+  .addIntegerOption(o=>o.setName('limit').setDescription('Number of incidents').setMinValue(1).setMaxValue(25)))
+ .addSubcommand(s=>s.setName('incident-close').setDescription('Mark an incident reviewed and closed.')
+  .addIntegerOption(o=>o.setName('id').setDescription('Incident ID').setRequired(true).setMinValue(1))),
+ async execute(i,client){
+  if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
+  const service=createSecurityService(client.database),sub=i.options.getSubcommand();
+  if(sub==='module'){
+   if(!canManage(i))return i.reply({content:'Manage Server or server-owner access is required.',ephemeral:true});
+   const name=i.options.getString('name',true),enabled=i.options.getBoolean('enabled',true);
+   service.setModule(i.guildId,name,enabled,i.user.id);
+   return i.reply({content:`**${name}** is now **${enabled?'ENABLED':'DISABLED'}**. This controls detection listeners only; it does not enable automatic punishment.`,ephemeral:true});
   }
+  if(sub==='incidents'){
+   if(!canManage(i))return i.reply({content:'Manage Server or server-owner access is required to review security incidents.',ephemeral:true});
+   const rows=service.listIncidents(i.guildId,{status:i.options.getString('status')||'open',limit:i.options.getInteger('limit')||10});
+   const desc=rows.length?rows.map(r=>`**#${r.id} • ${r.severity.toUpperCase()} • ${r.status.toUpperCase()}**\n${r.incident_type} • <t:${Math.floor(new Date(r.created_at+' UTC').getTime()/1000)}:R>${r.actor_id?'\nActor: <@'+r.actor_id+'>':''}`).join('\n\n').slice(0,3900):'No incidents match this filter.';
+   const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Security Incidents').setDescription(desc).setFooter({text:'Incident review only • No automatic punishment'}).setTimestamp();
+   return i.reply({embeds:[embed],ephemeral:true,allowedMentions:{parse:[]}});
+  }
+  if(sub==='incident-close'){
+   if(!canManage(i))return i.reply({content:'Only the server owner or a member with Manage Server can close incidents.',ephemeral:true});
+   const id=i.options.getInteger('id',true);
+   if(!service.closeIncident(i.guildId,id,i.user.id))return i.reply({content:'Incident not found in this server, or it is already closed.',ephemeral:true});
+   await sendGuildLog(client,i.guildId,'security',{content:`Security incident #${id} marked reviewed/closed by <@${i.user.id}>.`,allowedMentions:{users:[i.user.id]}});
+   return i.reply({content:`Security incident **#${id}** marked reviewed and closed. No moderation or server changes were performed.`,ephemeral:true});
+  }
+  const overview=service.getOverview(i.guildId),enabled=overview.modules.filter(m=>m.enabled).map(m=>m.key.replaceAll('_',' '));
+  const recent=overview.incidents.slice(0,5).map(r=>`#${r.id} • **${r.severity.toUpperCase()}** • ${r.incident_type} • ${r.status}`).join('\n');
+  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Security Center').addFields(
+   {name:`Enabled modules (${enabled.length}/${overview.modules.length})`,value:enabled.length?enabled.join(', '):'No modules enabled yet.'},
+   {name:'Recent incidents',value:recent||'No incidents recorded.'}
+  ).setFooter({text:'Detection and incident recording • Per-server settings'}).setTimestamp();
+  return i.reply({embeds:[embed],ephemeral:true});
+ }
 };
