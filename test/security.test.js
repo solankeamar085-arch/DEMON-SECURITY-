@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
-import { Events } from 'discord.js';
+import { Events, AuditLogEvent } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { registerSecurityListeners } from '../src/services/securityListeners.js';
@@ -93,6 +93,65 @@ test('anti-raid listener records one configurable join-burst incident without me
     assert.equal(details.recentNewAccounts, 3);
     assert.equal(details.detectionOnly, true);
     assert.equal(incidents.filter(row => row.incident_type === 'rapid_join_pattern').length, 1);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-nuke settings are validated, persisted and isolated by guild', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-config-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildA = '20000000000000001';
+    const guildB = '40000000000000001';
+    const actor = '50000000000000001';
+    assert.deepEqual(service.getNukeConfig(guildA), { threshold: 5, windowSeconds: 10 });
+    const config = service.setNukeConfig(guildA, { threshold: 3, windowSeconds: 20 }, actor);
+    assert.deepEqual(config, { threshold: 3, windowSeconds: 20 });
+    assert.deepEqual(service.getNukeConfig(guildA), config);
+    assert.deepEqual(service.getNukeConfig(guildB), { threshold: 5, windowSeconds: 10 });
+    service.setModule(guildA, 'anti_nuke', true, actor);
+    assert.equal(service.isEnabled(guildA, 'anti_nuke'), true);
+    assert.deepEqual(service.getNukeConfig(guildA), config);
+    assert.throws(() => service.setNukeConfig(guildA, { threshold: 1, windowSeconds: 20 }, actor), /threshold/);
+    assert.throws(() => service.setNukeConfig(guildA, { threshold: 3, windowSeconds: 61 }, actor), /window/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-nuke records suspicious actor activity after configured audit threshold', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 3, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    const actions = [AuditLogEvent.ChannelDelete, AuditLogEvent.RoleDelete, AuditLogEvent.MemberBanAdd];
+    for (const action of actions) {
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        action,
+        executorId: actorId,
+        targetId: '60000000000000001'
+      }, { id: guildId });
+    }
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 });
+    const incident = incidents.find(row => row.incident_type === 'suspicious_admin_activity');
+    assert.ok(incident);
+    assert.equal(incident.severity, 'high');
+    const details = JSON.parse(incident.details_json);
+    assert.equal(details.actionsInWindow, 3);
+    assert.equal(details.threshold, 3);
+    assert.equal(details.detectionOnly, true);
+    assert.equal(incidents.filter(row => row.incident_type === 'suspicious_admin_activity').length, 1);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
