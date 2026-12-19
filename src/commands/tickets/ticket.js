@@ -50,6 +50,7 @@ export default {
    if(!staff)return i.reply({content:'Only support staff can assign tickets.',ephemeral:true});
    const member=i.options.getMember('member',true);
    if(member.user.bot)return i.reply({content:'Tickets can only be assigned to human staff members.',ephemeral:true});
+   if(!member.permissions.has(manage)&&!(s?.support_role_id&&member.roles.cache.has(s.support_role_id)))return i.reply({content:'Choose a member of the configured support team.',ephemeral:true});
    if(!svc.assign(t.ticket_id,i.guildId,member.id,i.user.id))return i.reply({content:'Could not assign this ticket. It may already be closed.',ephemeral:true});
    return i.reply({content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'>.'});
   }
