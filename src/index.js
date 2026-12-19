@@ -17,6 +17,7 @@ import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
 import { registerStarboardListeners } from './services/starboard.js';
 import { registerInviteTracking, initializeInviteTracking } from './services/inviteTracking.js';
 import { resumeTemporaryRoles, scheduleTemporaryRoleExpiry } from './services/temporaryRoles.js';
+import { createEmbedService, getEmbedSelectResponse } from './services/embeds.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -58,6 +59,25 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('demon:embed:select:')) {
+    try {
+      const [, , , guildId, rawTemplateId] = interaction.customId.split(':');
+      if (!interaction.guildId || interaction.guildId !== guildId) {
+        await interaction.reply({ content: 'This dropdown belongs to another server.', ephemeral: true });
+        return;
+      }
+      const templateId = Number(rawTemplateId);
+      const template = createEmbedService(db).get(templateId, guildId);
+      const response = template ? getEmbedSelectResponse(template, interaction.values[0]) : null;
+      await interaction.reply({ content: response || 'This dropdown option is no longer available.', ephemeral: true });
+    } catch (error) {
+      logger.error('Embed dropdown interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Could not process this embed selection.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if (interaction.isButton() && interaction.customId.startsWith('demon:giveaway:')) {
     try { await handleGiveawayButton(interaction, client); }
     catch (error) { logger.error('Giveaway interaction failed', { guildId: interaction.guildId, error: error.message }); const p={content:'Could not process your giveaway entry. Please try again.',ephemeral:true}; if(interaction.deferred||interaction.replied) await interaction.followUp(p).catch(()=>{}); else await interaction.reply(p).catch(()=>{}); }
