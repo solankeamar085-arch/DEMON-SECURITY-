@@ -35,8 +35,10 @@ export default {
    const count=svc.cancel(i.guildId,member.id,role.id);
    if(member.roles.cache.has(role.id))await member.roles.remove(role,'Temporary role manually removed by '+i.user.tag);
    scheduleTemporaryRoleExpiry(client);
+   if(count)await (await import('../../services/logChannels.js')).sendGuildLog(client,i.guildId,'roles',{content:'⏱️ Temporary role <@&'+role.id+'> cancelled for <@'+member.id+'> by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
    return i.reply({content:count?'Temporary role cancelled and removed.':'No active temporary assignment found; role removed if it was present.',ephemeral:true});
   }
+  if(svc.hasActive(i.guildId,member.id,role.id))return i.reply({content:'An active temporary assignment already exists for this member and role.',ephemeral:true});
   if(!isSelfAssignableRole(role,bot))return i.reply({content:'This role has privileged permissions or is otherwise unsafe for temporary assignment.',ephemeral:true});
   if(member.roles.cache.has(role.id))return i.reply({content:'Member already has this role. Remove it first before creating a timed assignment.',ephemeral:true});
   const minutes=i.options.getInteger('minutes',true),expiresAt=Date.now()+minutes*60000,reason=i.options.getString('reason')||'Temporary role';
@@ -44,6 +46,7 @@ export default {
   try{svc.add({guildId:i.guildId,userId:member.id,roleId:role.id,expiresAt,actorId:i.user.id,reason});}
   catch(error){await member.roles.remove(role,'Temporary role schedule could not be saved').catch(()=>{});throw error;}
   scheduleTemporaryRoleExpiry(client);
+  await (await import('../../services/logChannels.js')).sendGuildLog(client,i.guildId,'roles',{content:'⏱️ Temporary role <@&'+role.id+'> assigned to <@'+member.id+'> by <@'+i.user.id+'> for '+minutes+' minute(s).',allowedMentions:{parse:[]}});
   return i.reply({content:'Assigned '+role+' to '+member+' for **'+minutes+' minute(s)**. It expires <t:'+Math.floor(expiresAt/1000)+':F>.',ephemeral:true,allowedMentions:{parse:[]}});
  }
 };
