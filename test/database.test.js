@@ -11,6 +11,11 @@ test('database creates isolated guild settings and audit tables', () => {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name);
   assert.ok(tables.includes('guild_settings'));
   assert.ok(tables.includes('audit_events'));
+  assert.ok(tables.includes('guild_module_settings'));
+  assert.ok(tables.includes('staff_grants'));
+  assert.ok(tables.includes('whitelist_entries'));
+  assert.ok(tables.includes('moderation_cases'));
+  assert.ok(tables.includes('security_incidents'));
   db.close();
   rmSync(directory, { recursive: true, force: true });
 });
