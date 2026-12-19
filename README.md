@@ -35,6 +35,7 @@ A module must not be advertised as active until implementation and tests are com
 - Reaction Roles: `/reactionrole add`, `/reactionrole remove`, `/reactionrole list`; Unicode and custom emoji reactions toggle safe roles with bot hierarchy checks and role-change logging.
 - Auto Role: `/autorole set`, `/autorole disable`, `/autorole status`; new members receive the configured safe role when enabled.
 - Welcome and Goodbye: `/welcome setup|status|test|disable` and `/goodbye setup|status|test|disable`; separate per-server channels, editable placeholders, member avatar thumbnail, and independently uploaded banner image.
+- Tickets: `/ticket setup|status|list|claim|close|reopen|add|remove`; private per-ticket channels, opener/support access controls, support claiming, member access management, close/reopen, ticket logs, and optional text transcript archive (up to the latest 100 messages).
 - Log channel configuration: `/logs set`, `/logs status`; per-guild destinations for security, moderation, members, messages, roles, channels and tickets.
 - Owner-only Auto Setup: `/setup start` creates a private `DEMON LOGS` category and six destinations (security, moderation, members, roles, channels, tickets), then saves each destination to that server's database. `/setup status` checks the saved destinations.
 - Staff access registry: `/staff grant`, `/staff revoke`, `/staff list`; only the server owner can change grants. Current levels are High Staff, Moderator, and Support.
@@ -60,7 +61,8 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 - Enforce Discord permission and role-hierarchy checks on the server.
 - Staff grants are currently stored and listed; they are not yet wired as authorization overrides for every module.
 - Button role panels, Reaction Roles and Auto Role are implemented with privileged-role and bot-hierarchy restrictions. Panel editing and multi-role dropdown panels remain pending.
-- Auto Setup currently automates the private log category and log destinations. Welcome and Goodbye have separate setup commands; verification, ticket, and other module setup flows will be added with those modules.
+- Auto Setup currently automates the private log category and log destinations. Welcome and Goodbye and Tickets have separate setup commands; verification and other module setup flows will be added with those modules.
+- Ticket transcripts are plain-text exports of at most the latest 100 messages; they do not include full attachment contents or restore deleted messages. Ticket channels and transcripts require the bot's channel/message permissions.
 - Log channel destinations are saved per server. Security incidents, member joins/leaves, and role/channel create/delete events currently have event handlers; moderation, message and ticket log delivery will be wired as those modules are completed. A configured destination alone does not mean its event type is active.
 - Use confirmation for destructive actions and write audit records.
 - Never claim backup can restore data Discord does not expose.
