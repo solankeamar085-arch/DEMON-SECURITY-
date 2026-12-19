@@ -70,7 +70,7 @@ export default {
         'Message: ' + config.template
       ].join('\n'), ephemeral: true });
     }
-    if (!config || !config.enabled) return i.reply({ content: 'Configure and enable welcome messages first with /welcome setup.', ephemeral: true });
+    if (!config) return i.reply({ content: 'Configure welcome messages first with /welcome setup.', ephemeral: true });
     const member = await i.guild.members.fetch(i.user.id);
     return i.reply({ ...buildMemberMessage(member, config, TYPE), ephemeral: true });
   }
