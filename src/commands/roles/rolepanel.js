@@ -52,7 +52,7 @@ export default {
     }
     if (sub === 'list') {
       const panels = service.list(i.guildId);
-      return i.reply({ content: panels.length ? panels.map(p => `• **${p.title}** — ID: \`${p.panel_id}\` — ${p.message_id ? `published in <#${p.channel_id}>\` : 'draft'}`).join('\n') : 'No role panels saved for this server.', ephemeral: true });
+      return i.reply({ content: panels.length ? panels.map(p => `• **${p.title}** — ID: \`${p.panel_id}\` — ${p.message_id ? `published in channel ${p.channel_id}` : 'draft'}`).join('\n') : 'No role panels saved for this server.', ephemeral: true });
     }
     const id = i.options.getString('id', true);
     const panel = service.get(id, i.guildId);
