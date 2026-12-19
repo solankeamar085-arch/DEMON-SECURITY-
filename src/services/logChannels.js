@@ -23,7 +23,7 @@ export async function sendGuildLog(client,guildId,type,payload){
   const channel=await client.channels.fetch(config.channel_id);
   if(!channel?.isTextBased()||!channel.guild||channel.guild.id!==guildId)return false;
   const me=channel.guild.members.me;
-  if(!me||!channel.permissionsFor(me)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages]))return false;
+  if(!me||!channel.permissionsFor(me)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return false;
   await channel.send(payload);return true;
  }catch{return false;}
 }
