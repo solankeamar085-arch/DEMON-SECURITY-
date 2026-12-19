@@ -1,46 +1,44 @@
-const MODULES = [
-  'anti_nuke', 'anti_raid', 'anti_bot', 'anti_spam', 'anti_link',
-  'anti_phishing', 'anti_webhook', 'anti_mass_mention', 'anti_everyone',
-  'anti_alt'
-];
-
-export function createSecurityService(db) {
-  function isEnabled(guildId, moduleKey) {
-    const row = db.prepare('SELECT enabled FROM guild_module_settings WHERE guild_id = ? AND module_key = ?').get(guildId, moduleKey);
-    return Boolean(row?.enabled);
-  }
-
-  function setModule(guildId, moduleKey, enabled, actorId) {
-    if (!MODULES.includes(moduleKey)) throw new TypeError('Unknown security module.');
-    db.prepare(`
-      INSERT INTO guild_module_settings (guild_id, module_key, enabled, updated_by)
-      VALUES (?, ?, ?, ?)
-      ON CONFLICT(guild_id, module_key) DO UPDATE SET
-        enabled = excluded.enabled, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP
-    `).run(guildId, moduleKey, enabled ? 1 : 0, actorId);
-    db.prepare(`
-      INSERT INTO audit_events (guild_id, actor_id, event_type, details_json)
-      VALUES (?, ?, 'security.module_changed', ?)
-    `).run(guildId, actorId, JSON.stringify({ moduleKey, enabled: Boolean(enabled) }));
-  }
-
-  function recordIncident({ guildId, type, severity = 'medium', actorId = null, details = {} }) {
-    const safeDetails = JSON.stringify(details).slice(0, 6000);
-    const result = db.prepare(`
-      INSERT INTO security_incidents (guild_id, incident_type, severity, actor_id, details_json)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(guildId, type, severity, actorId, safeDetails);
-    return Number(result.lastInsertRowid);
-  }
-
-  function getOverview(guildId) {
-    const enabled = db.prepare('SELECT module_key FROM guild_module_settings WHERE guild_id = ? AND enabled = 1 ORDER BY module_key').all(guildId).map(row => row.module_key);
-    const incidents = db.prepare(`
-      SELECT id, incident_type, severity, actor_id, details_json, status, created_at
-      FROM security_incidents WHERE guild_id = ? ORDER BY id DESC LIMIT 10
-    `).all(guildId);
-    return { modules: MODULES.map(module => ({ key: module, enabled: enabled.includes(module) })), incidents };
-  }
-
-  return { isEnabled, setModule, recordIncident, getOverview, modules: MODULES };
+const MODULES=['anti_nuke','anti_raid','anti_bot','anti_spam','anti_link','anti_phishing','anti_webhook','anti_mass_mention','anti_everyone','anti_alt'];
+const SEVERITIES=new Set(['low','medium','high','critical']);
+const validId=value=>/^\d{17,20}$/.test(String(value??''));
+export function createSecurityService(db){
+ function isEnabled(guildId,moduleKey){
+  if(!validId(guildId)||!MODULES.includes(moduleKey))return false;
+  const row=db.prepare('SELECT enabled FROM guild_module_settings WHERE guild_id=? AND module_key=?').get(guildId,moduleKey);
+  return Boolean(row?.enabled);
+ }
+ function setModule(guildId,moduleKey,enabled,actorId){
+  if(!validId(guildId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
+  if(!MODULES.includes(moduleKey))throw new TypeError('Unknown security module.');
+  db.prepare(`INSERT INTO guild_module_settings(guild_id,module_key,enabled,updated_by) VALUES(?,?,?,?) ON CONFLICT(guild_id,module_key) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(guildId,moduleKey,enabled?1:0,actorId);
+  db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.module_changed',?)").run(guildId,actorId,JSON.stringify({moduleKey,enabled:Boolean(enabled)}));
+ }
+ function recordIncident({guildId,type,severity='medium',actorId=null,details={}}){
+  if(!validId(guildId))throw new TypeError('Invalid guild ID.');
+  if(!SEVERITIES.has(severity))throw new TypeError('Invalid incident severity.');
+  if(actorId!==null&&!validId(actorId))actorId=null;
+  const incidentType=String(type||'unknown').replace(/[^a-zA-Z0-9_.-]/g,'_').slice(0,80);
+  let safeDetails='{}';try{safeDetails=JSON.stringify(details??{}).slice(0,6000)||'{}';}catch{}
+  const result=db.prepare('INSERT INTO security_incidents(guild_id,incident_type,severity,actor_id,details_json) VALUES(?,?,?,?,?)').run(guildId,incidentType,severity,actorId,safeDetails);
+  return Number(result.lastInsertRowid);
+ }
+ function listIncidents(guildId,{status='open',limit=10}={}){
+  if(!validId(guildId))return [];
+  if(!['open','closed','all'].includes(status))throw new TypeError('Invalid incident status.');
+  const safeLimit=Math.min(25,Math.max(1,Number(limit)||10));
+  if(status==='all')return db.prepare('SELECT id,incident_type,severity,actor_id,details_json,status,created_at FROM security_incidents WHERE guild_id=? ORDER BY id DESC LIMIT ?').all(guildId,safeLimit);
+  return db.prepare('SELECT id,incident_type,severity,actor_id,details_json,status,created_at FROM security_incidents WHERE guild_id=? AND status=? ORDER BY id DESC LIMIT ?').all(guildId,status,safeLimit);
+ }
+ function closeIncident(guildId,incidentId,actorId){
+  if(!validId(guildId)||!validId(actorId)||!Number.isSafeInteger(Number(incidentId))||Number(incidentId)<1)return false;
+  const result=db.prepare("UPDATE security_incidents SET status='closed' WHERE guild_id=? AND id=? AND status='open'").run(guildId,Number(incidentId));
+  if(result.changes)db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.incident_closed',?)").run(guildId,actorId,JSON.stringify({incidentId:Number(incidentId)}));
+  return result.changes===1;
+ }
+ function getOverview(guildId){
+  const enabled=db.prepare('SELECT module_key FROM guild_module_settings WHERE guild_id=? AND enabled=1 ORDER BY module_key').all(guildId).map(row=>row.module_key);
+  const incidents=listIncidents(guildId,{status:'all',limit:10});
+  return {modules:MODULES.map(key=>({key,enabled:enabled.includes(key)})),incidents};
+ }
+ return {isEnabled,setModule,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
 }
