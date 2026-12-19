@@ -16,7 +16,14 @@ export default {
   if(number){
    const r=s.getCase(i.guildId,number);if(!r)return i.reply({content:`Case #${number} was not found in this server.`,ephemeral:true});
    const e=new EmbedBuilder().setColor(0x9f1239).setTitle(`Moderation Case #${r.case_number}`)
-    .addFields({name:'Action',value:r.action,true},{name:'Target',value:`<@${r.target_id}>\n${r.target_id}`,true},{name:'Moderator',value:`<@${r.moderator_id}>`,true},{name:'Reason',value:r.reason.slice(0,1024)},{name:'Status',value:r.status,true},{name:'Created',value:r.created_at,true});
+    .addFields(
+     {name:'Action',value:r.action,inline:true},
+     {name:'Target',value:`<@${r.target_id}>\n${r.target_id}`,inline:true},
+     {name:'Moderator',value:`<@${r.moderator_id}>`,inline:true},
+     {name:'Reason',value:r.reason.slice(0,1024)},
+     {name:'Status',value:r.status,inline:true},
+     {name:'Created',value:r.created_at,inline:true}
+    );
    return i.reply({embeds:[e],ephemeral:true,allowedMentions:{parse:[]}});
   }
   const rows=s.listCases(i.guildId,member.id,15);
