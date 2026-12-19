@@ -98,7 +98,7 @@ export function registerSecurityListeners(client) {
     }
   });
 
-  client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
+  client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
     if (!guild || !entry.executorId) return;
     const guildId = guild.id;
     const actorId = entry.executorId;
@@ -117,7 +117,7 @@ export function registerSecurityListeners(client) {
     const actionName = actionNames.get(entry.action);
     if (!actionName) return;
 
-    const executorMember = guild.members?.cache?.get(actorId) || null;
+    const executorMember = guild.members?.cache?.get(actorId) || await guild.members?.fetch(actorId).catch(() => null);
     if (!isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) && service.isEnabled(guildId, 'anti_nuke')) {
       const config = service.getNukeConfig(guildId);
       const key = guildId + ':' + actorId;
