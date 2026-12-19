@@ -6,12 +6,15 @@ export function createTicketService(db) {
  function create(v) { const r=db.prepare("INSERT INTO tickets (guild_id,channel_id,opener_id,status) VALUES (?,?,?,'open')").run(v.guildId,v.channelId,v.openerId); return getById(Number(r.lastInsertRowid),v.guildId); }
  function getById(id,g) { return db.prepare('SELECT * FROM tickets WHERE ticket_id=? AND guild_id=?').get(id,g)||null; }
  function getByChannel(c,g) { return db.prepare('SELECT * FROM tickets WHERE channel_id=? AND guild_id=?').get(c,g)||null; }
+ function setPriority(id,g,priority,actor) { if(!['low','normal','high','urgent'].includes(priority)) throw new TypeError('Invalid ticket priority.'); return db.prepare('UPDATE tickets SET priority=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=?').run(priority,actor,id,g).changes>0; }
+ function assign(id,g,user,actor) { return db.prepare("UPDATE tickets SET assigned_to=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open'").run(user,actor,id,g).changes>0; }
+ function setCategory(id,g,category,actor) { if(!/^[a-z0-9_-]{1,32}$/.test(category)) throw new TypeError('Invalid ticket category.'); return db.prepare('UPDATE tickets SET category_key=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=?').run(category,actor,id,g).changes>0; }
  function setStatus(id,g,status,actor) { if(!['open','closed'].includes(status)) throw new TypeError('Invalid ticket status.'); return db.prepare('UPDATE tickets SET status=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=?').run(status,actor,id,g).changes>0; }
  function claim(id,g,actor) { return db.prepare("UPDATE tickets SET claimed_by=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open'").run(actor,actor,id,g).changes>0; }
  function addMember(id,g,user,actor) { db.prepare('INSERT OR IGNORE INTO ticket_members (ticket_id,guild_id,user_id,added_by) VALUES (?,?,?,?)').run(id,g,user,actor); }
  function removeMember(id,g,user) { return db.prepare('DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').run(id,g,user).changes>0; }
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
- return {configure,getSettings,create,getById,getByChannel,setStatus,claim,addMember,removeMember,list};
+ return {configure,getSettings,create,getById,getByChannel,setStatus,claim,assign,setPriority,setCategory,addMember,removeMember,list};
 }
 export function buildTicketPanel(settings,guildName) {
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Support Center').setDescription('Need help? Press Create Ticket below. A private support channel will be created.').setFooter({text:guildName});
@@ -20,7 +23,9 @@ export function buildTicketPanel(settings,guildName) {
 }
 async function createTicketChannel(i,client,settings) {
  const service=createTicketService(client.database);
- const oldTicket=service.list(i.guildId,100).find(t=>t.opener_id===i.user.id&&t.status==='open');
+ const oldTicket=service.db ? null : null;
+ const oldTicketRows=client.database.prepare("SELECT * FROM tickets WHERE guild_id=? AND opener_id=? AND status='open' ORDER BY ticket_id DESC LIMIT 1").get(i.guildId,i.user.id);
+ const oldTicket=oldTicketRows;
  if(oldTicket) { const old=await i.guild.channels.fetch(oldTicket.channel_id).catch(()=>null); if(old) return i.reply({content:'You already have an open ticket: '+old,ephemeral:true}); }
  const bot=await i.guild.members.fetchMe();
  if(!bot.permissions.has(PermissionsBitField.Flags.ManageChannels)) return i.reply({content:'DEMON needs Manage Channels to create tickets.',ephemeral:true});
