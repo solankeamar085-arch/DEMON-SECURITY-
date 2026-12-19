@@ -112,6 +112,15 @@ export function createDatabase(databasePath) {
       updated_by TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS temporary_roles (
+      temporary_role_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,user_id TEXT NOT NULL,role_id TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,assigned_by TEXT NOT NULL,reason TEXT NOT NULL DEFAULT 'Temporary role',
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','expired','cancelled')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_temporary_roles_due ON temporary_roles(status,expires_at);
+    CREATE INDEX IF NOT EXISTS idx_temporary_roles_guild ON temporary_roles(guild_id,status,expires_at);
     CREATE TABLE IF NOT EXISTS log_channels (
       guild_id TEXT NOT NULL,
       log_type TEXT NOT NULL,
