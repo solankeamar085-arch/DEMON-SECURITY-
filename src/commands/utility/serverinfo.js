@@ -19,7 +19,7 @@ export default {
         { name: 'Text channels', value: String(channels.filter(c => [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(c.type)).size), inline: true },
         { name: 'Voice channels', value: String(channels.filter(c => [ChannelType.GuildVoice, ChannelType.GuildStageVoice].includes(c.type)).size), inline: true },
         { name: 'Created', value: '<t:' + Math.floor(guild.createdTimestamp / 1000) + ':F>', inline: false },
-        { name: 'Verification', value: String(guild.verificationLevel), inline: true }
+        { name: 'Verification', value: ['None', 'Low', 'Medium', 'High', 'Very High'][guild.verificationLevel] || String(guild.verificationLevel), inline: true }
       ).setTimestamp();
     const icon = guild.iconURL({ extension: 'png', size: 512 });
     if (icon) embed.setThumbnail(icon);
