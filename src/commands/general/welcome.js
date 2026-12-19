@@ -3,7 +3,7 @@ import { createMemberMessageService, buildMemberMessage } from '../../services/m
 
 const TYPE = 'welcome';
 const DEFAULT = 'Welcome {user} to **{server}**! You are member #{memberCount}.';
-const PLACEHOLDERS = 'Placeholders: {user}, {username}, {server}, {memberCount}, {memberNumber}, {userId}, {createdAt}, {joinedAt}.';
+const PLACEHOLDERS = 'Tokens: {user}, {username}, {server}, {memberCount}, {userId}, {createdAt}, {joinedAt}.';
 
 export default {
   category: 'welcome',
