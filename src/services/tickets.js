@@ -1,0 +1,57 @@
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, PermissionsBitField } from 'discord.js';
+import { sendGuildLog } from './logChannels.js';
+export function createTicketService(db) {
+ function configure(v) { db.prepare("INSERT INTO ticket_settings (guild_id,category_id,panel_channel_id,support_role_id,transcript_channel_id,updated_by) VALUES (?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET category_id=excluded.category_id,panel_channel_id=excluded.panel_channel_id,support_role_id=excluded.support_role_id,transcript_channel_id=excluded.transcript_channel_id,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").run(v.guildId,v.categoryId||null,v.panelChannelId,v.supportRoleId||null,v.transcriptChannelId||null,v.actorId); }
+ function getSettings(g) { return db.prepare('SELECT * FROM ticket_settings WHERE guild_id=?').get(g)||null; }
+ function create(v) { const r=db.prepare("INSERT INTO tickets (guild_id,channel_id,opener_id,status) VALUES (?,?,?,'open')").run(v.guildId,v.channelId,v.openerId); return getById(Number(r.lastInsertRowid),v.guildId); }
+ function getById(id,g) { return db.prepare('SELECT * FROM tickets WHERE ticket_id=? AND guild_id=?').get(id,g)||null; }
+ function getByChannel(c,g) { return db.prepare('SELECT * FROM tickets WHERE channel_id=? AND guild_id=?').get(c,g)||null; }
+ function setStatus(id,g,status,actor) { if(!['open','closed'].includes(status)) throw new TypeError('Invalid ticket status.'); return db.prepare('UPDATE tickets SET status=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=?').run(status,actor,id,g).changes>0; }
+ function claim(id,g,actor) { return db.prepare("UPDATE tickets SET claimed_by=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open'").run(actor,actor,id,g).changes>0; }
+ function addMember(id,g,user,actor) { db.prepare('INSERT OR IGNORE INTO ticket_members (ticket_id,guild_id,user_id,added_by) VALUES (?,?,?,?)').run(id,g,user,actor); }
+ function removeMember(id,g,user) { return db.prepare('DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').run(id,g,user).changes>0; }
+ function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
+ return {configure,getSettings,create,getById,getByChannel,setStatus,claim,addMember,removeMember,list};
+}
+export function buildTicketPanel(settings,guildName) {
+ const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Support Center').setDescription('Need help? Press Create Ticket below. A private support channel will be created.').setFooter({text:guildName});
+ const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:open').setLabel('Create Ticket').setStyle(ButtonStyle.Danger).setEmoji('🎫'));
+ return {embeds:[embed],components:[row]};
+}
+async function createTicketChannel(i,client,settings) {
+ const service=createTicketService(client.database);
+ const oldTicket=service.list(i.guildId,100).find(t=>t.opener_id===i.user.id&&t.status==='open');
+ if(oldTicket) { const old=await i.guild.channels.fetch(oldTicket.channel_id).catch(()=>null); if(old) return i.reply({content:'You already have an open ticket: '+old,ephemeral:true}); }
+ const bot=await i.guild.members.fetchMe();
+ if(!bot.permissions.has(PermissionsBitField.Flags.ManageChannels)) return i.reply({content:'DEMON needs Manage Channels to create tickets.',ephemeral:true});
+ const overwrites=[
+  {id:i.guild.roles.everyone.id,deny:[PermissionsBitField.Flags.ViewChannel]},
+  {id:i.user.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.AttachFiles]},
+  {id:bot.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.ManageChannels,PermissionsBitField.Flags.AttachFiles]}
+ ];
+ if(settings.support_role_id) overwrites.push({id:settings.support_role_id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory]});
+ const channel=await i.guild.channels.create({name:'ticket-'+(i.user.username.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,16)||'member'),type:ChannelType.GuildText,parent:settings.category_id||undefined,permissionOverwrites:overwrites,topic:'DEMON ticket • opener:'+i.user.id,reason:'DEMON ticket opened'});
+ const ticket=service.create({guildId:i.guildId,channelId:channel.id,openerId:i.user.id});
+ const controls=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:claim').setLabel('Claim').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('demon:ticket:close').setLabel('Close').setStyle(ButtonStyle.Danger));
+ const intro=new EmbedBuilder().setColor(0x9f1239).setTitle('Ticket #'+ticket.ticket_id).setDescription('Hello <@'+i.user.id+'>. Describe your issue and our support team will help you.\n\nOpener: <@'+i.user.id+'>\nStatus: Open').setTimestamp();
+ await channel.send({content:(settings.support_role_id?'<@&'+settings.support_role_id+'> ':'')+'<@'+i.user.id+'>',embeds:[intro],components:[controls],allowedMentions:{users:[i.user.id],roles:settings.support_role_id?[settings.support_role_id]:[]}});
+ await i.reply({content:'Your ticket is ready: '+channel,ephemeral:true});
+ void sendGuildLog(client,i.guildId,'tickets',{content:'🎫 Ticket #'+ticket.ticket_id+' opened by <@'+i.user.id+'> in '+channel+'.'});
+}
+export async function handleTicketInteraction(i,client) {
+ if(!i.isButton()||!i.customId.startsWith('demon:ticket:')) return false;
+ if(!i.inGuild()){await i.reply({content:'Tickets are only available in servers.',ephemeral:true});return true;}
+ const action=i.customId.split(':')[2],service=createTicketService(client.database);
+ if(action==='open'){const s=service.getSettings(i.guildId);if(!s){await i.reply({content:'Tickets are not configured. Ask an administrator to run /ticket setup.',ephemeral:true});return true;}await createTicketChannel(i,client,s);return true;}
+ const t=service.getByChannel(i.channelId,i.guildId);
+ if(!t){await i.reply({content:'This is not a registered DEMON ticket.',ephemeral:true});return true;}
+ const s=service.getSettings(i.guildId),staff=i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels)||(s?.support_role_id&&i.member.roles?.cache?.has(s.support_role_id));
+ if(action==='claim'){if(!staff){await i.reply({content:'Only support staff can claim tickets.',ephemeral:true});return true;}if(t.status!=='open'){await i.reply({content:'This ticket is closed.',ephemeral:true});return true;}service.claim(t.ticket_id,i.guildId,i.user.id);await i.reply({content:'Ticket claimed by <@'+i.user.id+'>.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});return true;}
+ if(action==='close'){if(t.opener_id!==i.user.id&&!staff){await i.reply({content:'Only the opener or support staff can close this ticket.',ephemeral:true});return true;}if(t.status==='closed'){await i.reply({content:'This ticket is already closed.',ephemeral:true});return true;}service.setStatus(t.ticket_id,i.guildId,'closed',i.user.id);await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).catch(()=>{});await i.reply({content:'Ticket #'+t.ticket_id+' closed. Staff can reopen it with /ticket reopen.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' closed by <@'+i.user.id+'>.'});return true;}
+ return false;
+}
+export async function buildTicketTranscript(channel) {
+ const messages=await channel.messages.fetch({limit:100}).catch(()=>null);
+ if(!messages)return 'Transcript unavailable.';
+ return [...messages.values()].sort((a,b)=>a.createdTimestamp-b.createdTimestamp).map(m=>'['+new Date(m.createdTimestamp).toISOString()+'] '+m.author.tag+': '+(m.cleanContent||'[attachment/embed]')).join('\n').slice(0,180000);
+}
