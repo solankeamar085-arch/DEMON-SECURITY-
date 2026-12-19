@@ -119,7 +119,10 @@ export function registerSecurityListeners(client) {
     const actionName = actionNames.get(entry.action);
     if (!actionName) return;
 
-    const executorMember = guild.members?.cache?.get(actorId) || await guild.members?.fetch(actorId).catch(() => null);
+    let executorMember = guild.members?.cache?.get(actorId) || null;
+    if (!executorMember && guild.members?.fetch) {
+      try { executorMember = await guild.members.fetch(actorId); } catch { executorMember = null; }
+    }
     if (!isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) && service.isEnabled(guildId, 'anti_nuke')) {
       const config = service.getNukeConfig(guildId);
       const key = guildId + ':' + actorId;
