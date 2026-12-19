@@ -1,4 +1,4 @@
-import { Client, Collection, GatewayIntentBits, Events, PermissionsBitField } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, Events, PermissionsBitField, Partials } from 'discord.js';
 import { config } from './config.js';
 import { createDatabase } from './database/index.js';
 import { loadCommands } from './commands/loader.js';
@@ -7,6 +7,7 @@ import { registerSecurityListeners } from './services/securityListeners.js';
 import { handleRolePanelButton } from './services/rolePanels.js';
 import { registerAutoRoleListener } from './services/autoRoles.js';
 import { registerBasicLogListeners } from './services/logChannels.js';
+import { registerReactionRoleListeners } from './services/reactionRoles.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -15,8 +16,10 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildModeration,
-    GatewayIntentBits.MessageContent
-  ]
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMessageReactions
+  ],
+  partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User]
 });
 client.commands = new Collection();
 client.database = db;
@@ -26,6 +29,7 @@ await loadCommands(client, new URL('./commands/', import.meta.url).pathname);
 registerSecurityListeners(client);
 registerAutoRoleListener(client);
 registerBasicLogListeners(client);
+registerReactionRoleListeners(client);
 
 client.once(Events.ClientReady, readyClient => {
   logger.info('DEMON ready', {
