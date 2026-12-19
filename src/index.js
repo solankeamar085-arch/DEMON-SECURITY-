@@ -14,6 +14,7 @@ import { handleRulesVerificationButton } from './services/rulesVerification.js';
 import { handlePollButton } from './services/community.js';
 import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
 import { registerStarboardListeners } from './services/starboard.js';
+import { registerInviteTracking, initializeInviteTracking } from './services/inviteTracking.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -23,7 +24,8 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildModeration,
     GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildMessageReactions
+    GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.GuildInvites
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User]
 });
@@ -38,9 +40,11 @@ registerBasicLogListeners(client);
 registerReactionRoleListeners(client);
 registerMemberMessageListeners(client);
 registerStarboardListeners(client);
+registerInviteTracking(client);
 
 client.once(Events.ClientReady, readyClient => {
   resumeGiveaways(client);
+  initializeInviteTracking(client).catch(error => logger.error('Invite tracking cache initialization failed',{error:error.message}));
   logger.info('DEMON ready', {
     tag: readyClient.user.tag,
     guilds: readyClient.guilds.cache.size,
