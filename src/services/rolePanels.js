@@ -1,0 +1,103 @@
+import { randomUUID } from 'node:crypto';
+import { PermissionsBitField, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+
+const BLOCKED = [
+  PermissionsBitField.Flags.Administrator, PermissionsBitField.Flags.ManageGuild,
+  PermissionsBitField.Flags.ManageRoles, PermissionsBitField.Flags.ManageChannels,
+  PermissionsBitField.Flags.BanMembers, PermissionsBitField.Flags.KickMembers,
+  PermissionsBitField.Flags.ManageWebhooks, PermissionsBitField.Flags.MentionEveryone,
+  PermissionsBitField.Flags.ModerateMembers, PermissionsBitField.Flags.ManageMessages
+];
+
+export function isSelfAssignableRole(role, botMember) {
+  if (!role || !botMember || role.id === role.guild.id || role.managed) return false;
+  if (BLOCKED.some(permission => role.permissions.has(permission))) return false;
+  return role.position < botMember.roles.highest.position;
+}
+
+export function createRolePanelService(db) {
+  function create({ guildId, title, description, creatorId, roles }) {
+    if (!Array.isArray(roles) || roles.length < 1 || roles.length > 5) throw new TypeError('A panel needs 1–5 roles.');
+    const panelId = randomUUID().replaceAll('-', '').slice(0, 16);
+    const tx = db.transaction(() => {
+      db.prepare('INSERT INTO role_panels (panel_id,guild_id,title,description,created_by) VALUES (?,?,?,?,?)')
+        .run(panelId, guildId, title.slice(0, 100), description.slice(0, 1000), creatorId);
+      const insert = db.prepare('INSERT INTO role_panel_roles (panel_id,guild_id,role_id,label) VALUES (?,?,?,?)');
+      for (const item of roles) insert.run(panelId, guildId, item.roleId, item.label.slice(0, 80));
+    });
+    tx();
+    return panelId;
+  }
+  function get(panelId, guildId) {
+    const panel = db.prepare('SELECT * FROM role_panels WHERE panel_id=? AND guild_id=?').get(panelId, guildId);
+    if (!panel) return null;
+    panel.roles = db.prepare('SELECT role_id,label FROM role_panel_roles WHERE panel_id=? AND guild_id=?').all(panelId, guildId);
+    return panel;
+  }
+  function list(guildId) {
+    return db.prepare('SELECT panel_id,title,channel_id,message_id,created_at FROM role_panels WHERE guild_id=? ORDER BY created_at DESC').all(guildId);
+  }
+  function setPublished(panelId, guildId, channelId, messageId) {
+    return db.prepare('UPDATE role_panels SET channel_id=?,message_id=? WHERE panel_id=? AND guild_id=?')
+      .run(channelId, messageId, panelId, guildId).changes > 0;
+  }
+  function remove(panelId, guildId) {
+    return db.prepare('DELETE FROM role_panels WHERE panel_id=? AND guild_id=?').run(panelId, guildId).changes > 0;
+  }
+  return { create, get, list, setPublished, remove };
+}
+
+export function buildRolePanelMessage(panel, guild, botMember) {
+  const rows = [];
+  for (let offset = 0; offset < panel.roles.length; offset += 5) {
+    const row = new ActionRowBuilder();
+    for (const item of panel.roles.slice(offset, offset + 5)) {
+      const role = guild.roles.cache.get(item.role_id);
+      if (!isSelfAssignableRole(role, botMember)) continue;
+      row.addComponents(new ButtonBuilder()
+        .setCustomId(`demon:rp:${panel.panel_id}:${role.id}`)
+        .setLabel(item.label.slice(0, 80))
+        .setStyle(ButtonStyle.Secondary));
+    }
+    if (row.components.length) rows.push(row);
+  }
+  const embed = new EmbedBuilder().setColor(0x9f1239).setTitle(panel.title)
+    .setDescription(panel.description).setFooter({ text: 'Click a button to add or remove your role.' });
+  return { embeds: [embed], components: rows };
+}
+
+export async function handleRolePanelButton(interaction, db) {
+  const parts = interaction.customId.split(':');
+  if (parts.length !== 4 || parts[0] !== 'demon' || parts[1] !== 'rp') return false;
+  const [, , panelId, roleId] = parts;
+  if (!interaction.inGuild()) {
+    await interaction.reply({ content: 'This role panel is only available in its server.', ephemeral: true });
+    return true;
+  }
+  const service = createRolePanelService(db);
+  const panel = service.get(panelId, interaction.guildId);
+  if (!panel || !panel.roles.some(item => item.role_id === roleId)) {
+    await interaction.reply({ content: 'This role panel is no longer valid.', ephemeral: true });
+    return true;
+  }
+  await interaction.deferReply({ ephemeral: true });
+  try {
+    const role = await interaction.guild.roles.fetch(roleId);
+    const botMember = await interaction.guild.members.fetchMe();
+    if (!isSelfAssignableRole(role, botMember)) {
+      await interaction.editReply('This role is no longer eligible for self-assignment. Please contact a server administrator.');
+      return true;
+    }
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+    if (member.roles.cache.has(roleId)) {
+      await member.roles.remove(role, 'Self-service role panel toggle');
+      await interaction.editReply(`Removed **${role.name}**.`);
+    } else {
+      await member.roles.add(role, 'Self-service role panel toggle');
+      await interaction.editReply(`Added **${role.name}**.`);
+    }
+  } catch {
+    await interaction.editReply('I could not update that role. Check my Manage Roles permission and role position.');
+  }
+  return true;
+}
