@@ -9,6 +9,7 @@ import { registerAutoRoleListener } from './services/autoRoles.js';
 import { registerBasicLogListeners } from './services/logChannels.js';
 import { registerReactionRoleListeners } from './services/reactionRoles.js';
 import { registerMemberMessageListeners } from './services/memberMessages.js';
+import { handleTicketInteraction } from './services/tickets.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -42,6 +43,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton() && interaction.customId.startsWith('demon:ticket:')) {
+    try { await handleTicketInteraction(interaction, client); }
+    catch (error) {
+      logger.error('Ticket interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Ticket action failed. Please try again later.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if (interaction.isButton() && interaction.customId.startsWith('demon:rp:')) {
     try { await handleRolePanelButton(interaction, db); }
     catch (error) {
