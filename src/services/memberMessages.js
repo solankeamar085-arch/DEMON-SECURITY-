@@ -20,7 +20,7 @@ export function createMemberMessageService(db) {
 
 export function renderMemberTemplate(template, member, type) {
   const user = member.user;
-  const count = type === 'goodbye' ? Math.max(0, (member.guild.memberCount || 1) - 1) : member.guild.memberCount;
+  const count = member.guild.memberCount || 0;
   const values = { user: '<@' + user.id + '>', username: user.username, server: member.guild.name, member_count: String(count || 0), id: user.id, created_at: user.createdAt ? user.createdAt.toUTCString() : 'Unknown', joined_at: member.joinedAt ? member.joinedAt.toUTCString() : 'Unknown' };
   return template.replace(/\{(user|username|server|member_count|id|created_at|joined_at)\}/g, (_, key) => values[key]).slice(0, 4000);
 }
