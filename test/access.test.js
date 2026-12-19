@@ -1,2 +1,0 @@
-const test=require('node:test');const assert=require('node:assert/strict');const {hasAccess}=require('../src/security/access');
-test('access hierarchy is NONE < READ < CONFIG < OWNER',()=>{assert.equal(hasAccess('NONE','READ'),false);assert.equal(hasAccess('READ','READ'),true);assert.equal(hasAccess('CONFIG','READ'),true);assert.equal(hasAccess('READ','CONFIG'),false);assert.equal(hasAccess('OWNER','CONFIG'),true);});

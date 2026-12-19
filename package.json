@@ -1,14 +1,14 @@
 {
-  "name": "demon-security",
-  "version": "0.1.0",
-  "description": "DEMON — modular Discord security bot",
-  "main": "src/index.js",
-  "type": "commonjs",
-  "engines": { "node": ">=22" },
+  "name": "demon-all-in-one",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DEMON — All-in-One multi-server Discord bot",
+  "type": "module",
+  "engines": { "node": ">=22.0.0" },
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test",
-    "check": "node --check src/index.js && node --check src/security/antiNuke.js && node --check src/commands/security/antinuke.js && node --check src/commands/security/securitylog.js && node --check src/database/index.js && node --check src/security/access.js"
+    "deploy:commands": "node src/deploy-commands.js",
+    "test": "node --test"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",

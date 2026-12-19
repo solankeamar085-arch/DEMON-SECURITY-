@@ -1,29 +1,30 @@
-# DEMON — Advanced Discord Security
+# DEMON — All-in-One Discord Bot
 
-Security-only Discord bot using Node.js 22+, discord.js 14 and SQLite.
+A multi-server Discord management bot with a Discord-only configuration experience. No web dashboard.
 
-## Current commands
-- `!help` — categorized command directory
-- `!ping` — gateway latency
-- `!security` — module configuration
-- `!overview` — server overview
-- `!scan` — read-only sensitive permission scan
-- `!module <name> on|off` — module configuration
-- `!prefix <prefix>` — per-server prefix
-- `!staff add @role read|config`, `!staff remove @role`, `!staff list` — staff delegation
-- `!antinuke status` and `!antinuke threshold <2-10> <5-60>` — Anti-Nuke settings
-- `!securitylog set #channel`, `!securitylog off` — alert destination
-- `!whitelist add user|role @target [global|anti_nuke]`
-- `!whitelist remove user|role @target [global|anti_nuke]`
-- `!whitelist list`
+## Product rules
+- Slash commands for common actions and interactive setup.
+- Prefix commands (default `d!`) for advanced configuration.
+- Guild-scoped settings and data.
+- Shared services and permission checks across command interfaces.
+- Black/crimson premium identity.
+- No AI, music, games, or notification system.
 
-## Anti-Nuke detection
-When `anti_nuke` is enabled, DEMON monitors audit-log events for channel/role deletion, member bans/kicks, bot additions and webhook creation/deletion. Repeated actions by one non-whitelisted actor inside a configurable time window create an incident and, when configured, an alert. User and role whitelist entries scoped to `global` or `anti_nuke` are excluded from Anti-Nuke detection. Whitelist management is server-owner only. No automatic punishment or restoration is performed.
+## Planned modules
+Security, moderation, roles and button roles, welcome/goodbye, tickets, embeds, rules and verification, community tools, backup, logs, and utilities.
 
-Required bot permissions include View Audit Log, View Channels, Send Messages in the configured alert channel, and access to server members for role-based whitelist checks. Enable Guild Moderation, Server Members Intent and Message Content Intent in the Discord Developer Portal.
+## Current status
+This branch is the clean rebuild foundation. Only General commands and the runtime/database foundation are included initially. Other modules must be implemented and tested before being advertised as available.
+
+## Requirements
+- Node.js 22+
+- Discord application and bot token
+- SQLite support for the hosting environment
 
 ## Setup
-Copy `.env.example` to `.env`, set `DISCORD_TOKEN`, run `npm install` and `npm start`. Deploy to a Node.js host for continuous runtime; GitHub stores source only.
+1. Copy `.env.example` to `.env` and fill in the values.
+2. Install dependencies with `npm install`.
+3. Register commands with `npm run deploy:commands`.
+4. Start with `npm start`.
 
-## Limitations
-Anti-Nuke is report-only and does not guarantee prevention. Detection depends on Discord audit-log event delivery and permissions. Other module switches remain configuration-only until their detectors are implemented. Permission scanning is read-only. Test in a private server before production.
+Never commit `.env` or a bot token.

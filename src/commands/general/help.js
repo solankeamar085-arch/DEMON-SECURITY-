@@ -1,1 +1,26 @@
-module.exports={name:'help',description:'Show commands grouped by category.',access:'NONE',async execute({message,commands,config,makeEmbed}){const groups=new Map();for(const c of commands.values()){if(!groups.has(c.category))groups.set(c.category,[]);groups.get(c.category).push(config.prefix+c.name+' — '+c.description);}const body=[...groups.entries()].map(([k,v])=>'**'+k+'**\n'+v.join('\n')).join('\n\n');return message.reply({embeds:[makeEmbed('DEMON • Command Directory',body||'No commands loaded.')]});}};
+import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
+
+export default {
+  data: new SlashCommandBuilder()
+    .setName('help')
+    .setDescription('Open the DEMON command help center.'),
+  category: 'general',
+  async execute(interaction, client) {
+    const categories = new Map();
+    for (const command of client.commands.values()) {
+      const list = categories.get(command.category) || [];
+      list.push(`\`/${command.data.name}\` — ${command.data.description}`);
+      categories.set(command.category, list);
+    }
+    const embed = new EmbedBuilder()
+      .setColor(0x9f1239)
+      .setTitle('DEMON • Help Center')
+      .setDescription('Choose a category as modules become available. Commands shown here are currently loaded.')
+      .addFields([...categories.entries()].map(([name, commands]) => ({
+        name: name[0].toUpperCase() + name.slice(1),
+        value: commands.join('\n').slice(0, 1024)
+      })))
+      .setFooter({ text: 'Advanced configuration will use the server prefix (default: d!)' });
+    await interaction.reply({ embeds: [embed], ephemeral: true });
+  }
+};
