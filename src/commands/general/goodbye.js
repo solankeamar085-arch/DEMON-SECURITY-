@@ -68,7 +68,7 @@ export default {
         'Channel: <#' + config.channel_id + '>',
         'Banner: ' + (config.banner_url ? 'Configured' : 'None'),
         'Message: ' + config.template
-      ].join('\n'), ephemeral: true });
+      ].join('\n'), allowedMentions: { parse: [] }, ephemeral: true });
     }
     if (!config) return i.reply({ content: 'Configure goodbye messages first with /goodbye setup.', ephemeral: true });
     const member = await i.guild.members.fetch(i.user.id);
