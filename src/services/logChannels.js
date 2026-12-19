@@ -53,7 +53,14 @@ export function registerBasicLogListeners(client){
   if(oldRole.color!==newRole.color)changes.push({name:'Color',value:oldRole.hexColor+' → '+newRole.hexColor});
   if(oldRole.hoist!==newRole.hoist)changes.push({name:'Displayed separately',value:String(oldRole.hoist)+' → '+String(newRole.hoist)});
   if(oldRole.mentionable!==newRole.mentionable)changes.push({name:'Mentionable',value:String(oldRole.mentionable)+' → '+String(newRole.mentionable)});
-  if(oldRole.permissions.bitfield!==newRole.permissions.bitfield)changes.push({name:'Permissions',value:'Permission set changed'});
+  if(oldRole.position!==newRole.position)changes.push({name:'Position',value:String(oldRole.position)+' → '+String(newRole.position)});
+  if(oldRole.permissions.bitfield!==newRole.permissions.bitfield){
+   const before=new Set(oldRole.permissions.toArray()),after=new Set(newRole.permissions.toArray());
+   const added=[...after].filter(permission=>!before.has(permission));
+   const removed=[...before].filter(permission=>!after.has(permission));
+   if(added.length)changes.push({name:'Permissions added',value:added.join(', ')});
+   if(removed.length)changes.push({name:'Permissions removed',value:removed.join(', ')});
+  }
   if(changes.length)log(client,newRole.guild.id,'roles','Role updated',newRole.name+' was modified.',[{name:'Role ID',value:newRole.id},...changes]);
  });
  client.on(Events.MessageUpdate,(oldMessage,newMessage)=>{
