@@ -29,7 +29,7 @@ export default {
       const botMember = await i.guild.members.fetchMe();
       const roles = ['role1','role2','role3','role4','role5'].map(key => i.options.getRole(key)).filter(Boolean);
       const unique = [...new Map(roles.map(role => [role.id, role])).values()];
-      const unsafe = unique.filter(role => !isSelfAssignableRole(role, botMember));
+      const unsafe = unique.filter(role => !isSelfAssignableRole(role, botMember, client.database));
       if (unsafe.length) return i.reply({ content: 'These roles cannot be self-assigned (managed, privileged, @everyone, or above the bot): ' + unsafe.map(r => r.name).join(', '), ephemeral: true });
       const panelId = service.create({
         guildId: i.guildId, title: i.options.getString('title', true),
@@ -44,7 +44,7 @@ export default {
       const channel = i.options.getChannel('channel') || i.channel;
       if (!channel?.isTextBased() || !channel.guild || channel.guild.id !== i.guildId) return i.reply({ content: 'Choose a text channel in this server.', ephemeral: true });
       const botMember = await i.guild.members.fetchMe();
-      const payload = buildRolePanelMessage(panel, i.guild, botMember);
+      const payload = buildRolePanelMessage(panel, i.guild, botMember, client.database);
       if (!payload.components.length) return i.reply({ content: 'No eligible roles remain in this panel. Edit by creating a new panel with safe roles.', ephemeral: true });
       const sent = await channel.send(payload);
       service.setPublished(panel.panel_id, i.guildId, channel.id, sent.id);
