@@ -83,6 +83,7 @@ export async function handlePrefixMessage(message,client,prefix){
     json=command.data.toJSON();
   }
   if(!nested&&json.options?.some(o=>o.type===1||o.type===2))nested=args.shift()?.toLowerCase();
+  if(json.options?.some(o=>o.type===1||o.type===2)&&!nested)return message.reply('Choose a subcommand for '+commandName+'.');
   const nestedDef=nested?(json.options||[]).find(o=>o.type===1&&o.name===nested):null;
   if(nested&&!nestedDef)return message.reply('Unknown action: '+nested);
   const defs=nestedDef?.options||(nested?[]:json.options||[]);
