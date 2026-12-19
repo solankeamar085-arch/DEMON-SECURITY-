@@ -4,6 +4,7 @@ import { createDatabase } from './database/index.js';
 import { loadCommands } from './commands/loader.js';
 import { logger } from './utils/logger.js';
 import { registerSecurityListeners } from './services/securityListeners.js';
+import { registerAutoModListeners } from './services/automodListener.js';
 import { handleRolePanelButton } from './services/rolePanels.js';
 import { registerAutoRoleListener } from './services/autoRoles.js';
 import { registerBasicLogListeners } from './services/logChannels.js';
@@ -36,6 +37,7 @@ client.logger = logger;
 
 await loadCommands(client, new URL('./commands/', import.meta.url).pathname);
 registerSecurityListeners(client);
+registerAutoModListeners(client);
 registerAutoRoleListener(client);
 registerBasicLogListeners(client);
 registerReactionRoleListeners(client);
