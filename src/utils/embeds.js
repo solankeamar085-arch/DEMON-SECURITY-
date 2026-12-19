@@ -1,0 +1,1 @@
+const {EmbedBuilder}=require('discord.js');function makeEmbed(config,title,description){return new EmbedBuilder().setColor(config.embedColor).setAuthor({name:'DEMON • ADVANCED SECURITY'}).setTitle(title).setDescription(description).setFooter({text:'DEMON SECURITY SYSTEM'}).setTimestamp();}module.exports={makeEmbed};

@@ -1,0 +1,20 @@
+{
+  "name": "demon-security",
+  "version": "0.1.0",
+  "description": "DEMON — modular Discord security bot",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test",
+    "check": "node --check src/index.js && node --check src/commands/index.js && node --check src/database/index.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "discord.js": "^14.22.1",
+    "dotenv": "^16.6.1"
+  }
+}
