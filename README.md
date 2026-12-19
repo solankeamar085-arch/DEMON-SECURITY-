@@ -104,3 +104,12 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 - Messages reaching the threshold are featured once; reaction additions/removals update the count and remove the post if it falls below threshold. Source-message deletion removes its featured post.
 - Bot authors and the original author’s own reactions are excluded. Configuration and source-to-featured-message mappings are guild-scoped.
 - DEMON needs View Channel, Send Messages, Embed Links and Read Message History in the starboard channel. Reaction event delivery depends on the bot's Discord intents and channel access.
+
+
+
+## Invite Tracking
+
+- `/invites setup` enables per-server invite attribution; `/invites status`, `/invites leaderboard`, and `/invites user` show status and recorded referral counts. `/invites disable` stops new tracking but retains history. Setup/disable require Manage Server.
+- DEMON requires the Discord Server Invites intent and the bot's Manage Server permission to fetch invite usage. Enable the Server Invites intent in the Developer Portal and grant Manage Server to the bot.
+- Join attribution is recorded only when one invite's usage counter increases unambiguously. Vanity URL joins are identified when their usage counter increases. Multiple simultaneous counter changes or unavailable invite data are marked ambiguous/unknown rather than guessed.
+- Invite usage snapshots are refreshed at startup and on invite create/delete events. Existing referral records are guild-scoped and retained after tracking is disabled.
