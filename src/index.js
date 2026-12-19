@@ -1,4 +1,4 @@
-import { Client, Collection, GatewayIntentBits, Events } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, Events, PermissionsBitField } from 'discord.js';
 import { config } from './config.js';
 import { createDatabase } from './database/index.js';
 import { loadCommands } from './commands/loader.js';
@@ -6,7 +6,11 @@ import { logger } from './utils/logger.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds]
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent
+  ]
 });
 client.commands = new Collection();
 client.database = db;
@@ -39,6 +43,55 @@ client.on(Events.InteractionCreate, async interaction => {
     const payload = { content: 'An unexpected error occurred. Please try again later.', ephemeral: true };
     if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
     else await interaction.reply(payload).catch(() => {});
+  }
+});
+
+client.on(Events.MessageCreate, async message => {
+  if (!message.guild || message.author.bot) return;
+  const row = db.prepare('SELECT prefix FROM guild_settings WHERE guild_id = ?').get(message.guild.id);
+  const prefix = row?.prefix || config.prefix;
+  if (!message.content.startsWith(prefix)) return;
+
+  const [rawName, ...args] = message.content.slice(prefix.length).trim().split(/\s+/);
+  const name = rawName?.toLowerCase();
+  if (!name) return;
+
+  try {
+    if (name === 'ping') {
+      await message.reply(`Pong! Gateway latency: ${client.ws.ping}ms.`);
+    } else if (name === 'help') {
+      await message.reply({
+        content: [
+          '**DEMON · Command Center**',
+          `Prefix: \`${prefix}\``,
+          '**General**',
+          `\`${prefix}help\` — Show this help`,
+          `\`${prefix}ping\` — Check bot latency`,
+          '',
+          'More categories will appear here as they are implemented and tested.'
+        ].join('\n')
+      });
+    } else if (name === 'prefix' && args[0]?.toLowerCase() === 'set') {
+      if (!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
+        await message.reply('You need **Manage Server** permission to change this server prefix.');
+        return;
+      }
+      const nextPrefix = args[1];
+      if (!nextPrefix || nextPrefix.length > 5 || /\s/.test(nextPrefix)) {
+        await message.reply('Usage: `d!prefix set <new-prefix>` (1–5 characters, no spaces).');
+        return;
+      }
+      db.prepare(`
+        INSERT INTO guild_settings (guild_id, prefix) VALUES (?, ?)
+        ON CONFLICT(guild_id) DO UPDATE SET prefix = excluded.prefix, updated_at = CURRENT_TIMESTAMP
+      `).run(message.guild.id, nextPrefix);
+      await message.reply(`Server prefix updated to \`${nextPrefix}\`.`);
+    } else {
+      await message.reply('Unknown prefix command. Use `' + prefix + 'help`.');
+    }
+  } catch (error) {
+    logger.error('Prefix command failed', { command: name, guildId: message.guild.id, error: error.message });
+    await message.reply('An unexpected error occurred. Please try again later.').catch(() => {});
   }
 });
 
