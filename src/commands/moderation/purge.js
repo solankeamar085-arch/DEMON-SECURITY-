@@ -14,9 +14,16 @@ export default {
   const amount=i.options.getInteger('amount',true);
   await i.deferReply({ephemeral:true});
   try{
-   const deleted=await channel.bulkDelete(amount,true);
-   await sendGuildLog(client,i.guildId,'moderation',{content:'**PURGE** • '+deleted.size+' recent message(s) removed in <#'+channel.id+'> by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
-   return i.editReply('Deleted **'+deleted.size+'** recent message(s). Messages older than 14 days are not bulk-deleted by Discord.');
+   let deletedCount=0;
+   if(amount===1){
+    const messages=await channel.messages.fetch({limit:1});
+    const latest=messages.first();
+    if(latest&&Date.now()-latest.createdTimestamp<14*24*60*60*1000){await latest.delete();deletedCount=1;}
+   }else{
+    const deleted=await channel.bulkDelete(amount,true);deletedCount=deleted.size;
+   }
+   await sendGuildLog(client,i.guildId,'moderation',{content:'**PURGE** • '+deletedCount+' recent message(s) removed in <#'+channel.id+'> by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
+   return i.editReply('Deleted **'+deletedCount+'** recent message(s). Messages older than 14 days are not deleted by this command.');
   }catch(error){return i.editReply('Purge failed. Check channel permissions and try again.');}
  }
 };
