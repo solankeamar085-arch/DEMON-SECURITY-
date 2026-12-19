@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createDatabase} from '../src/database/index.js';
+import {createAutoModService} from '../src/services/automod.js';
+test('AutoMod settings and filters are isolated per guild',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-automod-'));const db=createDatabase(join(dir,'test.sqlite')),s=createAutoModService(db);
+ const a='20000000000000001',b='40000000000000001',actor='50000000000000001';
+ assert.equal(s.getSettings(a).enabled,false);
+ s.setEnabled(a,true,actor);s.setFilter(a,'caps',true,actor);
+ assert.equal(s.getSettings(a).enabled,true);assert.equal(s.getSettings(a).filters.caps,true);
+ assert.equal(s.getSettings(b).enabled,false);assert.equal(s.getSettings(b).filters.caps,false);
+ db.close();rmSync(dir,{recursive:true,force:true});
+});
+test('AutoMod exemptions support users, roles and channels and remain guild-scoped',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-automod-exempt-'));const db=createDatabase(join(dir,'test.sqlite')),s=createAutoModService(db);
+ const g='20000000000000001',other='40000000000000001',actor='50000000000000001',user='30000000000000001',role='60000000000000001',channel='70000000000000001';
+ s.addExemption(g,'user',user,actor);s.addExemption(g,'role',role,actor);s.addExemption(g,'channel',channel,actor);
+ assert.equal(s.isExempt(g,{userId:user}),true);assert.equal(s.isExempt(g,{roleIds:[role]}),true);assert.equal(s.isExempt(g,{channelId:channel}),true);
+ assert.equal(s.isExempt(other,{userId:user}),false);assert.equal(s.removeExemption(g,'user',user,actor),true);assert.equal(s.isExempt(g,{userId:user}),false);
+ db.close();rmSync(dir,{recursive:true,force:true});
+});
+test('AutoMod rejects invalid filters and identifiers',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-automod-invalid-'));const db=createDatabase(join(dir,'test.sqlite')),s=createAutoModService(db);
+ assert.throws(()=>s.setFilter('bad','unknown',true,'50000000000000001'),/Invalid Discord ID/);
+ assert.throws(()=>s.setFilter('20000000000000001','unknown',true,'50000000000000001'),/Unknown AutoMod filter/);
+ db.close();rmSync(dir,{recursive:true,force:true});
+});
