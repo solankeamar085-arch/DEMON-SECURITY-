@@ -70,7 +70,7 @@ export default {
         'Message: ' + config.template
       ].join('\n'), ephemeral: true });
     }
-    if (!config || !config.enabled) return i.reply({ content: 'Configure and enable goodbye messages first with /goodbye setup.', ephemeral: true });
+    if (!config) return i.reply({ content: 'Configure goodbye messages first with /goodbye setup.', ephemeral: true });
     const member = await i.guild.members.fetch(i.user.id);
     return i.reply({ ...buildMemberMessage(member, config, TYPE), ephemeral: true });
   }
