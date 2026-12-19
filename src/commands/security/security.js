@@ -43,9 +43,9 @@ export default {
         windowSeconds: i.options.getInteger('window_seconds', true)
       }, i.user.id);
       return i.reply({
-        content: '**DEMON • Anti-Nuke Configuration Saved**\\n' +
+        content: '**DEMON • Anti-Nuke Configuration Saved**\n' +
           'Sensitive audit actions: **' + config.threshold + '**\\n' +
-          'Detection window: **' + config.windowSeconds + ' seconds**\\n\\n' +
+          'Detection window: **' + config.windowSeconds + ' seconds**\n\n' +
           'Enable Anti-Nuke with `/security module`. Detection creates incidents and alerts only; no automatic ban, kick, role removal or channel rollback is performed.',
         ephemeral: true
       });
@@ -100,13 +100,15 @@ export default {
       return i.reply({ content: 'Security incident **#' + id + '** marked reviewed and closed. No moderation or server changes were performed.', ephemeral: true });
     }
 
-    const raidConfig = service.getRaidConfig(i.guildId);\n    const nukeConfig = service.getNukeConfig(i.guildId);
+    const raidConfig = service.getRaidConfig(i.guildId);
+    const nukeConfig = service.getNukeConfig(i.guildId);
     const overview = service.getOverview(i.guildId);
     const enabled = overview.modules.filter(m => m.enabled).map(m => m.key.replaceAll('_', ' '));
     const recent = overview.incidents.slice(0, 5).map(r => '#' + r.id + ' • **' + r.severity.toUpperCase() + '** • ' + r.incident_type + ' • ' + r.status).join('\n');
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Security Center').addFields(
       { name: 'Enabled modules (' + enabled.length + '/' + overview.modules.length + ')', value: enabled.length ? enabled.join(', ') : 'No modules enabled yet.' },
-      { name: 'Anti-Nuke settings', value: nukeConfig.threshold + ' sensitive actions / ' + nukeConfig.windowSeconds + 's' },\n      { name: 'Anti-Raid settings', value: raidConfig.threshold + ' joins / ' + raidConfig.windowSeconds + 's • account age under ' + raidConfig.minAccountAgeHours + 'h' },
+      { name: 'Anti-Nuke settings', value: nukeConfig.threshold + ' sensitive actions / ' + nukeConfig.windowSeconds + 's' },
+      { name: 'Anti-Raid settings', value: raidConfig.threshold + ' joins / ' + raidConfig.windowSeconds + 's • account age under ' + raidConfig.minAccountAgeHours + 'h' },
       { name: 'Recent incidents', value: recent || 'No incidents recorded.' }
     ).setFooter({ text: 'Detection and incident recording • Per-server settings' }).setTimestamp();
     return i.reply({ embeds: [embed], ephemeral: true });
