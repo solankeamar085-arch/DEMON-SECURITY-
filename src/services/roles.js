@@ -37,9 +37,14 @@ export function createRoleService(db) {
     db.prepare(`INSERT INTO protected_roles (guild_id,role_id,reason,protected_by) VALUES (?,?,?,?)
       ON CONFLICT(guild_id,role_id) DO UPDATE SET reason=excluded.reason,protected_by=excluded.protected_by,created_at=CURRENT_TIMESTAMP`)
       .run(guildId, roleId, String(reason || 'Protected by server owner').slice(0,300), actorId);
+    db.prepare('INSERT INTO audit_events (guild_id,actor_id,event_type,details_json) VALUES (?,?,?,?)')
+      .run(guildId, actorId, 'role.protected', JSON.stringify({ roleId, reason: String(reason || 'Protected by server owner').slice(0,300) }));
   }
-  function unprotectRole(guildId, roleId) {
-    return db.prepare('DELETE FROM protected_roles WHERE guild_id=? AND role_id=?').run(guildId, roleId).changes > 0;
+  function unprotectRole(guildId, roleId, actorId = null) {
+    const removed = db.prepare('DELETE FROM protected_roles WHERE guild_id=? AND role_id=?').run(guildId, roleId).changes > 0;
+    if (removed) db.prepare('INSERT INTO audit_events (guild_id,actor_id,event_type,details_json) VALUES (?,?,?,?)')
+      .run(guildId, actorId, 'role.unprotected', JSON.stringify({ roleId }));
+    return removed;
   }
   function isRoleProtected(guildId, roleId) {
     return Boolean(db.prepare('SELECT 1 FROM protected_roles WHERE guild_id=? AND role_id=?').get(guildId, roleId));
