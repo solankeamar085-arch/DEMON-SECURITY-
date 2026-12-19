@@ -15,6 +15,7 @@ import { handlePollButton } from './services/community.js';
 import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
 import { registerStarboardListeners } from './services/starboard.js';
 import { registerInviteTracking, initializeInviteTracking } from './services/inviteTracking.js';
+import { resumeTemporaryRoles, scheduleTemporaryRoleExpiry } from './services/temporaryRoles.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -43,6 +44,7 @@ registerStarboardListeners(client);
 registerInviteTracking(client);
 
 client.once(Events.ClientReady, readyClient => {
+  resumeTemporaryRoles(client).catch(error => logger.error('Temporary role recovery failed',{error:error.message}));
   resumeGiveaways(client);
   initializeInviteTracking(client).catch(error => logger.error('Invite tracking cache initialization failed',{error:error.message}));
   logger.info('DEMON ready', {
