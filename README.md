@@ -78,3 +78,11 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 - `/verification setup` configures a verification channel, verified role, optional unverified role removal, optional log channel, message, and uploaded banner. `/verification status`, `/verification enable`, and `/verification disable` manage it.
 - Verification only grants a configured normal role after a button click (and, when a rules panel exists, rules acceptance). It is not CAPTCHA, identity verification, or proof that a user is human. The configured role must be below DEMON's highest role; DEMON needs Manage Roles.
 - Rules acceptance and verification records are guild-scoped. Existing published panels are not automatically edited when configuration changes; publish again to create an updated panel.
+
+
+## Community (Suggestions & Polls)
+
+- `/community suggestion-setup` configures the per-server public suggestion channel.
+- `/community suggest` submits an idea; `/community suggestion-list`, `/community approve`, and `/community reject` manage pending suggestions. Review actions require Manage Server and update the original suggestion post when it is still available.
+- `/community poll` creates a 2–5 option button poll; voters can change their vote. Optional duration is recorded as an end-time label, but automatic closure is not yet scheduled; use `/community poll-end` to close and publish results.
+- `/community poll-list` lists recent polls. Polls and votes are isolated by guild.
