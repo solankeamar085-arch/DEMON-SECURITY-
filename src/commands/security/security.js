@@ -51,6 +51,7 @@ export default {
       const user = i.options.getUser('user');
       const role = i.options.getRole('role');
       if (Boolean(user) === Boolean(role)) return i.reply({ content: 'Choose exactly one user or one role.', ephemeral: true });
+      if (role?.id === i.guildId) return i.reply({ content: 'The @everyone role cannot be added to the trusted security list.', ephemeral: true });
       const subjectId = user?.id || role.id;
       const subjectType = user ? 'user' : 'role';
       const moduleKey = i.options.getString('module', true);
