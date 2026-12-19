@@ -18,6 +18,24 @@ export function createSecurityService(db){
    minAccountAgeHours:Number.isInteger(saved.minAccountAgeHours)&&saved.minAccountAgeHours>=0&&saved.minAccountAgeHours<=720?saved.minAccountAgeHours:DEFAULT_RAID_CONFIG.minAccountAgeHours
   };
  }
+ function getNukeConfig(guildId){
+  if(!validId(guildId))throw new TypeError('Invalid guild ID.');
+  const row=db.prepare("SELECT config_json FROM guild_module_settings WHERE guild_id=? AND module_key='anti_nuke'").get(guildId);
+  let saved={};try{saved=JSON.parse(row?.config_json||'{}');}catch{}
+  return {
+   threshold:Number.isInteger(saved.threshold)&&saved.threshold>=2&&saved.threshold<=15?saved.threshold:5,
+   windowSeconds:Number.isInteger(saved.windowSeconds)&&saved.windowSeconds>=5&&saved.windowSeconds<=60?saved.windowSeconds:10
+  };
+ }
+ function setNukeConfig(guildId,{threshold,windowSeconds},actorId){
+  if(!validId(guildId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
+  if(!Number.isInteger(threshold)||threshold<2||threshold>15)throw new RangeError('Anti-Nuke threshold must be 2–15 actions.');
+  if(!Number.isInteger(windowSeconds)||windowSeconds<5||windowSeconds>60)throw new RangeError('Anti-Nuke window must be 5–60 seconds.');
+  const config={threshold,windowSeconds};
+  db.prepare("INSERT INTO guild_module_settings(guild_id,module_key,enabled,config_json,updated_by) VALUES(?,'anti_nuke',0,?,?) ON CONFLICT(guild_id,module_key) DO UPDATE SET config_json=excluded.config_json,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").run(guildId,JSON.stringify(config),actorId);
+  db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.nuke_config_changed',?)").run(guildId,actorId,JSON.stringify(config));
+  return config;
+ }
  function setRaidConfig(guildId,{threshold,windowSeconds,minAccountAgeHours},actorId){
   if(!validId(guildId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
   if(!Number.isInteger(threshold)||threshold<3||threshold>30)throw new RangeError('Raid threshold must be 3–30 joins.');
@@ -61,5 +79,5 @@ export function createSecurityService(db){
   const incidents=listIncidents(guildId,{status:'all',limit:10});
   return {modules:MODULES.map(key=>({key,enabled:enabled.includes(key)})),incidents};
  }
- return {isEnabled,setModule,getRaidConfig,setRaidConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
+ return {isEnabled,setModule,getRaidConfig,setRaidConfig,getNukeConfig,setNukeConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
 }
