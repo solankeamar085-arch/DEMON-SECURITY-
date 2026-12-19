@@ -41,8 +41,8 @@ A module must not be advertised as active until implementation and tests are com
 - Log channel configuration: `/logs set`, `/logs status`; per-guild destinations for security, moderation, members, messages, roles, channels and tickets.
 - Owner-only Auto Setup: `/setup start` creates a private `DEMON LOGS` category and six destinations (security, moderation, members, roles, channels, tickets), then saves each destination to that server's database. `/setup status` checks the saved destinations.
 - Staff access registry: `/staff grant`, `/staff revoke`, `/staff list`; only the server owner can change grants. Current levels are High Staff, Moderator, and Support.
-- Security controls: `/security status`, `/security module`, `/scan`; per-guild module settings and incident records.
-- Event detection listeners for enabled anti-raid, anti-bot, anti-spam, anti-link, anti-phishing, anti-webhook, anti-mass-mention, anti-everyone/here, anti-alt, and anti-nuke signals. These currently record incidents; automatic punishment/mitigation is not implemented.
+- Security controls: `/security status`, `/security module`, `/security incidents`, `/security incident-close`, and `/scan`; per-guild module settings, severity-validated incident records, open/closed incident review, and audit entries when incidents are closed. Incident closure records review only; it does not take action against members or alter server resources.
+- Event detection listeners for enabled anti-raid, anti-bot, anti-spam, anti-link, anti-phishing, anti-webhook, anti-mass-mention, anti-everyone/here, anti-alt, and anti-nuke signals. These currently record incidents; automatic punishment/mitigation is not implemented. Detection signals are heuristic and should be reviewed before taking action.
 - Prefix parser with `help`, `ping`, and `prefix set`.
 - Prefix is guild-specific; changing it requires Manage Server.
 - Graceful shutdown and centralized error logging.
