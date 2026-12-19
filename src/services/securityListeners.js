@@ -154,7 +154,9 @@ export function registerSecurityListeners(client) {
           const oldBits = BigInt(permissionChange.old ?? '0');
           const newBits = BigInt(permissionChange.new);
           const addedBits = newBits & ~oldBits;
-          const added = (addedBits & PermissionsBitField.Flags.Administrator) !== 0n\n            ? ['Administrator']\n            : new PermissionsBitField(addedBits).toArray();
+          const added = (addedBits & PermissionsBitField.Flags.Administrator) !== 0n
+            ? ['Administrator']
+            : new PermissionsBitField(addedBits).toArray();
           const dangerous = added.filter(name => [
             'Administrator','ManageGuild','ManageRoles','ManageChannels','ViewAuditLog',
             'ManageWebhooks','BanMembers','KickMembers','ModerateMembers','ManageMessages',
