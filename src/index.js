@@ -69,7 +69,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const templateId = Number(rawTemplateId);
       const template = createEmbedService(db).get(templateId, guildId);
       const response = template ? getEmbedSelectResponse(template, interaction.values[0]) : null;
-      await interaction.reply({ content: response || 'This dropdown option is no longer available.', ephemeral: true });
+      await interaction.reply({ content: response || 'This dropdown option is no longer available.', allowedMentions: { parse: [] }, ephemeral: true });
     } catch (error) {
       logger.error('Embed dropdown interaction failed', { guildId: interaction.guildId, error: error.message });
       const payload = { content: 'Could not process this embed selection.', ephemeral: true };
