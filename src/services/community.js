@@ -10,7 +10,7 @@ export function createCommunityService(db){
  function listSuggestions(g,limit=15){return db.prepare('SELECT * FROM suggestions WHERE guild_id=? ORDER BY suggestion_id DESC LIMIT ?').all(g,limit);}
  function createPoll(v){const r=db.prepare("INSERT INTO community_polls (guild_id,channel_id,message_id,creator_id,question,options_json,ends_at,status) VALUES (?,?,?,?,?,?,?,'open')").run(v.guildId,v.channelId,v.messageId||null,v.creatorId,v.question,JSON.stringify(v.options),v.endsAt||null);return getPoll(Number(r.lastInsertRowid),v.guildId);}
  const getPoll=(id,g)=>db.prepare('SELECT * FROM community_polls WHERE poll_id=? AND guild_id=?').get(id,g)||null;
- function vote(pollId,guildId,userId,optionIndex){const p=getPoll(pollId,guildId);if(!p||p.status!=='open')return {ok:false,reason:'closed'};const options=JSON.parse(p.options_json);if(!Number.isInteger(optionIndex)||optionIndex<0||optionIndex>=options.length)return {ok:false,reason:'option'};db.prepare(`INSERT INTO poll_votes (poll_id,guild_id,user_id,option_index) VALUES (?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_index=excluded.option_index,voted_at=CURRENT_TIMESTAMP`).run(pollId,guildId,userId,optionIndex);return {ok:true};}
+ function vote(pollId,guildId,userId,optionIndex){const p=getPoll(pollId,guildId);if(!p||p.status!=='open')return {ok:false,reason:'closed'};if(p.ends_at&&Number.isFinite(Date.parse(p.ends_at))&&Date.now()>=Date.parse(p.ends_at)){closePoll(pollId,guildId,'system-expiry');return {ok:false,reason:'expired'};}const options=JSON.parse(p.options_json);if(!Number.isInteger(optionIndex)||optionIndex<0||optionIndex>=options.length)return {ok:false,reason:'option'};db.prepare(`INSERT INTO poll_votes (poll_id,guild_id,user_id,option_index) VALUES (?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_index=excluded.option_index,voted_at=CURRENT_TIMESTAMP`).run(pollId,guildId,userId,optionIndex);return {ok:true};}
  function pollCounts(p){const rows=db.prepare('SELECT option_index,COUNT(*) AS votes FROM poll_votes WHERE poll_id=? AND guild_id=? GROUP BY option_index').all(p.poll_id,p.guild_id);return JSON.parse(p.options_json).map((label,index)=>({label,votes:rows.find(r=>r.option_index===index)?.votes||0}));}
  function closePoll(id,g,actor){return db.prepare("UPDATE community_polls SET status='closed',closed_by=?,closed_at=CURRENT_TIMESTAMP WHERE poll_id=? AND guild_id=? AND status='open'").run(actor,id,g).changes>0;}
  function listPolls(g,limit=10){return db.prepare('SELECT * FROM community_polls WHERE guild_id=? ORDER BY poll_id DESC LIMIT ?').all(g,limit);}
@@ -30,7 +30,7 @@ export async function handlePollButton(i,client){
  const svc=createCommunityService(client.database),poll=svc.getPoll(id,i.guildId);
  if(!poll||poll.channel_id!==i.channelId){await i.reply({content:'This poll is unavailable.',ephemeral:true});return true;}
  const result=svc.vote(id,i.guildId,i.user.id,index);
- if(!result.ok){await i.reply({content:result.reason==='closed'?'This poll is closed.':'Invalid poll option.',ephemeral:true});return true;}
+ if(!result.ok){await i.reply({content:result.reason==='expired'?'Voting time has ended. An administrator can run /community poll-end to publish the final results.':result.reason==='closed'?'This poll is closed.':'Invalid poll option.',ephemeral:true});return true;}
  await i.reply({content:'Your vote has been recorded. You can change your vote by selecting another option.',ephemeral:true});
  return true;
 }
