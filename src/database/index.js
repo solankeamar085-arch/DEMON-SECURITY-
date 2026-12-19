@@ -93,6 +93,18 @@ export function createDatabase(databasePath) {
       PRIMARY KEY (panel_id, role_id),
       FOREIGN KEY (panel_id) REFERENCES role_panels(panel_id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS reaction_roles (
+      guild_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      emoji_key TEXT NOT NULL,
+      emoji_display TEXT NOT NULL,
+      role_id TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id, message_id, emoji_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_reaction_roles_message ON reaction_roles(guild_id, message_id);
     CREATE TABLE IF NOT EXISTS auto_roles (
       guild_id TEXT PRIMARY KEY,
       role_id TEXT NOT NULL,
