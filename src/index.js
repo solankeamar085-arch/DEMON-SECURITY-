@@ -3,12 +3,15 @@ import { config } from './config.js';
 import { createDatabase } from './database/index.js';
 import { loadCommands } from './commands/loader.js';
 import { logger } from './utils/logger.js';
+import { registerSecurityListeners } from './services/securityListeners.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildModeration,
     GatewayIntentBits.MessageContent
   ]
 });
@@ -16,6 +19,7 @@ client.commands = new Collection();
 client.database = db;
 
 await loadCommands(client, new URL('./commands/', import.meta.url).pathname);
+registerSecurityListeners(client);
 
 client.once(Events.ClientReady, readyClient => {
   logger.info('DEMON ready', {
