@@ -1,4 +1,4 @@
-import {SlashCommandBuilder,PermissionsBitField,ChannelType,EmbedBuilder} from 'discord.js';
+import {SlashCommandBuilder,PermissionsBitField,ChannelType} from 'discord.js';
 import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../../services/community.js';
 const manage=PermissionsBitField.Flags.ManageGuild;
 export default {
@@ -41,7 +41,7 @@ export default {
   if(sub==='suggestion-list'){
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
    const rows=svc.listSuggestions(i.guildId);
-   return i.reply({content:rows.length?rows.map(x=>'#'+x.suggestion_id+' • '+x.status+' • <@'+x.author_id+'> • '+x.content.slice(0,100)).join('\n'):'No suggestions yet.',ephemeral:true});
+   return i.reply({content:rows.length?rows.map(x=>'#'+x.suggestion_id+' • '+x.status+' • <@'+x.author_id+'> • '+x.content.slice(0,100)).join('\n'):'No suggestions yet.',ephemeral:true,allowedMentions:{parse:[]}});
   }
   if(sub==='approve'||sub==='reject'){
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
@@ -70,7 +70,8 @@ export default {
   const id=i.options.getInteger('id',true),poll=svc.getPoll(id,i.guildId);
   if(!poll)return i.reply({content:'Poll not found in this server.',ephemeral:true});
   if(!svc.closePoll(id,i.guildId,i.user.id))return i.reply({content:'This poll is already closed.',ephemeral:true});
-  const updated=svc.getPoll(id,i.guildId),counts=svc.pollCounts(updated),channel=await i.guild.channels.fetch(updated.channel_id).catch(()=>null),msg=channel?.isTextBased()?await channel.messages.fetch(updated.message_id).catch(()=>null):null;
+  if(poll.status==='open')svc.closePoll(id,i.guildId,i.user.id);
+  const updated=svc.getPoll(id,i.guildId),counts=svc.pollCounts(updated),channel=await i.guild.channels.fetch(updated.channel_id).catch(()=>null),msg=channel?.isTextBased()&&updated.message_id?await channel.messages.fetch(updated.message_id).catch(()=>null):null;
   if(msg)await msg.edit(buildPollPayload(updated,true,counts));
   return i.reply({content:'Poll #'+id+' closed. '+counts.map(x=>x.label+': '+x.votes).join(' • '),ephemeral:true});
  }
