@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createReactionRoleService, normalizeReactionEmoji } from '../src/services/reactionRoles.js';
+import { createReactionRoleService, normalizeReactionEmoji, reactionEmojiKey } from '../src/services/reactionRoles.js';
 
 test('reaction role mappings are guild-scoped and replaceable', () => {
   const dir = mkdtempSync(join(tmpdir(), 'demon-reaction-'));
@@ -24,5 +24,5 @@ test('reaction role mappings are guild-scoped and replaceable', () => {
 test('reaction emoji normalization accepts unicode and custom emoji formats', () => {
   assert.deepEqual(normalizeReactionEmoji('🔥'), { key: '🔥', display: '🔥' });
   assert.deepEqual(normalizeReactionEmoji('<:party:123456789012345678>'), { key: 'party:123456789012345678', display: '<:party:123456789012345678>' });
-  assert.throws(() => normalizeReactionEmoji('not emoji'), /Unicode emoji or a valid custom emoji/);
+  assert.throws(() => normalizeReactionEmoji('not emoji'), /Unicode emoji or a valid custom emoji/);\n  assert.equal(reactionEmojiKey({ name: '🔥', id: null }), '🔥');\n  assert.equal(reactionEmojiKey({ name: 'party', id: '123456789012345678' }), 'party:123456789012345678');
 });
