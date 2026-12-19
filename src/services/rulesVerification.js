@@ -1,0 +1,84 @@
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
+import { sendGuildLog } from './logChannels.js';
+import { createRoleService } from './roles.js';
+
+export function createRulesVerificationService(db) {
+  const getRules = guildId => db.prepare('SELECT * FROM rules_panels WHERE guild_id=?').get(guildId) || null;
+  const saveRules = v => {
+    db.prepare(`INSERT INTO rules_panels (guild_id,channel_id,title,description,banner_url,updated_by)
+      VALUES (?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,title=excluded.title,
+      description=excluded.description,banner_url=excluded.banner_url,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
+      .run(v.guildId,v.channelId,v.title,v.description,v.bannerUrl||null,v.actorId);
+    return getRules(v.guildId);
+  };
+  const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
+  const saveVerification = v => {
+    db.prepare(`INSERT INTO verification_settings (guild_id,channel_id,verified_role_id,unverified_role_id,log_channel_id,message,banner_url,enabled,updated_by)
+      VALUES (?,?,?,?,?,?,?,1,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,verified_role_id=excluded.verified_role_id,
+      unverified_role_id=excluded.unverified_role_id,log_channel_id=excluded.log_channel_id,message=excluded.message,banner_url=excluded.banner_url,
+      enabled=1,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
+      .run(v.guildId,v.channelId,v.verifiedRoleId,v.unverifiedRoleId||null,v.logChannelId||null,v.message,v.bannerUrl||null,v.actorId);
+    return getVerification(v.guildId);
+  };
+  const setVerificationEnabled = (guildId, enabled, actorId) => db.prepare('UPDATE verification_settings SET enabled=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(enabled?1:0,actorId,guildId).changes>0;
+  const hasAcceptedRules = (guildId,userId) => !!db.prepare('SELECT 1 FROM rules_acceptances WHERE guild_id=? AND user_id=?').get(guildId,userId);
+  const acceptRules = (guildId,userId) => db.prepare('INSERT OR IGNORE INTO rules_acceptances (guild_id,user_id) VALUES (?,?)').run(guildId,userId).changes>0;
+  const isVerified = (guildId,userId) => !!db.prepare('SELECT 1 FROM verification_records WHERE guild_id=? AND user_id=?').get(guildId,userId);
+  const recordVerified = (guildId,userId) => db.prepare('INSERT OR IGNORE INTO verification_records (guild_id,user_id) VALUES (?,?)').run(guildId,userId).changes>0;
+  return {getRules,saveRules,getVerification,saveVerification,setVerificationEnabled,hasAcceptedRules,acceptRules,isVerified,recordVerified};
+}
+
+function imageAttachment(i,name) {
+  const a=i.options.getAttachment(name);
+  if(!a)return null;
+  if(!/^image\//i.test(a.contentType||'')||!/^https:\/\//i.test(a.url))throw new TypeError('Upload a valid image file.');
+  if(a.size>8*1024*1024)throw new TypeError('Banner must be 8 MB or smaller.');
+  return a.url;
+}
+export function buildRulesPanel(row,guildName) {
+  const e=new EmbedBuilder().setColor(0x9f1239).setTitle(row.title).setDescription(row.description).setFooter({text:guildName+' • Read the rules before continuing'});
+  if(row.banner_url)e.setImage(row.banner_url);
+  return {embeds:[e],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:rules:accept').setLabel('I Agree').setStyle(ButtonStyle.Danger))],allowedMentions:{parse:[]}};
+}
+export function buildVerificationPanel(row,guildName) {
+  const e=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Server Verification').setDescription(row.message||'Press the button below to receive your verified role.').setFooter({text:guildName});
+  if(row.banner_url)e.setImage(row.banner_url);
+  return {embeds:[e],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:verify:complete').setLabel('Verify').setStyle(ButtonStyle.Success).setEmoji('✅'))],allowedMentions:{parse:[]}};
+}
+export async function handleRulesVerificationButton(i,client) {
+  if(!i.isButton()||!['demon:rules:accept','demon:verify:complete'].includes(i.customId))return false;
+  if(!i.inGuild()){await i.reply({content:'This button only works inside its server.',ephemeral:true});return true;}
+  const svc=createRulesVerificationService(client.database);
+  if(i.customId==='demon:rules:accept'){
+    const rules=svc.getRules(i.guildId);
+    if(!rules||rules.channel_id!==i.channelId){await i.reply({content:'This rules panel is no longer active.',ephemeral:true});return true;}
+    const fresh=svc.acceptRules(i.guildId,i.user.id);
+    await i.reply({content:fresh?'Rules accepted. You can continue to verification.':'You have already accepted these rules.',ephemeral:true});
+    return true;
+  }
+  const cfg=svc.getVerification(i.guildId);
+  if(!cfg||!cfg.enabled||cfg.channel_id!==i.channelId){await i.reply({content:'Verification is not active in this channel.',ephemeral:true});return true;}
+  if(svc.isVerified(i.guildId,i.user.id)){await i.reply({content:'You are already verified.',ephemeral:true});return true;}
+  const rules=svc.getRules(i.guildId);
+  if(rules&&!svc.hasAcceptedRules(i.guildId,i.user.id)){await i.reply({content:'Please read and accept the server rules first.',ephemeral:true});return true;}
+  await i.deferReply({ephemeral:true});
+  const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
+  if(!member){await i.editReply('Could not find your server membership.');return true;}
+  const role=await i.guild.roles.fetch(cfg.verified_role_id).catch(()=>null);
+  const bot=await i.guild.members.fetchMe();
+  if(!role||role.managed||role.id===i.guild.id||createRoleService(client.database).isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
+  try{
+    await member.roles.add(role,'DEMON server verification');
+    if(cfg.unverified_role_id&&cfg.unverified_role_id!==role.id){
+      const pending=await i.guild.roles.fetch(cfg.unverified_role_id).catch(()=>null);
+      if(pending&&!pending.managed&&pending.position<bot.roles.highest.position)await member.roles.remove(pending,'DEMON verification completed');
+    }
+    svc.recordVerified(i.guildId,i.user.id);
+    await i.editReply('Verification complete. Welcome to the server!');
+    const log=cfg.log_channel_id?await i.guild.channels.fetch(cfg.log_channel_id).catch(()=>null):null;
+    if(log?.isTextBased())await log.send({content:'✅ <@'+i.user.id+'> completed server verification.',allowedMentions:{users:[i.user.id]}}).catch(()=>{});
+    void sendGuildLog(client,i.guildId,'members',{content:'✅ <@'+i.user.id+'> completed verification.',allowedMentions:{users:[i.user.id]}});
+  }catch(error){await i.editReply('Could not assign the verification role. Check DEMON role hierarchy and permissions.');}
+  return true;
+}
+export { imageAttachment };

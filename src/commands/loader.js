@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buildCategoryCommands } from './categoryRouter.js';
 
 export async function loadCommands(client, directory) {
   const categories = await readdir(directory, { withFileTypes: true });
@@ -9,6 +10,7 @@ export async function loadCommands(client, directory) {
     const folder = join(directory, category.name);
     const files = (await readdir(folder)).filter(file => file.endsWith('.js')).sort();
     for (const file of files) {
+      if (file === 'categoryRouter.js') continue;
       const module = await import(pathToFileURL(join(folder, file)).href);
       const command = module.default;
       if (!command?.data?.name || typeof command.execute !== 'function') {
@@ -20,4 +22,5 @@ export async function loadCommands(client, directory) {
       client.commands.set(command.data.name, command);
     }
   }
+  buildCategoryCommands(client);
 }

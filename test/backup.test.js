@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createDatabase} from '../src/database/index.js';
+import {createBackupService} from '../src/services/backups.js';
+test('configuration backups are guild isolated and restore saved settings',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-backup-'));const db=createDatabase(join(dir,'test.sqlite'));
+ const a='20000000000000001',b='40000000000000001',actor='50000000000000001';
+ db.prepare('INSERT INTO guild_settings(guild_id,prefix) VALUES(?,?)').run(a,'?');
+ db.prepare('INSERT INTO guild_settings(guild_id,prefix) VALUES(?,?)').run(b,'!');
+ const svc=createBackupService(db),created=svc.create(a,actor);
+ db.prepare('UPDATE guild_settings SET prefix=? WHERE guild_id=?').run('$',a);
+ assert.equal(svc.list(b).length,0);assert.equal(svc.get(b,created.id),null);
+ svc.restore(a,created.id,actor);
+ assert.equal(db.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(a).prefix,'?');
+ assert.equal(db.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(b).prefix,'!');
+ assert.equal(svc.remove(a,created.id),true);assert.equal(svc.get(a,created.id),null);
+ db.close();rmSync(dir,{recursive:true,force:true});
+});
+test('restore is transactional when backup payload is malformed',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-backup-invalid-'));const db=createDatabase(join(dir,'test.sqlite'));
+ const a='20000000000000001',actor='50000000000000001';db.prepare('INSERT INTO guild_settings(guild_id,prefix) VALUES(?,?)').run(a,'d!');
+ const svc=createBackupService(db),b=svc.create(a,actor);
+ db.prepare('UPDATE guild_backups SET data_json=? WHERE backup_id=?').run(JSON.stringify({version:1,guildId:a,tables:{guild_settings:[{guild_id:a,prefix:'restored'}]}}),b.id);
+ assert.throws(()=>svc.restore(a,b.id,actor),/Invalid backup table/);
+ assert.equal(db.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(a).prefix,'d!');
+ db.close();rmSync(dir,{recursive:true,force:true});
+});

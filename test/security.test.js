@@ -1,0 +1,254 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { EventEmitter } from 'node:events';
+import { Events, AuditLogEvent, PermissionsBitField } from 'discord.js';
+import { createDatabase } from '../src/database/index.js';
+import { createSecurityService } from '../src/services/security.js';
+import { registerSecurityListeners } from '../src/services/securityListeners.js';
+
+test('security modules and incidents are isolated per guild', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-security-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildA = '20000000000000001';
+    const guildB = '40000000000000001';
+    const actor = '50000000000000001';
+    assert.equal(service.isEnabled(guildA, 'anti_nuke'), false);
+    service.setModule(guildA, 'anti_nuke', true, actor);
+    assert.equal(service.isEnabled(guildA, 'anti_nuke'), true);
+    assert.equal(service.isEnabled(guildB, 'anti_nuke'), false);
+    service.recordIncident({ guildId: guildA, type: 'test_detection', severity: 'high', actorId: actor, details: { count: 3 } });
+    assert.equal(service.getOverview(guildA).incidents.length, 1);
+    assert.equal(service.getOverview(guildB).incidents.length, 0);
+    const incidentId = service.getOverview(guildA).incidents[0].id;
+    assert.equal(service.listIncidents(guildA, { status: 'open' }).length, 1);
+    assert.equal(service.closeIncident(guildA, incidentId, actor), true);
+    assert.equal(service.closeIncident(guildA, incidentId, actor), false);
+    assert.equal(service.listIncidents(guildA, { status: 'open' }).length, 0);
+    assert.equal(service.listIncidents(guildA, { status: 'closed' }).length, 1);
+    assert.throws(() => service.setModule(guildA, 'not_a_module', true, actor), /Unknown security module/);
+    assert.throws(() => service.recordIncident({ guildId: guildA, type: 'bad', severity: 'urgent' }), /Invalid incident severity/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-raid defaults, configuration validation and settings are guild-scoped', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildA = '20000000000000001';
+    const guildB = '40000000000000001';
+    const actor = '50000000000000001';
+    assert.deepEqual(service.getRaidConfig(guildA), { threshold: 8, windowSeconds: 10, minAccountAgeHours: 168 });
+    const saved = service.setRaidConfig(guildA, { threshold: 12, windowSeconds: 30, minAccountAgeHours: 72 }, actor);
+    assert.deepEqual(saved, { threshold: 12, windowSeconds: 30, minAccountAgeHours: 72 });
+    assert.deepEqual(service.getRaidConfig(guildA), saved);
+    assert.deepEqual(service.getRaidConfig(guildB), { threshold: 8, windowSeconds: 10, minAccountAgeHours: 168 });
+    service.setModule(guildA, 'anti_raid', true, actor);
+    assert.equal(service.isEnabled(guildA, 'anti_raid'), true);
+    assert.deepEqual(service.getRaidConfig(guildA), saved);
+    assert.throws(() => service.setRaidConfig(guildA, { threshold: 2, windowSeconds: 30, minAccountAgeHours: 72 }, actor), /threshold/);
+    assert.throws(() => service.setRaidConfig(guildA, { threshold: 10, windowSeconds: 121, minAccountAgeHours: 72 }, actor), /window/);
+    assert.throws(() => service.setRaidConfig(guildA, { threshold: 10, windowSeconds: 30, minAccountAgeHours: 721 }, actor), /account age/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-raid listener records one configurable join-burst incident without member actions', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actor = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 10, minAccountAgeHours: 72 }, actor);
+    service.setModule(guildId, 'anti_raid', true, actor);
+    registerSecurityListeners(client);
+    for (let index = 0; index < 3; index += 1) {
+      const memberId = String(60000000000000001 + index);
+      client.emit(Events.GuildMemberAdd, {
+        id: memberId,
+        guild: { id: guildId },
+        user: { id: memberId, bot: false, createdTimestamp: Date.now() - 60_000 }
+      });
+    }
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 });
+    const raid = incidents.find(row => row.incident_type === 'rapid_join_pattern');
+    assert.ok(raid);
+    assert.equal(raid.severity, 'high');
+    const details = JSON.parse(raid.details_json);
+    assert.equal(details.joinsInWindow, 3);
+    assert.equal(details.threshold, 3);
+    assert.equal(details.recentNewAccounts, 3);
+    assert.equal(details.detectionOnly, true);
+    assert.equal(incidents.filter(row => row.incident_type === 'rapid_join_pattern').length, 1);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-nuke settings are validated, persisted and isolated by guild', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-config-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildA = '20000000000000001';
+    const guildB = '40000000000000001';
+    const actor = '50000000000000001';
+    assert.deepEqual(service.getNukeConfig(guildA), { threshold: 5, windowSeconds: 10 });
+    const config = service.setNukeConfig(guildA, { threshold: 3, windowSeconds: 20 }, actor);
+    assert.deepEqual(config, { threshold: 3, windowSeconds: 20 });
+    assert.deepEqual(service.getNukeConfig(guildA), config);
+    assert.deepEqual(service.getNukeConfig(guildB), { threshold: 5, windowSeconds: 10 });
+    service.setModule(guildA, 'anti_nuke', true, actor);
+    assert.equal(service.isEnabled(guildA, 'anti_nuke'), true);
+    assert.deepEqual(service.getNukeConfig(guildA), config);
+    assert.throws(() => service.setNukeConfig(guildA, { threshold: 1, windowSeconds: 20 }, actor), /threshold/);
+    assert.throws(() => service.setNukeConfig(guildA, { threshold: 3, windowSeconds: 61 }, actor), /window/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-nuke records suspicious actor activity after configured audit threshold', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 3, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    const actions = [AuditLogEvent.ChannelDelete, AuditLogEvent.RoleDelete, AuditLogEvent.MemberBanAdd];
+    for (const action of actions) {
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        action,
+        executorId: actorId,
+        targetId: '60000000000000001'
+      }, { id: guildId });
+    }
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 });
+    const incident = incidents.find(row => row.incident_type === 'suspicious_admin_activity');
+    assert.ok(incident);
+    assert.equal(incident.severity, 'high');
+    const details = JSON.parse(incident.details_json);
+    assert.equal(details.actionsInWindow, 3);
+    assert.equal(details.threshold, 3);
+    assert.equal(details.detectionOnly, true);
+    assert.equal(incidents.filter(row => row.incident_type === 'suspicious_admin_activity').length, 1);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('security whitelist entries are guild-scoped and module-specific', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildA = '20000000000000001';
+    const guildB = '40000000000000001';
+    const actor = '50000000000000001';
+    const user = '60000000000000001';
+    const role = '70000000000000001';
+    assert.equal(service.addWhitelist(guildA, user, 'user', 'anti_nuke', actor), true);
+    assert.equal(service.addWhitelist(guildA, user, 'user', 'anti_nuke', actor), false);
+    assert.equal(service.isWhitelisted(guildA, user, [], 'anti_nuke'), true);
+    assert.equal(service.isWhitelisted(guildA, user, [], 'anti_raid'), false);
+    assert.equal(service.isWhitelisted(guildB, user, [], 'anti_nuke'), false);
+    assert.equal(service.addWhitelist(guildA, role, 'role', 'anti_spam', actor), true);
+    assert.equal(service.isWhitelisted(guildA, '80000000000000001', [role], 'anti_spam'), true);
+    assert.equal(service.isWhitelisted(guildA, '80000000000000001', [role], 'anti_link'), false);
+    assert.equal(service.addWhitelist(guildA, role, 'role', 'all', actor), true);
+    assert.equal(service.isWhitelisted(guildA, '80000000000000001', [role], 'anti_link'), true);
+    assert.equal(service.listWhitelist(guildA, { moduleKey: 'anti_spam' }).length, 2);
+    assert.equal(service.removeWhitelist(guildA, user, 'user', 'anti_nuke', actor), true);
+    assert.equal(service.isWhitelisted(guildA, user, [], 'anti_nuke'), false);
+    assert.throws(() => service.addWhitelist(guildA, user, 'member', 'anti_nuke', actor), /user or role/);
+    assert.throws(() => service.addWhitelist(guildA, user, 'user', 'unknown', actor), /Unknown security module/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('trusted anti-nuke actor is excluded from suspicious activity incidents', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-whitelist-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    service.addWhitelist(guildId, actorId, 'user', 'anti_nuke', actorId);
+    registerSecurityListeners(client);
+    for (const action of [AuditLogEvent.ChannelDelete, AuditLogEvent.RoleDelete, AuditLogEvent.MemberBanAdd]) {
+      client.emit(Events.GuildAuditLogEntryCreate, { action, executorId: actorId, targetId: '60000000000000001' }, { id: guildId });
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity').length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-nuke reports newly granted Administrator permission on a role', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-permission-grant-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const roleId = '60000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    const executor = { id: actorId, roles: { cache: new Map() } };
+    const guild = { id: guildId, members: { cache: new Map([[actorId, executor]]) } };
+    registerSecurityListeners(client);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.RoleUpdate,
+      executorId: actorId,
+      targetId: roleId,
+      changes: [{
+        key: 'permissions',
+        old: '0',
+        new: String(PermissionsBitField.Flags.Administrator)
+      }]
+    }, guild);
+    await new Promise(resolve => setImmediate(resolve));
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'dangerous_role_permission_grant');
+    assert.ok(incident);
+    assert.equal(incident.severity, 'critical');
+    const details = JSON.parse(incident.details_json);
+    assert.equal(details.roleId, roleId);
+    assert.deepEqual(details.addedPermissions, ['Administrator']);
+    assert.equal(details.detectionOnly, true);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

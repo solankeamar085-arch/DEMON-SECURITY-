@@ -1,0 +1,210 @@
+import { Events, AuditLogEvent, PermissionsBitField } from 'discord.js';
+import { createSecurityService } from './security.js';
+import { sendGuildLog } from './logChannels.js';
+
+const WINDOW_MS = 10_000;
+
+export function registerSecurityListeners(client) {
+  const service = createSecurityService(client.database);
+  const messageWindows = new Map();
+  const joinWindows = new Map();
+  const raidCooldowns = new Map();
+  const auditWindows = new Map();
+  const nukeCooldowns = new Map();
+  const rolePermissionCooldowns = new Map();
+
+  function isWhitelisted(guildId, userId, moduleKey, member = null) {
+    const roleIds = member?.roles?.cache ? [...member.roles.cache.keys()] : [];
+    return service.isWhitelisted(guildId, userId, roleIds, moduleKey);
+  }
+
+  function recordIncident(data) {
+    const id = service.recordIncident(data);
+    void sendGuildLog(client, data.guildId, 'security', { content: `[SECURITY] **${data.severity || 'medium'}** — ${data.type} • Incident #${id}` });
+    return id;
+  }
+
+  function pushWindow(map, key, now, windowMs = WINDOW_MS) {
+    const values = (map.get(key) || []).filter(time => now - time <= windowMs);
+    values.push(now);
+    map.set(key, values);
+    return values.length;
+  }
+
+  client.on(Events.MessageCreate, message => {
+    if (!message.guild || message.author.bot) return;
+    const guildId = message.guild.id;
+    const memberId = message.author.id;
+    const now = Date.now();
+    const content = message.content || '';
+
+    if (!isWhitelisted(guildId, memberId, 'anti_everyone', message.member) && service.isEnabled(guildId, 'anti_everyone') && /@(everyone|here)\b/i.test(content)) {
+      recordIncident({ guildId, type: 'mass_ping_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
+    }
+
+    if (!isWhitelisted(guildId, memberId, 'anti_mass_mention', message.member) && service.isEnabled(guildId, 'anti_mass_mention') && message.mentions.users.size >= 5) {
+      recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, count: message.mentions.users.size } });
+    }
+
+    if (!isWhitelisted(guildId, memberId, 'anti_spam', message.member) && service.isEnabled(guildId, 'anti_spam')) {
+      const count = pushWindow(messageWindows, `${guildId}:${memberId}`, now, 6000);
+      if (count === 5) recordIncident({ guildId, type: 'spam_pattern_detected', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messagesInWindow: count, windowMs: 6000 } });
+    }
+
+    const urls = content.match(/https?:\/\/[^\s<>]+/gi) || [];
+    if (urls.length && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
+      recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length } });
+    }
+    if (!isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(url => /(?:discord[-.]gift|nitro[-.]claim|steamcommunit\w*\.(?:com|net)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
+      recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
+    }
+  });
+
+  client.on(Events.GuildMemberAdd, member => {
+    const guildId = member.guild.id;
+    const now = Date.now();
+    if (member.user.bot && !isWhitelisted(guildId, member.id, 'anti_bot', member) && service.isEnabled(guildId, 'anti_bot')) {
+      recordIncident({ guildId, type: 'bot_joined', severity: 'medium', actorId: member.id, details: { bot: true } });
+    }
+    const raidConfig = service.getRaidConfig(guildId);
+    const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
+    if (!isWhitelisted(guildId, member.id, 'anti_raid', member) && service.isEnabled(guildId, 'anti_raid')) {
+      const entries = (joinWindows.get(guildId) || []).filter(item => now - item.joinedAt <= raidConfig.windowSeconds * 1000);
+      entries.push({ joinedAt: now, accountAgeHours });
+      joinWindows.set(guildId, entries);
+      const count = entries.length;
+      const lastAlert = raidCooldowns.get(guildId) || 0;
+      if (count >= raidConfig.threshold && now - lastAlert >= 60_000) {
+        raidCooldowns.set(guildId, now);
+        const recentNewAccounts = entries.filter(item => item.accountAgeHours < raidConfig.minAccountAgeHours).length;
+        recordIncident({
+          guildId, type: 'rapid_join_pattern',
+          severity: count >= raidConfig.threshold * 2 ? 'critical' : 'high',
+          details: {
+            joinsInWindow: count,
+            windowSeconds: raidConfig.windowSeconds,
+            threshold: raidConfig.threshold,
+            recentNewAccounts,
+            minAccountAgeHours: raidConfig.minAccountAgeHours,
+            detectionOnly: true
+          }
+        });
+      }
+    }
+    if (!isWhitelisted(guildId, member.id, 'anti_alt', member) && service.isEnabled(guildId, 'anti_alt') && accountAgeHours < raidConfig.minAccountAgeHours) {
+      recordIncident({
+        guildId, type: 'new_account_joined', severity: 'low', actorId: member.id,
+        details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: raidConfig.minAccountAgeHours }
+      });
+    }
+  });
+
+  client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
+    if (!guild || !entry.executorId) return;
+    const guildId = guild.id;
+    const actorId = entry.executorId;
+    const now = Date.now();
+    const actionNames = new Map([
+      [AuditLogEvent.ChannelDelete, 'channel_delete'],
+      [AuditLogEvent.RoleDelete, 'role_delete'],
+      [AuditLogEvent.MemberBanAdd, 'member_ban'],
+      [AuditLogEvent.MemberKick, 'member_kick'],
+      [AuditLogEvent.WebhookDelete, 'webhook_delete'],
+      [AuditLogEvent.WebhookCreate, 'webhook_create'],
+      [AuditLogEvent.BotAdd, 'bot_added'],
+      [AuditLogEvent.GuildUpdate, 'server_settings_update'],
+      [AuditLogEvent.RoleUpdate, 'role_permission_or_settings_update'],
+      [AuditLogEvent.RoleCreate, 'role_created']
+    ]);
+    const actionName = actionNames.get(entry.action);
+    if (!actionName) return;
+
+    const executorMember = guild.members?.cache?.get(actorId) || await guild.members?.fetch(actorId).catch(() => null);
+    if (!isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) && service.isEnabled(guildId, 'anti_nuke')) {
+      const config = service.getNukeConfig(guildId);
+      const key = guildId + ':' + actorId;
+      const count = pushWindow(auditWindows, key, now, config.windowSeconds * 1000);
+      const cooldownKey = key;
+      const lastAlert = nukeCooldowns.get(cooldownKey) || 0;
+      if (count >= config.threshold && now - lastAlert >= 60_000) {
+        nukeCooldowns.set(cooldownKey, now);
+        recordIncident({
+          guildId,
+          type: 'suspicious_admin_activity',
+          severity: count >= config.threshold * 2 ? 'critical' : 'high',
+          actorId,
+          details: {
+            actionsInWindow: count,
+            threshold: config.threshold,
+            windowSeconds: config.windowSeconds,
+            actionTypes: [actionName],
+            latestTargetId: entry.targetId || null,
+            detectionOnly: true
+          }
+        });
+      }
+    }
+
+    if ((entry.action === AuditLogEvent.RoleUpdate || entry.action === AuditLogEvent.RoleCreate) &&
+        !isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) &&
+        service.isEnabled(guildId, 'anti_nuke')) {
+      const permissionChange = entry.changes?.find(change => change.key === 'permissions');
+      if (permissionChange && permissionChange.new !== undefined) {
+        try {
+          const oldBits = BigInt(permissionChange.old ?? '0');
+          const newBits = BigInt(permissionChange.new);
+          const addedBits = newBits & ~oldBits;
+          const added = (addedBits & PermissionsBitField.Flags.Administrator) !== 0n
+            ? ['Administrator']
+            : new PermissionsBitField(addedBits).toArray();
+          const dangerous = added.filter(name => [
+            'Administrator','ManageGuild','ManageRoles','ManageChannels','ViewAuditLog',
+            'ManageWebhooks','BanMembers','KickMembers','ModerateMembers','ManageMessages',
+            'ManageNicknames','ManageEvents','ManageGuildExpressions','MentionEveryone'
+          ].includes(name));
+          if (dangerous.length) {
+            const roleId = entry.targetId || 'unknown';
+            const key = guildId + ':' + roleId;
+            const lastAlert = rolePermissionCooldowns.get(key) || 0;
+            if (now - lastAlert >= 30_000) {
+              rolePermissionCooldowns.set(key, now);
+              recordIncident({
+                guildId,
+                type: 'dangerous_role_permission_grant',
+                severity: dangerous.includes('Administrator') ? 'critical' : 'high',
+                actorId,
+                details: {
+                  roleId: entry.targetId || null,
+                  addedPermissions: dangerous,
+                  action: entry.action === AuditLogEvent.RoleCreate ? 'role_created' : 'role_updated',
+                  detectionOnly: true
+                }
+              });
+            }
+          }
+        } catch {
+          recordIncident({
+            guildId,
+            type: 'role_permission_change_unparsed',
+            severity: 'medium',
+            actorId,
+            details: { roleId: entry.targetId || null, detectionOnly: true }
+          });
+        }
+      }
+    }
+
+    if ((entry.action === AuditLogEvent.WebhookCreate || entry.action === AuditLogEvent.WebhookDelete) &&
+        !isWhitelisted(guildId, actorId, 'anti_webhook', executorMember) && service.isEnabled(guildId, 'anti_webhook')) {
+      recordIncident({
+        guildId,
+        type: entry.action === AuditLogEvent.WebhookCreate ? 'webhook_created' : 'webhook_deleted',
+        severity: 'medium',
+        actorId,
+        details: { targetId: entry.targetId || null }
+      });
+    }
+  });
+
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns };
+}

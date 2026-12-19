@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createDatabase} from '../src/database/index.js';
+import {createModerationToolsService} from '../src/services/moderationTools.js';
+import {createModerationService} from '../src/services/moderation.js';
+test('warning thresholds are guild-scoped, bounded and count recorded warnings',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-mod-tools-')),db=createDatabase(join(dir,'test.sqlite'));
+ const tools=createModerationToolsService(db),mod=createModerationService(db);
+ const a='20000000000000001',b='40000000000000001',target='30000000000000001',actor='50000000000000001';
+ assert.equal(tools.getWarningThreshold(a),3);
+ tools.setWarningThreshold(a,5,actor);
+ mod.addCase({guildId:a,action:'warn',targetId:target,moderatorId:actor,reason:'one'});
+ mod.addCase({guildId:a,action:'warn',targetId:target,moderatorId:actor,reason:'two'});
+ assert.equal(tools.countWarnings(a,target),2);
+ assert.equal(tools.getWarningThreshold(a),5);
+ assert.equal(tools.getWarningThreshold(b),3);
+ assert.throws(()=>tools.setWarningThreshold(a,0,actor),/between 1 and 25/);
+ db.close();rmSync(dir,{recursive:true,force:true});
+});
+test('channel lockdown state is guild-scoped and can be cleared',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-lockdown-')),db=createDatabase(join(dir,'test.sqlite'));
+ const tools=createModerationToolsService(db),g='20000000000000001',other='40000000000000001',channel='30000000000000001',everyone='60000000000000001',actor='50000000000000001';
+ tools.saveLockdown({guildId:g,channelId:channel,everyoneRoleId:everyone,previousState:-1,actorId:actor});
+ assert.equal(tools.getLockdown(g,channel).previous_send_messages,-1);
+ assert.equal(tools.getLockdown(other,channel),null);
+ assert.equal(tools.clearLockdown(g,channel,actor).previous_send_messages,-1);
+ assert.equal(tools.getLockdown(g,channel),null);
+ db.close();rmSync(dir,{recursive:true,force:true});
+});

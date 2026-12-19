@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createDatabase } from '../src/database/index.js';
+import { createMemberMessageService, renderMemberTemplate, buildMemberMessage } from '../src/services/memberMessages.js';
+
+test('welcome and goodbye settings remain isolated by guild and type', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'demon-member-messages-'));
+  const db = createDatabase(join(dir, 'test.sqlite'));
+  try {
+    const service = createMemberMessageService(db);
+    service.set({ guildId: '20000000000000001', type: 'welcome', channelId: '30000000000000001', template: 'Hello {user}', bannerUrl: null, actorId: '40000000000000001' });
+    service.set({ guildId: '20000000000000001', type: 'goodbye', channelId: '30000000000000002', template: 'Bye {username}', bannerUrl: 'https://cdn.example/banner.png', actorId: '40000000000000001' });
+    assert.equal(service.get('20000000000000001', 'welcome').template, 'Hello {user}');
+    assert.equal(service.get('20000000000000001', 'goodbye').banner_url, 'https://cdn.example/banner.png');
+    assert.equal(service.get('90000000000000001', 'welcome'), null);
+    assert.equal(service.disable('20000000000000001', 'welcome', '40000000000000001'), true);
+    assert.equal(service.get('20000000000000001', 'welcome').enabled, 0);
+    assert.equal(service.enable('20000000000000001', 'welcome', '40000000000000001'), true);
+    assert.equal(service.get('20000000000000001', 'welcome').enabled, 1);
+
+    service.set({ guildId: '20000000000000001', type: 'goodbye', channelId: '30000000000000003', actorId: '40000000000000001' });
+    assert.equal(service.get('20000000000000001', 'goodbye').banner_url, 'https://cdn.example/banner.png', 'editing the channel must preserve the banner');
+    service.set({ guildId: '20000000000000001', type: 'goodbye', channelId: '30000000000000003', bannerUrl: null, actorId: '40000000000000001' });
+    assert.equal(service.get('20000000000000001', 'goodbye').banner_url, null, 'an explicit null clears the banner');
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('member template supports documented placeholders', () => {
+  const member = {
+    id: '1',
+    user: { id: '1', username: 'Member', createdAt: new Date('2020-01-01T00:00:00Z'), displayAvatarURL: () => 'https://cdn.example/avatar.png' },
+    guild: { id: '2', name: 'Test Server', memberCount: 42 },
+    joinedAt: new Date('2024-01-01T00:00:00Z')
+  };
+  assert.equal(renderMemberTemplate('Hi {username} in {server} #{member_count}/{memberCount}/{memberNumber}', member), 'Hi Member in Test Server #42/42/42');
+  assert.match(renderMemberTemplate('ID {userId}; created {createdAt}; joined {joinedAt}', member), /ID 1; created .*; joined .*/);
+});
+
+test('member avatar and uploaded banner remain separate and templates cannot ping', () => {
+  const member = {
+    id: '1',
+    user: { id: '1', username: 'Member', createdAt: new Date('2020-01-01T00:00:00Z'), displayAvatarURL: () => 'https://cdn.example/avatar.png' },
+    guild: { id: '2', name: 'Test Server', memberCount: 42 },
+    joinedAt: new Date('2024-01-01T00:00:00Z')
+  };
+  const payload = buildMemberMessage(member, { template: 'Welcome {user} @everyone', banner_url: 'https://cdn.example/banner.png' }, 'welcome');
+  const embed = payload.embeds[0].toJSON();
+  assert.equal(embed.thumbnail.url, 'https://cdn.example/avatar.png');
+  assert.equal(embed.image.url, 'https://cdn.example/banner.png');
+  assert.deepEqual(payload.allowedMentions, { parse: [], users: [], roles: [] });
+});

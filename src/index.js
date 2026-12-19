@@ -1,19 +1,57 @@
-import { Client, Collection, GatewayIntentBits, Events } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, Events, PermissionsBitField, Partials } from 'discord.js';
 import { config } from './config.js';
 import { createDatabase } from './database/index.js';
 import { loadCommands } from './commands/loader.js';
+import { handlePrefixMessage } from './commands/prefixRouter.js';
 import { logger } from './utils/logger.js';
+import { registerSecurityListeners } from './services/securityListeners.js';
+import { registerAutoModListeners } from './services/automodListener.js';
+import { handleRolePanelButton } from './services/rolePanels.js';
+import { registerAutoRoleListener } from './services/autoRoles.js';
+import { registerBasicLogListeners } from './services/logChannels.js';
+import { registerReactionRoleListeners } from './services/reactionRoles.js';
+import { registerMemberMessageListeners } from './services/memberMessages.js';
+import { handleTicketInteraction } from './services/tickets.js';
+import { handleRulesVerificationButton } from './services/rulesVerification.js';
+import { handlePollButton } from './services/community.js';
+import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
+import { registerStarboardListeners } from './services/starboard.js';
+import { registerInviteTracking, initializeInviteTracking } from './services/inviteTracking.js';
+import { resumeTemporaryRoles, scheduleTemporaryRoleExpiry } from './services/temporaryRoles.js';
+import { createEmbedService, getEmbedSelectResponse } from './services/embeds.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds]
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.GuildInvites,
+    GatewayIntentBits.GuildVoiceStates
+  ],
+  partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User]
 });
 client.commands = new Collection();
 client.database = db;
+client.logger = logger;
 
 await loadCommands(client, new URL('./commands/', import.meta.url).pathname);
+registerSecurityListeners(client);
+registerAutoModListeners(client);
+registerAutoRoleListener(client);
+registerBasicLogListeners(client);
+registerReactionRoleListeners(client);
+registerMemberMessageListeners(client);
+registerStarboardListeners(client);
+registerInviteTracking(client);
 
 client.once(Events.ClientReady, readyClient => {
+  resumeTemporaryRoles(client).catch(error => logger.error('Temporary role recovery failed',{error:error.message}));
+  resumeGiveaways(client);
+  initializeInviteTracking(client).catch(error => logger.error('Invite tracking cache initialization failed',{error:error.message}));
   logger.info('DEMON ready', {
     tag: readyClient.user.tag,
     guilds: readyClient.guilds.cache.size,
@@ -22,6 +60,70 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('demon:embed:select:')) {
+    try {
+      const [, , , guildId, rawTemplateId] = interaction.customId.split(':');
+      if (!interaction.guildId || interaction.guildId !== guildId) {
+        await interaction.reply({ content: 'This dropdown belongs to another server.', ephemeral: true });
+        return;
+      }
+      const templateId = Number(rawTemplateId);
+      const template = createEmbedService(db).get(templateId, guildId);
+      const response = template ? getEmbedSelectResponse(template, interaction.values[0]) : null;
+      await interaction.reply({ content: response || 'This dropdown option is no longer available.', allowedMentions: { parse: [] }, ephemeral: true });
+    } catch (error) {
+      logger.error('Embed dropdown interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Could not process this embed selection.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith('demon:giveaway:')) {
+    try { await handleGiveawayButton(interaction, client); }
+    catch (error) { logger.error('Giveaway interaction failed', { guildId: interaction.guildId, error: error.message }); const p={content:'Could not process your giveaway entry. Please try again.',ephemeral:true}; if(interaction.deferred||interaction.replied) await interaction.followUp(p).catch(()=>{}); else await interaction.reply(p).catch(()=>{}); }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith('demon:poll:')) {
+    try { await handlePollButton(interaction, client); }
+    catch (error) {
+      logger.error('Poll interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Could not record your vote. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if (interaction.isButton() && (interaction.customId.startsWith('demon:rules:') || interaction.customId.startsWith('demon:verify:'))) {
+    try { await handleRulesVerificationButton(interaction, client); }
+    catch (error) {
+      logger.error('Rules/verification interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'This action could not be completed. Please contact a server administrator.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith('demon:ticket:')) {
+    try { await handleTicketInteraction(interaction, client); }
+    catch (error) {
+      logger.error('Ticket interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Ticket action failed. Please try again later.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith('demon:rp:')) {
+    try { await handleRolePanelButton(interaction, db); }
+    catch (error) {
+      logger.error('Role panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Could not update this role. Please try again later.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   const command = client.commands.get(interaction.commandName);
   if (!command) {
@@ -39,6 +141,19 @@ client.on(Events.InteractionCreate, async interaction => {
     const payload = { content: 'An unexpected error occurred. Please try again later.', ephemeral: true };
     if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
     else await interaction.reply(payload).catch(() => {});
+  }
+});
+
+client.on(Events.MessageCreate, async message => {
+  if (!message.guild || message.author.bot) return;
+  const row = db.prepare('SELECT prefix FROM guild_settings WHERE guild_id = ?').get(message.guild.id);
+  const prefix = row?.prefix || config.prefix;
+  if (!message.content.startsWith(prefix)) return;
+  try {
+    await handlePrefixMessage(message, client, prefix);
+  } catch (error) {
+    logger.error('Prefix command failed', { guildId: message.guild.id, error: error.message });
+    await message.reply('An unexpected error occurred. Please try again later.').catch(() => {});
   }
 });
 
