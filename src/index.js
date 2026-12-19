@@ -10,6 +10,7 @@ import { registerBasicLogListeners } from './services/logChannels.js';
 import { registerReactionRoleListeners } from './services/reactionRoles.js';
 import { registerMemberMessageListeners } from './services/memberMessages.js';
 import { handleTicketInteraction } from './services/tickets.js';
+import { handleRulesVerificationButton } from './services/rulesVerification.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -43,6 +44,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton() && (interaction.customId.startsWith('demon:rules:') || interaction.customId.startsWith('demon:verify:'))) {
+    try { await handleRulesVerificationButton(interaction, client); }
+    catch (error) {
+      logger.error('Rules/verification interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'This action could not be completed. Please contact a server administrator.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if (interaction.isButton() && interaction.customId.startsWith('demon:ticket:')) {
     try { await handleTicketInteraction(interaction, client); }
     catch (error) {
