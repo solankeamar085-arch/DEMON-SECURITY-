@@ -69,3 +69,12 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 - Use confirmation for destructive actions and write audit records.
 - Never claim backup can restore data Discord does not expose.
 - Keep secrets out of source control and logs.
+
+
+## Rules & Verification
+
+- `/rules setup` publishes a guild-specific rules panel with an optional uploaded image banner; `/rules status` and `/rules publish` manage it.
+- Members explicitly accept the rules with the panel button. Acceptance is stored per guild and member.
+- `/verification setup` configures a verification channel, verified role, optional unverified role removal, optional log channel, message, and uploaded banner. `/verification status`, `/verification enable`, and `/verification disable` manage it.
+- Verification only grants a configured normal role after a button click (and, when a rules panel exists, rules acceptance). It is not CAPTCHA, identity verification, or proof that a user is human. The configured role must be below DEMON's highest role; DEMON needs Manage Roles.
+- Rules acceptance and verification records are guild-scoped. Existing published panels are not automatically edited when configuration changes; publish again to create an updated panel.
