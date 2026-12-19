@@ -28,7 +28,8 @@ A module must not be advertised as active until implementation and tests are com
 ## Current implementation
 - Node.js 22+ and discord.js v14 runtime.
 - SQLite database with guild settings and audit-event foundation.
-- Slash command loader and General commands.
+- Slash command loader and General commands: `/help` lists loaded categories and `/help category:<name>` shows command options; `/ping` reports response and gateway latency; `/botinfo` shows runtime and bot statistics.
+- Utility commands: `/userinfo [user]`, `/serverinfo`, `/channelinfo channel:<channel>`, `/avatar [user]`, and `/servericon`; `/role info` remains available in the Roles category.
 - Moderation commands: `/ban`, `/kick`, `/warn`, `/warnings`, `/timeout`, with guild-scoped case IDs and audit records.
 - Role tools: `/role info`, `/role create`, and `/permissions` risk scan.
 - Button role panels: `/rolepanel create`, `/rolepanel publish`, `/rolepanel list`, `/rolepanel delete`; panel buttons toggle safe, non-privileged roles with bot hierarchy validation.
