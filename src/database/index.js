@@ -162,6 +162,25 @@ export function createDatabase(databasePath) {
       PRIMARY KEY (ticket_id,user_id),
       FOREIGN KEY (ticket_id) REFERENCES tickets(ticket_id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS embed_templates (
+      template_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      title TEXT,
+      description TEXT,
+      color TEXT NOT NULL DEFAULT '9f1239',
+      author TEXT,
+      footer TEXT,
+      thumbnail_url TEXT,
+      image_url TEXT,
+      fields_json TEXT NOT NULL DEFAULT '[]',
+      created_by TEXT NOT NULL,
+      published_channel_id TEXT,
+      published_message_id TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_embed_templates_guild ON embed_templates(guild_id,template_id DESC);
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
