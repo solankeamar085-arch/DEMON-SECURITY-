@@ -20,8 +20,8 @@ test('security modules default off, can be changed per guild, and incidents are 
   assert.equal(service.isEnabled(guildB, 'anti_nuke'), false);
   service.recordIncident({ guildId: guildA, type: 'test_detection', severity: 'high', actorId: actor, details: { count: 3 } });
   assert.equal(service.getOverview(guildA).incidents.length, 1);
-  assert.equal(service.getOverview(guildB).incidents.length, 0);
-  assert.throws(() => service.setModule(guildA, 'not_a_module', true, actor), /Unknown security module/);
+  assert.equal(service.getOverview(guildB).incidents.length, 0);\n  const incidentId = service.getOverview(guildA).incidents[0].id;\n  assert.equal(service.listIncidents(guildA, { status: 'open' }).length, 1);\n  assert.equal(service.closeIncident(guildA, incidentId, actor), true);\n  assert.equal(service.closeIncident(guildA, incidentId, actor), false);\n  assert.equal(service.listIncidents(guildA, { status: 'open' }).length, 0);\n  assert.equal(service.listIncidents(guildA, { status: 'closed' }).length, 1);
+  assert.throws(() => service.setModule(guildA, 'not_a_module', true, actor), /Unknown security module/);\n  assert.throws(() => service.recordIncident({ guildId: guildA, type: 'bad', severity: 'urgent' }), /Invalid incident severity/);
 
   db.close();
   rmSync(directory, { recursive: true, force: true });
