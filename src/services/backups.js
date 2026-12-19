@@ -33,6 +33,7 @@ export function createBackupService(db){
   if(!ID.test(String(actorId)))throw new TypeError('Invalid actor ID.');
   const backup=get(guildId,backupId);if(!backup)throw new Error('Backup not found in this server or invalid.');
   const tables=backup.data.tables;
+  for(const table of TABLES){if(!Array.isArray(tables[table]))throw new Error(`Invalid backup table: ${table}`);}
   const transaction=db.transaction(()=>{
    for(const table of [...TABLES].reverse())db.prepare(`DELETE FROM "${table}" WHERE guild_id=?`).run(guildId);
    for(const table of TABLES){
