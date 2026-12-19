@@ -12,6 +12,7 @@ import { registerMemberMessageListeners } from './services/memberMessages.js';
 import { handleTicketInteraction } from './services/tickets.js';
 import { handleRulesVerificationButton } from './services/rulesVerification.js';
 import { handlePollButton } from './services/community.js';
+import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -37,6 +38,7 @@ registerReactionRoleListeners(client);
 registerMemberMessageListeners(client);
 
 client.once(Events.ClientReady, readyClient => {
+  resumeGiveaways(client);
   logger.info('DEMON ready', {
     tag: readyClient.user.tag,
     guilds: readyClient.guilds.cache.size,
@@ -45,6 +47,11 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton() && interaction.customId.startsWith('demon:giveaway:')) {
+    try { await handleGiveawayButton(interaction, client); }
+    catch (error) { logger.error('Giveaway interaction failed', { guildId: interaction.guildId, error: error.message }); const p={content:'Could not process your giveaway entry. Please try again.',ephemeral:true}; if(interaction.deferred||interaction.replied) await interaction.followUp(p).catch(()=>{}); else await interaction.reply(p).catch(()=>{}); }
+    return;
+  }
   if (interaction.isButton() && interaction.customId.startsWith('demon:poll:')) {
     try { await handlePollButton(interaction, client); }
     catch (error) {
