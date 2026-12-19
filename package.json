@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test",
-    "check": "node --check src/index.js && node --check src/commands/loader.js && node --check src/database/index.js && node --check src/security/access.js"
+    "check": "node --check src/index.js && node --check src/security/antiNuke.js && node --check src/commands/security/antinuke.js && node --check src/commands/security/securitylog.js && node --check src/database/index.js && node --check src/security/access.js"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
