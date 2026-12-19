@@ -29,12 +29,15 @@ A module must not be advertised as active until implementation and tests are com
 - Node.js 22+ and discord.js v14 runtime.
 - SQLite database with guild settings and audit-event foundation.
 - Slash command loader and General commands.
+- Moderation commands: `/ban`, `/kick`, `/warn`, `/warnings`, `/timeout`, with guild-scoped case IDs and audit records.
+- Security controls: `/security status`, `/security module`, `/scan`; per-guild module settings and incident records.
+- Event detection listeners for enabled anti-raid, anti-bot, anti-spam, anti-link, anti-phishing, anti-webhook, anti-mass-mention, anti-everyone/here, anti-alt, and anti-nuke signals. These currently record incidents; automatic punishment/mitigation is not implemented.
 - Prefix parser with `help`, `ping`, and `prefix set`.
 - Prefix is guild-specific; changing it requires Manage Server.
 - Graceful shutdown and centralized error logging.
 
 ## Discord Developer Portal setup
-Enable the **Message Content Intent** for the bot if prefix commands are required. Keep the **Guilds** and **Guild Messages** intents enabled in the application/runtime. Grant only the permissions required by each module; do not grant Administrator by default.
+Enable the **Message Content Intent** and **Server Members Intent** in the Developer Portal. The runtime also requests Guild Moderation events for audit-log based detections. Keep the **Guilds** and **Guild Messages** intents enabled. Grant only the permissions required by each module; do not grant Administrator by default.
 
 ## Hosting setup
 1. Use Node.js 22 or newer.
