@@ -1,0 +1,24 @@
+import { SlashCommandBuilder, PermissionsBitField } from 'discord.js';
+import { requireGuildAccess } from '../../services/access.js';
+import { createModerationService } from '../../services/moderation.js';
+
+export default {
+  category: 'moderation',
+  data: new SlashCommandBuilder().setName('kick').setDescription('Kick a member from this server.')
+    .setDefaultMemberPermissions(PermissionsBitField.Flags.KickMembers)
+    .addUserOption(o => o.setName('member').setDescription('Member to kick').setRequired(true))
+    .addStringOption(o => o.setName('reason').setDescription('Reason for the kick').setMaxLength(500)),
+  async execute(i, client) {
+    if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
+    const user = i.options.getUser('member', true);
+    const target = await i.guild.members.fetch(user.id).catch(() => null);
+    if (!target) return i.reply({ content: 'That user is not currently a member of this server.', ephemeral: true });
+    if (!(await requireGuildAccess(i, { permissions: PermissionsBitField.Flags.KickMembers, target }))) return;
+    if (!target.kickable) return i.reply({ content: 'DEMON cannot kick this member. Check bot permissions and role hierarchy.', ephemeral: true });
+    const reason = i.options.getString('reason') || 'No reason provided';
+    await i.deferReply({ ephemeral: true });
+    await target.kick(`Case pending • ${reason} • Moderator: ${i.user.id}`);
+    const caseNumber = createModerationService(client.database).addCase({ guildId: i.guildId, action: 'kick', targetId: user.id, moderatorId: i.user.id, reason });
+    await i.editReply(`**Kick successful** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}`);
+  }
+};
