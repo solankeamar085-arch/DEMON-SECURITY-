@@ -4,6 +4,9 @@ import { createDatabase } from './database/index.js';
 import { loadCommands } from './commands/loader.js';
 import { logger } from './utils/logger.js';
 import { registerSecurityListeners } from './services/securityListeners.js';
+import { handleRolePanelButton } from './services/rolePanels.js';
+import { registerAutoRoleListener } from './services/autoRoles.js';
+import { registerBasicLogListeners } from './services/logChannels.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -17,9 +20,12 @@ const client = new Client({
 });
 client.commands = new Collection();
 client.database = db;
+client.logger = logger;
 
 await loadCommands(client, new URL('./commands/', import.meta.url).pathname);
 registerSecurityListeners(client);
+registerAutoRoleListener(client);
+registerBasicLogListeners(client);
 
 client.once(Events.ClientReady, readyClient => {
   logger.info('DEMON ready', {
