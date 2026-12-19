@@ -73,7 +73,7 @@ export async function handlePrefixMessage(message,client,prefix){
   if(category==='community'||category==='security'){commandName=category;nested=action;}
   else if(category==='embeds'&&action==='embed')commandName='embed';
   else if(category==='tickets'&&action==='ticket')commandName='ticket';
-  else if(!CATEGORIES[category]?.includes(action))return message.reply('Unknown category/action. Use d!help.');
+  else if(!['backup','rules','verification'].includes(category)&&!CATEGORIES[category]?.includes(action))return message.reply('Unknown category/action. Use d!help.');
   const command=client.legacyCommands.get(commandName);
   if(!command)return message.reply('Command unavailable.');
   const json=command.data.toJSON();
