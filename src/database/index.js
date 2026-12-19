@@ -37,6 +37,15 @@ export function createDatabase(databasePath) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (guild_id, subject_id, grant_type)
     );
+    CREATE TABLE IF NOT EXISTS protected_roles (
+      guild_id TEXT NOT NULL,
+      role_id TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'Protected by server owner',
+      protected_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id,role_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_protected_roles_guild ON protected_roles(guild_id);
     CREATE TABLE IF NOT EXISTS whitelist_entries (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
