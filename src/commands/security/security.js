@@ -24,6 +24,16 @@ export default {
       .addIntegerOption(o => o.setName('limit').setDescription('Number of incidents').setMinValue(1).setMaxValue(25)))
     .addSubcommand(s => s.setName('incident-close').setDescription('Mark an incident reviewed and closed.')
       .addIntegerOption(o => o.setName('id').setDescription('Incident ID').setRequired(true).setMinValue(1)))
+    .addSubcommand(s => s.setName('whitelist-add').setDescription('Trust a user or role for selected security detections.')
+      .addUserOption(o => o.setName('user').setDescription('Trusted user'))
+      .addRoleOption(o => o.setName('role').setDescription('Trusted role'))
+      .addStringOption(o => o.setName('module').setDescription('Module scope').setRequired(true).addChoices({name:'All security modules',value:'all'}, ...choices.map(([name,value])=>({name,value})))))
+    .addSubcommand(s => s.setName('whitelist-remove').setDescription('Remove a trusted user or role.')
+      .addUserOption(o => o.setName('user').setDescription('User to remove'))
+      .addRoleOption(o => o.setName('role').setDescription('Role to remove'))
+      .addStringOption(o => o.setName('module').setDescription('Module scope').setRequired(true).addChoices({name:'All security modules',value:'all'}, ...choices.map(([name,value])=>({name,value})))))
+    .addSubcommand(s => s.setName('whitelist-list').setDescription('List trusted users and roles.')
+      .addStringOption(o => o.setName('module').setDescription('Filter by module').addChoices({name:'All security modules',value:'all'}, ...choices.map(([name,value])=>({name,value}))))),
     .addSubcommand(s => s.setName('nuke-config').setDescription('Configure suspicious administrator activity thresholds.')
       .addIntegerOption(o => o.setName('threshold').setDescription('Sensitive audit actions before alert (2–15)').setMinValue(2).setMaxValue(15).setRequired(true))
       .addIntegerOption(o => o.setName('window_seconds').setDescription('Detection window (5–60 seconds)').setMinValue(5).setMaxValue(60).setRequired(true)))
@@ -35,6 +45,39 @@ export default {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     const service = createSecurityService(client.database);
     const sub = i.options.getSubcommand();
+
+    if (sub === 'whitelist-add' || sub === 'whitelist-remove') {
+      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to manage the security whitelist.', ephemeral: true });
+      const user = i.options.getUser('user');
+      const role = i.options.getRole('role');
+      if (Boolean(user) === Boolean(role)) return i.reply({ content: 'Choose exactly one user or one role.', ephemeral: true });
+      const subjectId = user?.id || role.id;
+      const subjectType = user ? 'user' : 'role';
+      const moduleKey = i.options.getString('module', true);
+      const changed = sub === 'whitelist-add'
+        ? service.addWhitelist(i.guildId, subjectId, subjectType, moduleKey, i.user.id)
+        : service.removeWhitelist(i.guildId, subjectId, subjectType, moduleKey, i.user.id);
+      const action = sub === 'whitelist-add' ? 'added to' : 'removed from';
+      return i.reply({
+        content: changed
+          ? (user ? '<@' + user.id + '>' : '<@&' + role.id + '>') + ' ' + action + ' the **' + moduleKey + '** security whitelist.'
+          : 'No change: this exact whitelist entry already exists or was not found.',
+        ephemeral: true,
+        allowedMentions: { parse: [] }
+      });
+    }
+
+    if (sub === 'whitelist-list') {
+      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to view the security whitelist.', ephemeral: true });
+      const moduleKey = i.options.getString('module') || 'all';
+      const rows = service.listWhitelist(i.guildId, { moduleKey, limit: 25 });
+      const description = rows.length
+        ? rows.map(row => (row.subject_type === 'user' ? '<@' + row.subject_id + '>' : '<@&' + row.subject_id + '>') + ' • **' + row.module_key + '**').join('\\n').slice(0, 3900)
+        : 'No trusted entries found for this filter.';
+      const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Trusted Security List')
+        .setDescription(description).setFooter({ text: 'Guild-scoped • Up to 25 entries shown' }).setTimestamp();
+      return i.reply({ embeds: [embed], ephemeral: true, allowedMentions: { parse: [] } });
+    }
 
     if (sub === 'nuke-config') {
       if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to change Anti-Nuke settings.', ephemeral: true });
