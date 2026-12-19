@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { PermissionsBitField, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { createRoleService } from './roles.js';
 
 const BLOCKED = [
   PermissionsBitField.Flags.Administrator, PermissionsBitField.Flags.ManageGuild,
@@ -9,8 +10,9 @@ const BLOCKED = [
   PermissionsBitField.Flags.ModerateMembers, PermissionsBitField.Flags.ManageMessages
 ];
 
-export function isSelfAssignableRole(role, botMember) {
+export function isSelfAssignableRole(role, botMember, db = null) {
   if (!role || !botMember || role.id === role.guild.id || role.managed) return false;
+  if (db && createRoleService(db).isRoleProtected(role.guild.id, role.id)) return false;
   if (BLOCKED.some(permission => role.permissions.has(permission))) return false;
   return role.position < botMember.roles.highest.position;
 }
@@ -47,13 +49,13 @@ export function createRolePanelService(db) {
   return { create, get, list, setPublished, remove };
 }
 
-export function buildRolePanelMessage(panel, guild, botMember) {
+export function buildRolePanelMessage(panel, guild, botMember, db = null) {
   const rows = [];
   for (let offset = 0; offset < panel.roles.length; offset += 5) {
     const row = new ActionRowBuilder();
     for (const item of panel.roles.slice(offset, offset + 5)) {
       const role = guild.roles.cache.get(item.role_id);
-      if (!isSelfAssignableRole(role, botMember)) continue;
+      if (!isSelfAssignableRole(role, botMember, db)) continue;
       row.addComponents(new ButtonBuilder()
         .setCustomId(`demon:rp:${panel.panel_id}:${role.id}`)
         .setLabel(item.label.slice(0, 80))
@@ -84,7 +86,7 @@ export async function handleRolePanelButton(interaction, db) {
   try {
     const role = await interaction.guild.roles.fetch(roleId);
     const botMember = await interaction.guild.members.fetchMe();
-    if (!isSelfAssignableRole(role, botMember)) {
+    if (!isSelfAssignableRole(role, botMember, db)) {
       await interaction.editReply('This role is no longer eligible for self-assignment. Please contact a server administrator.');
       return true;
     }
