@@ -129,12 +129,13 @@ export function buildCategoryCommands(client) {
       async execute(interaction, activeClient) {
         const group = interaction.options.getSubcommandGroup(false);
         const selected = interaction.options.getSubcommand(false);
-        const legacyName = group || (directRootJson ? category : selected);
+        const directRootAction = Boolean(directRootJson?.options?.some(option => option.type === SUB_COMMAND && option.name === selected));
+        const legacyName = group || (directRootAction ? category : selected);
         const legacy = legacyCommands.get(legacyName);
         if (!legacy) {
           return interaction.reply({ content: 'This category action is not available.', ephemeral: true });
         }
-        const nestedSubcommand = group ? selected : (directRootJson ? selected : null);
+        const nestedSubcommand = group ? selected : (directRootAction ? selected : null);
         const legacyJson = legacy.data.toJSON();
         if (!hasPermission(interaction, legacyJson)) {
           return interaction.reply({ content: 'You do not have the Discord permissions required for this command.', ephemeral: true });
