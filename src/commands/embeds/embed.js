@@ -67,7 +67,8 @@ export default {
   const id=i.options.getInteger('id',true),row=svc.get(id,i.guildId);if(!row)return i.reply({content:'Template not found in this server.',ephemeral:true});
   if(sub==='link-add'){
    const label=i.options.getString('label',true).trim(),url=i.options.getString('url',true).trim();
-   if(!label||label.length>80||!/^https:\/\//i.test(url))return i.reply({content:'Provide a button label (1–80 chars) and a valid HTTPS URL.',ephemeral:true});
+   let parsedUrl;try{parsedUrl=new URL(url);}catch{}
+   if(!label||label.length>80||!parsedUrl||parsedUrl.protocol!=='https:'||!parsedUrl.hostname||parsedUrl.username||parsedUrl.password)return i.reply({content:'Provide a button label (1–80 chars) and a valid HTTPS URL without embedded credentials.',ephemeral:true});
    const links=row.components.links||[];if(links.length>=5)return i.reply({content:'A template can have at most five URL buttons.',ephemeral:true});
    links.push({label,url});svc.setComponents(id,i.guildId,{...row.components,links});
    return i.reply({content:'URL button added. Preview the template before publishing.',ephemeral:true});
