@@ -1,5 +1,3 @@
-import { PermissionsBitField } from 'discord.js';
-
 export function isGuildOwner(member) {
   return Boolean(member?.guild && member.id === member.guild.ownerId);
 }
