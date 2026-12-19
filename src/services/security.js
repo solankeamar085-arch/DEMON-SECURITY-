@@ -1,5 +1,6 @@
 const MODULES=['anti_nuke','anti_raid','anti_bot','anti_spam','anti_link','anti_phishing','anti_webhook','anti_mass_mention','anti_everyone','anti_alt'];
 const SEVERITIES=new Set(['low','medium','high','critical']);
+const DEFAULT_RAID_CONFIG=Object.freeze({threshold:8,windowSeconds:10,minAccountAgeHours:168});
 const validId=value=>/^\d{17,20}$/.test(String(value??''));
 export function createSecurityService(db){
  function isEnabled(guildId,moduleKey){
