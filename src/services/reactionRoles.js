@@ -2,10 +2,18 @@ import { PermissionsBitField } from 'discord.js';
 import { isSelfAssignableRole } from './rolePanels.js';
 import { sendGuildLog } from './logChannels.js';
 
-export function reactionEmojiKey(emoji) {\n  return emoji.id ? `${emoji.name}:${emoji.id}` : emoji.name;\n}\n\nexport function normalizeReactionEmoji(input) {
+export function reactionEmojiKey(emoji) {
+  return emoji.id ? `${emoji.name}:${emoji.id}` : emoji.name;
+}
+
+export function normalizeReactionEmoji(input) {
   const custom = input.match(/^<a?:([A-Za-z0-9_]{2,32}):(\d{17,20})>$/);
   if (custom) return { key: `${custom[1]}:${custom[2]}`, display: input };
-  if (!input || input.length > 32 || /[<>]/.test(input)) throw new TypeError('Use one Unicode emoji or a valid custom emoji.');
+  const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(input || '')];
+  const isEmoji = input && input.length <= 32 && segments.length === 1 &&
+    (/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(input) || /[0-9#*]\uFE0F?\u20E3/u.test(input)) &&
+    !/[<>]/.test(input);
+  if (!isEmoji) throw new TypeError('Use one Unicode emoji or a valid custom emoji.');
   return { key: input, display: input };
 }
 
@@ -48,12 +56,10 @@ export function registerReactionRoleListeners(client) {
         guild.members.fetch(user.id)
       ]);
       if (!isSelfAssignableRole(role, botMember) || !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
-      if (adding) {
-        if (!member.roles.cache.has(role.id)) {
-          await member.roles.add(role, 'DEMON reaction role assignment');
-          void sendGuildLog(client, guild.id, 'roles', { content: `Reaction role added: ${role} to <@${user.id}>.` });
-        }
-      } else if (member.roles.cache.has(role.id)) {
+      if (adding && !member.roles.cache.has(role.id)) {
+        await member.roles.add(role, 'DEMON reaction role assignment');
+        void sendGuildLog(client, guild.id, 'roles', { content: `Reaction role added: ${role} to <@${user.id}>.` });
+      } else if (!adding && member.roles.cache.has(role.id)) {
         await member.roles.remove(role, 'DEMON reaction role removal');
         void sendGuildLog(client, guild.id, 'roles', { content: `Reaction role removed: ${role} from <@${user.id}>.` });
       }
