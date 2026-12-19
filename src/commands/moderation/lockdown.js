@@ -25,10 +25,14 @@ export default {
    try{
     svc.saveLockdown({guildId:i.guildId,channelId:channel.id,everyoneRoleId:everyone.id,previousState:previous,actorId:i.user.id});
     await channel.permissionOverwrites.edit(everyone,{SendMessages:false},'Channel lockdown by '+i.user.id);
-    svc.recordLockdownApplied(i.guildId,channel.id,i.user.id,previous);
-    await sendGuildLog(client,i.guildId,'moderation',{content:'**LOCKDOWN** • <#'+channel.id+'> locked for @everyone by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
-    return i.reply({content:'Channel <#'+channel.id+'> is locked for @everyone. Existing role-specific allows may still grant access.',ephemeral:true});
-   }catch(error){svc.discardLockdown(i.guildId,channel.id);return i.reply({content:'Could not lock this channel. Check permissions.',ephemeral:true});}
+   }catch(error){
+    svc.discardLockdown(i.guildId,channel.id);
+    return i.reply({content:'Could not lock this channel. Check permissions.',ephemeral:true});
+   }
+   try{svc.recordLockdownApplied(i.guildId,channel.id,i.user.id,previous);}
+   catch{return i.reply({content:'Channel is locked and its previous permission state is saved, but the audit entry failed. You can still use /lockdown unlock.',ephemeral:true});}
+   await sendGuildLog(client,i.guildId,'moderation',{content:'**LOCKDOWN** • <#'+channel.id+'> locked for @everyone by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
+   return i.reply({content:'Channel <#'+channel.id+'> is locked for @everyone. Existing role-specific allows may still grant access.',ephemeral:true});
   }
   const saved=svc.getLockdown(i.guildId,channel.id);
   if(!saved)return i.reply({content:'No saved DEMON lockdown exists for this channel. Nothing was changed.',ephemeral:true});
