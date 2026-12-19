@@ -10,7 +10,7 @@ export function createTemporaryRoleService(db) {
       VALUES (?,?,?,?,?,?,'active')`).run(guildId,userId,roleId,expiresAt,actorId,reason||'Temporary role');
     return db.prepare('SELECT * FROM temporary_roles WHERE temporary_role_id=?').get(Number(result.lastInsertRowid));
   }
-  function hasActive(guildId,userId,roleId) { return Boolean(db.prepare(\"SELECT 1 FROM temporary_roles WHERE guild_id=? AND user_id=? AND role_id=? AND status='active'\").get(guildId,userId,roleId)); }
+  function hasActive(guildId,userId,roleId) { return Boolean(db.prepare("SELECT 1 FROM temporary_roles WHERE guild_id=? AND user_id=? AND role_id=? AND status='active'").get(guildId,userId,roleId)); }
   function cancel(guildId,userId,roleId) {
     return db.prepare(`UPDATE temporary_roles SET status='cancelled',updated_at=CURRENT_TIMESTAMP
       WHERE guild_id=? AND user_id=? AND role_id=? AND status='active'`).run(guildId,userId,roleId).changes;
