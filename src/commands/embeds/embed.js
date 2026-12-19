@@ -37,6 +37,18 @@ export default {
    .addChannelOption(o=>o.setName('channel').setDescription('Target channel').addChannelTypes(ChannelType.GuildText)))
   .addSubcommand(s=>s.setName('list').setDescription('List saved templates.'))
   .addSubcommand(s=>s.setName('delete').setDescription('Delete a saved template.')
+   .addIntegerOption(o=>o.setName('id').setDescription('Template ID').setRequired(true).setMinValue(1)))
+  .addSubcommand(s=>s.setName('link-add').setDescription('Add a URL button to a template.')
+   .addIntegerOption(o=>o.setName('id').setDescription('Template ID').setRequired(true).setMinValue(1))
+   .addStringOption(o=>o.setName('label').setDescription('Button label (max 80)').setRequired(true).setMaxLength(80))
+   .addStringOption(o=>o.setName('url').setDescription('HTTPS destination URL').setRequired(true).setMaxLength(500)))
+  .addSubcommand(s=>s.setName('links-clear').setDescription('Remove all URL buttons from a template.')
+   .addIntegerOption(o=>o.setName('id').setDescription('Template ID').setRequired(true).setMinValue(1)))
+  .addSubcommand(s=>s.setName('select-set').setDescription('Configure an interactive dropdown.')
+   .addIntegerOption(o=>o.setName('id').setDescription('Template ID').setRequired(true).setMinValue(1))
+   .addStringOption(o=>o.setName('options').setDescription('Label|Description|Response;...').setRequired(true).setMaxLength(4000))
+   .addStringOption(o=>o.setName('placeholder').setDescription('Dropdown prompt').setMaxLength(150)))
+  .addSubcommand(s=>s.setName('select-clear').setDescription('Remove the dropdown from a template.')
    .addIntegerOption(o=>o.setName('id').setDescription('Template ID').setRequired(true).setMinValue(1))),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
