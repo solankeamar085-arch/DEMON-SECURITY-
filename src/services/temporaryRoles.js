@@ -1,5 +1,6 @@
 import { PermissionsBitField } from 'discord.js';
 import { isSelfAssignableRole } from './rolePanels.js';
+import { sendGuildLog } from './logChannels.js';
 
 const timers = new WeakMap();
 
@@ -9,6 +10,7 @@ export function createTemporaryRoleService(db) {
       VALUES (?,?,?,?,?,?,'active')`).run(guildId,userId,roleId,expiresAt,actorId,reason||'Temporary role');
     return db.prepare('SELECT * FROM temporary_roles WHERE temporary_role_id=?').get(Number(result.lastInsertRowid));
   }
+  function hasActive(guildId,userId,roleId) { return Boolean(db.prepare(\"SELECT 1 FROM temporary_roles WHERE guild_id=? AND user_id=? AND role_id=? AND status='active'\").get(guildId,userId,roleId)); }
   function cancel(guildId,userId,roleId) {
     return db.prepare(`UPDATE temporary_roles SET status='cancelled',updated_at=CURRENT_TIMESTAMP
       WHERE guild_id=? AND user_id=? AND role_id=? AND status='active'`).run(guildId,userId,roleId).changes;
@@ -26,7 +28,7 @@ export function createTemporaryRoleService(db) {
   function markExpired(id) {
     return db.prepare("UPDATE temporary_roles SET status='expired',updated_at=CURRENT_TIMESTAMP WHERE temporary_role_id=? AND status='active'").run(id).changes;
   }
-  return {add,cancel,list,due,nextExpiry,markExpired};
+  return {add,cancel,list,due,nextExpiry,markExpired,hasActive};
 }
 
 async function expireDue(client) {
@@ -48,6 +50,7 @@ async function expireDue(client) {
         await member.roles.remove(role,'DEMON temporary role expired');
       }
       svc.markExpired(item.temporary_role_id);
+      await sendGuildLog(client,item.guild_id,'roles',{content:'⏱️ Temporary role <@&'+item.role_id+'> expired for <@'+item.user_id+'>.',allowedMentions:{parse:[]}});
     } catch(error) {
       client.logger?.warn('Temporary role expiry will retry',{guildId:item.guild_id,roleId:item.role_id,error:error.message});
     }
