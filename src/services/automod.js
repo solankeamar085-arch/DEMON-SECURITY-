@@ -20,8 +20,8 @@ export function createAutoModService(db){
   return getSettings(guildId);
  }
  function setFilter(guildId,filter,enabled,actorId){
-  if(!AUTOMOD_FILTERS.includes(filter))throw new TypeError('Unknown AutoMod filter.');
-  ensure(guildId,actorId);const settings=getSettings(guildId);settings.filters[filter]=Boolean(enabled);
+  ensure(guildId,actorId);
+  if(!AUTOMOD_FILTERS.includes(filter))throw new TypeError('Unknown AutoMod filter.');const settings=getSettings(guildId);settings.filters[filter]=Boolean(enabled);
   db.prepare('UPDATE automod_settings SET filters_json=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(JSON.stringify(settings.filters),actorId,guildId);
   db.prepare('INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,?,?)').run(guildId,actorId,'automod.filter_changed',JSON.stringify({filter,enabled:Boolean(enabled)}));
   return getSettings(guildId);
