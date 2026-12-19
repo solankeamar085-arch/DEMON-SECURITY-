@@ -1,4 +1,4 @@
-import { Events, AuditLogEvent } from 'discord.js';
+import { Events, AuditLogEvent, PermissionsBitField } from 'discord.js';
 import { createSecurityService } from './security.js';
 import { sendGuildLog } from './logChannels.js';
 
@@ -11,6 +11,7 @@ export function registerSecurityListeners(client) {
   const raidCooldowns = new Map();
   const auditWindows = new Map();
   const nukeCooldowns = new Map();
+  const rolePermissionCooldowns = new Map();
 
   function isWhitelisted(guildId, userId, moduleKey, member = null) {
     const roleIds = member?.roles?.cache ? [...member.roles.cache.keys()] : [];
@@ -112,7 +113,8 @@ export function registerSecurityListeners(client) {
       [AuditLogEvent.WebhookCreate, 'webhook_create'],
       [AuditLogEvent.BotAdd, 'bot_added'],
       [AuditLogEvent.GuildUpdate, 'server_settings_update'],
-      [AuditLogEvent.RoleUpdate, 'role_permission_or_settings_update']
+      [AuditLogEvent.RoleUpdate, 'role_permission_or_settings_update'],
+      [AuditLogEvent.RoleCreate, 'role_created']
     ]);
     const actionName = actionNames.get(entry.action);
     if (!actionName) return;
@@ -143,6 +145,53 @@ export function registerSecurityListeners(client) {
       }
     }
 
+    if ((entry.action === AuditLogEvent.RoleUpdate || entry.action === AuditLogEvent.RoleCreate) &&
+        !isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) &&
+        service.isEnabled(guildId, 'anti_nuke')) {
+      const permissionChange = entry.changes?.find(change => change.key === 'permissions');
+      if (permissionChange && permissionChange.new !== undefined) {
+        try {
+          const oldBits = BigInt(permissionChange.old ?? '0');
+          const newBits = BigInt(permissionChange.new);
+          const addedBits = newBits & ~oldBits;
+          const added = new PermissionsBitField(addedBits).toArray();
+          const dangerous = added.filter(name => [
+            'Administrator','ManageGuild','ManageRoles','ManageChannels','ViewAuditLog',
+            'ManageWebhooks','BanMembers','KickMembers','ModerateMembers','ManageMessages',
+            'ManageNicknames','ManageEvents','ManageGuildExpressions','MentionEveryone'
+          ].includes(name));
+          if (dangerous.length) {
+            const roleId = entry.targetId || 'unknown';
+            const key = guildId + ':' + roleId;
+            const lastAlert = rolePermissionCooldowns.get(key) || 0;
+            if (now - lastAlert >= 30_000) {
+              rolePermissionCooldowns.set(key, now);
+              recordIncident({
+                guildId,
+                type: 'dangerous_role_permission_grant',
+                severity: dangerous.includes('Administrator') ? 'critical' : 'high',
+                actorId,
+                details: {
+                  roleId: entry.targetId || null,
+                  addedPermissions: dangerous,
+                  action: entry.action === AuditLogEvent.RoleCreate ? 'role_created' : 'role_updated',
+                  detectionOnly: true
+                }
+              });
+            }
+          }
+        } catch {
+          recordIncident({
+            guildId,
+            type: 'role_permission_change_unparsed',
+            severity: 'medium',
+            actorId,
+            details: { roleId: entry.targetId || null, detectionOnly: true }
+          });
+        }
+      }
+    }
+
     if ((entry.action === AuditLogEvent.WebhookCreate || entry.action === AuditLogEvent.WebhookDelete) &&
         !isWhitelisted(guildId, actorId, 'anti_webhook', executorMember) && service.isEnabled(guildId, 'anti_webhook')) {
       recordIncident({
@@ -155,5 +204,5 @@ export function registerSecurityListeners(client) {
     }
   });
 
-  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns };
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns };
 }
