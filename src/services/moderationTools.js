@@ -21,7 +21,13 @@ export function createModerationToolsService(db){
   for(const id of [guildId,channelId,everyoneRoleId,actorId])if(!ID.test(String(id)))throw new TypeError('Invalid Discord ID.');
   if(![-1,0,1].includes(previousState))throw new TypeError('Invalid previous permission state.');
   db.prepare('INSERT INTO channel_lockdowns(guild_id,channel_id,everyone_role_id,previous_send_messages,locked_by) VALUES(?,?,?,?,?)').run(guildId,channelId,everyoneRoleId,previousState,actorId);
+ }
+ function recordLockdownApplied(guildId,channelId,actorId,previousState){
   recordAuditEvent(db,{guildId,actorId,eventType:'moderation.channel_locked',details:{channelId,previousState}});
+ }
+ function discardLockdown(guildId,channelId){
+  if(!ID.test(String(guildId))||!ID.test(String(channelId)))throw new TypeError('Invalid Discord ID.');
+  return db.prepare('DELETE FROM channel_lockdowns WHERE guild_id=? AND channel_id=?').run(guildId,channelId).changes===1;
  }
  function getLockdown(guildId,channelId){
   if(!ID.test(String(guildId))||!ID.test(String(channelId)))return null;
@@ -34,5 +40,5 @@ export function createModerationToolsService(db){
   recordAuditEvent(db,{guildId,actorId,eventType:'moderation.channel_unlocked',details:{channelId,restoredState:row.previous_send_messages}});
   return row;
  }
- return {getWarningThreshold,setWarningThreshold,countWarnings,saveLockdown,getLockdown,clearLockdown};
+ return {getWarningThreshold,setWarningThreshold,countWarnings,saveLockdown,recordLockdownApplied,discardLockdown,getLockdown,clearLockdown};
 }
