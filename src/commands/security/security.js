@@ -18,6 +18,15 @@ export default {
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   const service=createSecurityService(client.database),sub=i.options.getSubcommand();
+  if(sub==='raid-config'){
+   if(!canManage(i))return i.reply({content:'Manage Server or server-owner access is required to change Anti-Raid settings.',ephemeral:true});
+   const config=service.setRaidConfig(i.guildId,{
+    threshold:i.options.getInteger('threshold',true),
+    windowSeconds:i.options.getInteger('window_seconds',true),
+    minAccountAgeHours:i.options.getInteger('min_account_age_hours',true)
+   },i.user.id);
+   return i.reply({content:`**DEMON • Anti-Raid Configuration Saved**\\nJoin threshold: **${config.threshold}**\\nTime window: **${config.windowSeconds} seconds**\\nNew-account signal: **under ${config.minAccountAgeHours} hours**\\n\\nEnable the module with `/security module name:Anti-Raid enabled:true`. Alerts are detection-only; no automatic member action is taken.`,ephemeral:true});
+  }
   if(sub==='module'){
    if(!canManage(i))return i.reply({content:'Manage Server or server-owner access is required.',ephemeral:true});
    const name=i.options.getString('name',true),enabled=i.options.getBoolean('enabled',true);
@@ -38,11 +47,11 @@ export default {
    await sendGuildLog(client,i.guildId,'security',{content:`Security incident #${id} marked reviewed/closed by <@${i.user.id}>.`,allowedMentions:{users:[i.user.id]}});
    return i.reply({content:`Security incident **#${id}** marked reviewed and closed. No moderation or server changes were performed.`,ephemeral:true});
   }
-  const overview=service.getOverview(i.guildId),enabled=overview.modules.filter(m=>m.enabled).map(m=>m.key.replaceAll('_',' '));
+  const raidConfig=service.getRaidConfig(i.guildId);\n  const overview=service.getOverview(i.guildId),enabled=overview.modules.filter(m=>m.enabled).map(m=>m.key.replaceAll('_',' '));
   const recent=overview.incidents.slice(0,5).map(r=>`#${r.id} • **${r.severity.toUpperCase()}** • ${r.incident_type} • ${r.status}`).join('\n');
   const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Security Center').addFields(
    {name:`Enabled modules (${enabled.length}/${overview.modules.length})`,value:enabled.length?enabled.join(', '):'No modules enabled yet.'},
-   {name:'Recent incidents',value:recent||'No incidents recorded.'}
+   {name:'Anti-Raid settings',value:`${raidConfig.threshold} joins / ${raidConfig.windowSeconds}s • account age under ${raidConfig.minAccountAgeHours}h`},\n   {name:'Recent incidents',value:recent||'No incidents recorded.'}
   ).setFooter({text:'Detection and incident recording • Per-server settings'}).setTimestamp();
   return i.reply({embeds:[embed],ephemeral:true});
  }
