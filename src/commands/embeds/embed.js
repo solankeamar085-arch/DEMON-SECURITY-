@@ -19,7 +19,11 @@ export default {
    .addIntegerOption(o=>o.setName('id').setDescription('Template ID').setRequired(true).setMinValue(1))
    .addStringOption(o=>o.setName('name').setDescription('Template name').setMaxLength(60))
    .addStringOption(o=>o.setName('title').setDescription('New title; use clear_title to clear').setMaxLength(256))
-   .addStringOption(o=>o.setName('description').setDescription('New description; use clear_description to clear').setMaxLength(4000))
+   .addStringOption(o=>o.setName('description').setDescription('New description').setMaxLength(4000))
+   .addBooleanOption(o=>o.setName('clear_title').setDescription('Clear the current title'))
+   .addBooleanOption(o=>o.setName('clear_description').setDescription('Clear the current description'))
+   .addBooleanOption(o=>o.setName('clear_thumbnail').setDescription('Remove the current thumbnail'))
+   .addBooleanOption(o=>o.setName('clear_image').setDescription('Remove the current main image'))
    .addStringOption(o=>o.setName('color').setDescription('Hex color without #').setMaxLength(6))
    .addStringOption(o=>o.setName('author').setDescription('Author text').setMaxLength(256))
    .addStringOption(o=>o.setName('footer').setDescription('Footer text').setMaxLength(2048))
@@ -52,7 +56,7 @@ export default {
   if(sub==='preview')return i.reply({embeds:[buildCustomEmbed(row)],ephemeral:true});
   if(sub==='publish'){const channel=i.options.getChannel('channel')||i.channel;if(!channel?.isTextBased()||!channel.guild||channel.guild.id!==i.guildId)return i.reply({content:'Choose a text channel in this server.',ephemeral:true});const sent=await channel.send({embeds:[buildCustomEmbed(row)]});svc.markPublished(id,i.guildId,channel.id,sent.id);return i.reply({content:'Embed published in <#'+channel.id+'>.',ephemeral:true});}
   if(sub==='delete'){svc.remove(id,i.guildId);return i.reply({content:'Embed template deleted. Previously published messages are not deleted.',ephemeral:true});}
-  const patch={};for(const [key,option] of [['name','name'],['title','title'],['description','description'],['color','color'],['author','author'],['footer','footer']]){const value=i.options.getString(option);if(value!==null)patch[key]=value;}
+  const patch={};if(i.options.getBoolean('clear_title'))patch.title=null;if(i.options.getBoolean('clear_description'))patch.description=null;if(i.options.getBoolean('clear_thumbnail'))patch.thumbnail_url=null;if(i.options.getBoolean('clear_image'))patch.image_url=null;for(const [key,option] of [['name','name'],['title','title'],['description','description'],['color','color'],['author','author'],['footer','footer']]){const value=i.options.getString(option);if(value!==null)patch[key]=value;}
   if(patch.color&&!/^[0-9a-fA-F]{6}$/.test(patch.color))return i.reply({content:'Color must be six hexadecimal characters, without #.',ephemeral:true});
   try{const raw=i.options.getString('fields');if(raw!==null)patch.fields=parseFields(raw);const thumb=attachmentUrl(i,'thumbnail'),image=attachmentUrl(i,'image');if(thumb)patch.thumbnail_url=thumb;if(image)patch.image_url=image;}catch(e){return i.reply({content:e.message,ephemeral:true});}
   if(patch.fields?.length>25)return i.reply({content:'Discord allows at most 25 embed fields.',ephemeral:true});
