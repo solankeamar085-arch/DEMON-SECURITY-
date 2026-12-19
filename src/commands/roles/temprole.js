@@ -1,0 +1,49 @@
+import {SlashCommandBuilder,PermissionsBitField} from 'discord.js';
+import {createTemporaryRoleService,scheduleTemporaryRoleExpiry} from '../../services/temporaryRoles.js';
+import {isSelfAssignableRole} from '../../services/rolePanels.js';
+const manage=PermissionsBitField.Flags.ManageRoles;
+export default {
+ category:'roles',
+ data:new SlashCommandBuilder().setName('temprole').setDescription('Assign roles that automatically expire.')
+  .addSubcommand(s=>s.setName('add').setDescription('Give a member a role for a limited time.')
+   .addUserOption(o=>o.setName('member').setDescription('Member receiving the role').setRequired(true))
+   .addRoleOption(o=>o.setName('role').setDescription('Temporary role').setRequired(true))
+   .addIntegerOption(o=>o.setName('minutes').setDescription('Duration in minutes (1–43200)').setRequired(true).setMinValue(1).setMaxValue(43200))
+   .addStringOption(o=>o.setName('reason').setDescription('Reason').setMaxLength(300)))
+  .addSubcommand(s=>s.setName('remove').setDescription('Remove a temporary role now.')
+   .addUserOption(o=>o.setName('member').setDescription('Member').setRequired(true))
+   .addRoleOption(o=>o.setName('role').setDescription('Role to remove').setRequired(true)))
+  .addSubcommand(s=>s.setName('list').setDescription('List active temporary roles.')),
+ async execute(i,client){
+  if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
+  if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Roles permission.',ephemeral:true});
+  const bot=await i.guild.members.fetchMe();
+  if(!bot.permissions.has(manage))return i.reply({content:'DEMON needs Manage Roles permission.',ephemeral:true});
+  const svc=createTemporaryRoleService(client.database),sub=i.options.getSubcommand();
+  if(sub==='list'){
+   const rows=svc.list(i.guildId);
+   return i.reply({content:rows.length?rows.map(x=>'<@'+x.user_id+'> • <@&'+x.role_id+'> • expires <t:'+Math.floor(x.expires_at/1000)+':R>').join('\n'):'No active temporary roles.',ephemeral:true,allowedMentions:{parse:[]}});
+  }
+  const user=i.options.getUser('member',true),role=i.options.getRole('role',true);
+  if(role.guild.id!==i.guildId)return i.reply({content:'Choose a role from this server.',ephemeral:true});
+  if(role.id===i.guild.id||role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'That role cannot be managed by DEMON due to its type or role hierarchy.',ephemeral:true});
+  const actor=await i.guild.members.fetch(i.user.id);
+  if(role.position>=actor.roles.highest.position&&!i.memberPermissions.has(PermissionsBitField.Flags.Administrator))return i.reply({content:'You cannot manage a role at or above your highest role.',ephemeral:true});
+  const member=await i.guild.members.fetch(user.id).catch(()=>null);
+  if(!member)return i.reply({content:'That member is not currently in this server.',ephemeral:true});
+  if(sub==='remove'){
+   const count=svc.cancel(i.guildId,member.id,role.id);
+   if(member.roles.cache.has(role.id))await member.roles.remove(role,'Temporary role manually removed by '+i.user.tag);
+   scheduleTemporaryRoleExpiry(client);
+   return i.reply({content:count?'Temporary role cancelled and removed.':'No active temporary assignment found; role removed if it was present.',ephemeral:true});
+  }
+  if(!isSelfAssignableRole(role,bot))return i.reply({content:'This role has privileged permissions or is otherwise unsafe for temporary assignment.',ephemeral:true});
+  if(member.roles.cache.has(role.id))return i.reply({content:'Member already has this role. Remove it first before creating a timed assignment.',ephemeral:true});
+  const minutes=i.options.getInteger('minutes',true),expiresAt=Date.now()+minutes*60000,reason=i.options.getString('reason')||'Temporary role';
+  await member.roles.add(role,'Temporary role assigned by '+i.user.tag+': '+reason);
+  try{svc.add({guildId:i.guildId,userId:member.id,roleId:role.id,expiresAt,actorId:i.user.id,reason});}
+  catch(error){await member.roles.remove(role,'Temporary role schedule could not be saved').catch(()=>{});throw error;}
+  scheduleTemporaryRoleExpiry(client);
+  return i.reply({content:'Assigned '+role+' to '+member+' for **'+minutes+' minute(s)**. It expires <t:'+Math.floor(expiresAt/1000)+':F>.',ephemeral:true,allowedMentions:{parse:[]}});
+ }
+};
