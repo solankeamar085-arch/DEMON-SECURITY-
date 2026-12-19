@@ -19,9 +19,6 @@ export default {
     if (!i.inGuild()) return i.reply({ content: 'Use this command inside a server.', ephemeral: true });
     if (i.user.id !== i.guild.ownerId) return i.reply({ content: 'Only the server owner can run the initial Auto Setup.', ephemeral: true });
     const bot = await i.guild.members.fetchMe();
-    if (!bot.permissions.has([PermissionsBitField.Flags.ManageChannels, PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages])) {
-      return i.reply({ content: 'DEMON needs Manage Channels, View Channels and Send Messages to create its private log area.', ephemeral: true });
-    }
     const service = createLogChannelService(client.database);
     const sub = i.options.getSubcommand();
     if (sub === 'status') {
@@ -35,6 +32,9 @@ export default {
         .setDescription(lines.join('\n'))
         .setFooter({ text: 'Setup status is stored separately for every server.' });
       return i.reply({ embeds: [embed], ephemeral: true });
+    }
+    if (!bot.permissions.has([PermissionsBitField.Flags.ManageChannels, PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages])) {
+      return i.reply({ content: 'DEMON needs Manage Channels, View Channels and Send Messages to create its private log area.', ephemeral: true });
     }
 
     await i.deferReply({ ephemeral: true });
@@ -52,6 +52,14 @@ export default {
           reason: 'DEMON initial private log setup'
         });
       }
+      const privateOverwrites = [
+        { id: i.guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
+        { id: i.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory] },
+        { id: bot.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks, PermissionsBitField.Flags.ReadMessageHistory] }
+      ];
+      await category.permissionOverwrites.edit(i.guild.roles.everyone, { ViewChannel: false });
+      await category.permissionOverwrites.edit(i.user.id, { ViewChannel: true, ReadMessageHistory: true });
+      await category.permissionOverwrites.edit(bot.id, { ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true });
       const created = [];
       const reused = [];
       for (const [type, channelName, topic] of LOGS) {
@@ -77,6 +85,9 @@ export default {
         } else {
           reused.push(channelName);
         }
+        await channel.permissionOverwrites.edit(i.guild.roles.everyone, { ViewChannel: false });
+        await channel.permissionOverwrites.edit(i.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true });
+        await channel.permissionOverwrites.edit(bot.id, { ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true });
         service.set(i.guildId, type, channel.id, i.user.id);
       }
       const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Auto Setup Complete')
