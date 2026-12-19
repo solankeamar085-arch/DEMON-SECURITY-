@@ -64,7 +64,7 @@ export default {
   }
   if(sub==='poll-list'){
    const rows=svc.listPolls(i.guildId);
-   return i.reply({content:rows.length?rows.map(x=>'#'+x.poll_id+' • '+x.status+' • '+x.question).join('\n'):'No polls found.',ephemeral:true});
+   return i.reply({content:rows.length?rows.map(x=>'#'+x.poll_id+' • '+x.status+' • '+x.question).join('\n'):'No polls found.',ephemeral:true,allowedMentions:{parse:[]}});
   }
   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission to end a poll.',ephemeral:true});
   const id=i.options.getInteger('id',true),poll=svc.getPoll(id,i.guildId);
@@ -73,6 +73,6 @@ export default {
   if(poll.status==='open')svc.closePoll(id,i.guildId,i.user.id);
   const updated=svc.getPoll(id,i.guildId),counts=svc.pollCounts(updated),channel=await i.guild.channels.fetch(updated.channel_id).catch(()=>null),msg=channel?.isTextBased()&&updated.message_id?await channel.messages.fetch(updated.message_id).catch(()=>null):null;
   if(msg)await msg.edit(buildPollPayload(updated,true,counts));
-  return i.reply({content:'Poll #'+id+' closed. '+counts.map(x=>x.label+': '+x.votes).join(' • '),ephemeral:true});
+  return i.reply({content:'Poll #'+id+' closed. '+counts.map(x=>x.label+': '+x.votes).join(' • '),ephemeral:true,allowedMentions:{parse:[]}});
  }
 };
