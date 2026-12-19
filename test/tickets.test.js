@@ -6,7 +6,10 @@ function fakeDb(){
  return {prepare(sql){return {
   run(...a){
    if(sql.includes('INSERT INTO ticket_settings')){rows.settings.set(a[0],{guild_id:a[0],category_id:a[1],panel_channel_id:a[2],support_role_id:a[3],transcript_channel_id:a[4],updated_by:a[5]});return {changes:1};}
-   if(sql.includes('INSERT INTO tickets')){const id=rows.tickets.length+1;rows.tickets.push({ticket_id:id,guild_id:a[0],channel_id:a[1],opener_id:a[2],status:'open',claimed_by:null});return {lastInsertRowid:id,changes:1};}
+   if(sql.includes('INSERT INTO tickets')){const id=rows.tickets.length+1;rows.tickets.push({ticket_id:id,guild_id:a[0],channel_id:a[1],opener_id:a[2],status:'open',claimed_by:null,priority:'normal',assigned_to:null,category_key:'general'});return {lastInsertRowid:id,changes:1};}
+   if(sql.includes('SET priority=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(x)x.priority=a[0];return {changes:x?1:0};}
+   if(sql.includes('SET assigned_to=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open');if(x)x.assigned_to=a[0];return {changes:x?1:0};}
+   if(sql.includes('SET category_key=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(x)x.category_key=a[0];return {changes:x?1:0};}
    if(sql.includes('SET status=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(t)t.status=a[0];return {changes:t?1:0};}
    if(sql.includes('SET claimed_by=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open');if(t)t.claimed_by=a[0];return {changes:t?1:0};}
    if(sql.includes('INSERT OR IGNORE INTO ticket_members')){rows.members.push(a);return {changes:1};}
@@ -24,4 +27,16 @@ test('ticket settings and tickets are isolated by guild',()=>{
 });
 test('ticket claim and participant records are supported',()=>{
  const s=createTicketService(fakeDb()),t=s.create({guildId:'g1',channelId:'c1',openerId:'u1'});assert.equal(s.claim(t.ticket_id,'g1','staff'),true);s.addMember(t.ticket_id,'g1','u2','staff');assert.equal(s.list('g1').length,1);
+});
+
+test('ticket priority, assignment and category are guild-scoped and validated',()=>{
+ const s=createTicketService(fakeDb()),t=s.create({guildId:'g1',channelId:'c1',openerId:'u1'});
+ assert.equal(s.setPriority(t.ticket_id,'g1','urgent','staff'),true);
+ assert.equal(s.assign(t.ticket_id,'g1','staff2','staff'),true);
+ assert.equal(s.setCategory(t.ticket_id,'g1','billing','staff'),true);
+ const updated=s.getById(t.ticket_id,'g1');
+ assert.equal(updated.priority,'urgent');assert.equal(updated.assigned_to,'staff2');assert.equal(updated.category_key,'billing');
+ assert.equal(s.setPriority(t.ticket_id,'g2','low','staff'),false);
+ assert.throws(()=>s.setPriority(t.ticket_id,'g1','critical','staff'),/Invalid ticket priority/);
+ assert.throws(()=>s.setCategory(t.ticket_id,'g1','Invalid Category','staff'),/Invalid ticket category/);
 });
