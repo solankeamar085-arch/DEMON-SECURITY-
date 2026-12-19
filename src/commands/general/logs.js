@@ -29,8 +29,8 @@ export default {
       const channel = i.options.getChannel('channel', true);
       const botMember = await i.guild.members.fetchMe();
       const permissions = channel.permissionsFor(botMember);
-      if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages])) {
-        return i.reply({ content: 'I need View Channel and Send Messages in that log channel.', ephemeral: true });
+      if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks])) {
+        return i.reply({ content: 'I need View Channel, Send Messages and Embed Links in that log channel.', ephemeral: true });
       }
       service.set(i.guildId, type, channel.id, i.user.id);
       return i.reply({ content: `**${type}** logs will be sent to ${channel}.\n${descriptions[type]}.`, ephemeral: true });
