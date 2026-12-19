@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { EventEmitter } from 'node:events';
+import { Events } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
+import { registerSecurityListeners } from '../src/services/securityListeners.js';
 
 test('security modules and incidents are isolated per guild', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-security-'));
@@ -54,6 +57,42 @@ test('anti-raid defaults, configuration validation and settings are guild-scoped
     assert.throws(() => service.setRaidConfig(guildA, { threshold: 2, windowSeconds: 30, minAccountAgeHours: 72 }, actor), /threshold/);
     assert.throws(() => service.setRaidConfig(guildA, { threshold: 10, windowSeconds: 121, minAccountAgeHours: 72 }, actor), /window/);
     assert.throws(() => service.setRaidConfig(guildA, { threshold: 10, windowSeconds: 30, minAccountAgeHours: 721 }, actor), /account age/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-raid listener records one configurable join-burst incident without member actions', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actor = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 10, minAccountAgeHours: 72 }, actor);
+    service.setModule(guildId, 'anti_raid', true, actor);
+    registerSecurityListeners(client);
+    for (let index = 0; index < 3; index += 1) {
+      const memberId = String(60000000000000001 + index);
+      client.emit(Events.GuildMemberAdd, {
+        id: memberId,
+        guild: { id: guildId },
+        user: { id: memberId, bot: false, createdTimestamp: Date.now() - 60_000 }
+      });
+    }
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 });
+    const raid = incidents.find(row => row.incident_type === 'rapid_join_pattern');
+    assert.ok(raid);
+    assert.equal(raid.severity, 'high');
+    const details = JSON.parse(raid.details_json);
+    assert.equal(details.joinsInWindow, 3);
+    assert.equal(details.threshold, 3);
+    assert.equal(details.recentNewAccounts, 3);
+    assert.equal(details.detectionOnly, true);
+    assert.equal(incidents.filter(row => row.incident_type === 'rapid_join_pattern').length, 1);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
