@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {resolveInviteUse} from '../src/services/inviteTracking.js';
+test('attributes a single invite whose use count increased',()=>{const before=new Map([['abc',{code:'abc',uses:2}]]),after=new Map([['abc',{code:'abc',uses:3,inviterId:'u1'}]]);assert.deepEqual(resolveInviteUse(before,after),{type:'invite',invite:after.get('abc')});});
+test('does not guess when multiple invite counters increase',()=>{const before=new Map([['a',{code:'a',uses:1}],['b',{code:'b',uses:4}]]),after=new Map([['a',{code:'a',uses:2}],['b',{code:'b',uses:5}]]);assert.equal(resolveInviteUse(before,after).type,'ambiguous');});
+test('returns unknown when no counter increased or cache is empty',()=>{assert.equal(resolveInviteUse(new Map(),new Map()).type,'unknown');assert.equal(resolveInviteUse(new Map([['x',{code:'x',uses:2}]]),new Map([['x',{code:'x',uses:2}]])).type,'unknown');});
