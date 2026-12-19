@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
 
-function describeOptions(options = [], depth = 0) {
+function describeOptions(options = [], depth = 0, parentName = '') {
   return options.map(option => {
     const indent = '  '.repeat(depth);
     if (option.type === 1 || option.type === 2) {
@@ -40,7 +40,7 @@ export default {
       const commands = grouped.get(requested);
       const lines = commands.map(command => {
         const options = command.data.toJSON().options || [];
-        const usage = options.length ? describeOptions(options) : '• No additional options';
+        const usage = options.length ? describeOptions(options, 0, command.data.name) : '• No additional options';
         const permission = command.data.default_member_permissions
           ? 'Discord permission: ' + command.data.default_member_permissions
           : 'Access: command-specific permission checks apply; see the command response if access is denied.';
