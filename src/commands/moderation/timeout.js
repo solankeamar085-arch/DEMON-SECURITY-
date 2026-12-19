@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, PermissionsBitField } from 'discord.js';
 import { requireGuildAccess } from '../../services/access.js';
 import { createModerationService } from '../../services/moderation.js';
+import { sendGuildLog } from '../../services/logChannels.js';
 
 export default {
   category: 'moderation',
@@ -22,6 +23,7 @@ export default {
     await i.deferReply({ ephemeral: true });
     await target.timeout(minutes * 60000, `Case pending • ${reason} • Moderator: ${i.user.id}`);
     const caseNumber = createModerationService(client.database).addCase({ guildId: i.guildId, action: 'timeout', targetId: user.id, moderatorId: i.user.id, reason, expiresAt });
+    await sendGuildLog(client, i.guildId, 'moderation', { content: `**TIMEOUT • Case #${caseNumber}**\\nMember: <@${user.id}>\\nModerator: <@${i.user.id}>\\nDuration: ${minutes} minute(s)\\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
     await i.editReply(`**Timeout applied** • Case #${caseNumber}\nMember: <@${user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`);
   }
 };
