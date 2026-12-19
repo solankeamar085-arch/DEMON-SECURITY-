@@ -1,30 +1,52 @@
 # DEMON — All-in-One Discord Bot
 
-A multi-server Discord management bot with a Discord-only configuration experience. No web dashboard.
+A public, multi-server Discord management bot configured entirely inside Discord. **There is no web dashboard.**
 
 ## Product rules
-- Slash commands for common actions and interactive setup.
-- Prefix commands (default `d!`) for advanced configuration.
-- Guild-scoped settings and data.
-- Shared services and permission checks across command interfaces.
-- Black/crimson premium identity.
-- No AI, music, games, or notification system.
+- Slash commands are for common actions and interactive setup.
+- Prefix commands (default `d!`) are for advanced configuration.
+- Every guild's settings and records are isolated by Discord guild ID.
+- Slash and prefix interfaces must call shared services as modules are added.
+- Premium black/crimson visual identity.
+- Excluded: AI, music, games, and a general notification system.
 
 ## Planned modules
-Security, moderation, roles and button roles, welcome/goodbye, tickets, embeds, rules and verification, community tools, backup, logs, and utilities.
+1. General and Help Center
+2. Security: anti-nuke, raid, bot, spam, link, phishing, webhook, mass mention, alt/scam signals, scans and incident audit
+3. Moderation and AutoMod
+4. Roles, staff permissions, button/reaction/self roles, auto and temporary roles
+5. Welcome and Goodbye
+6. Tickets
+7. Embeds and panels
+8. Rules and verification
+9. Community tools (suggestions, polls, giveaways, starboard, invite tracking)
+10. Backup and logs
+11. Utility
 
-## Current status
-This branch is the clean rebuild foundation. Only General commands and the runtime/database foundation are included initially. Other modules must be implemented and tested before being advertised as available.
+A module must not be advertised as active until implementation and tests are complete.
 
-## Requirements
-- Node.js 22+
-- Discord application and bot token
-- SQLite support for the hosting environment
+## Current implementation
+- Node.js 22+ and discord.js v14 runtime.
+- SQLite database with guild settings and audit-event foundation.
+- Slash command loader and General commands.
+- Prefix parser with `help`, `ping`, and `prefix set`.
+- Prefix is guild-specific; changing it requires Manage Server.
+- Graceful shutdown and centralized error logging.
 
-## Setup
-1. Copy `.env.example` to `.env` and fill in the values.
-2. Install dependencies with `npm install`.
-3. Register commands with `npm run deploy:commands`.
-4. Start with `npm start`.
+## Discord Developer Portal setup
+Enable the **Message Content Intent** for the bot if prefix commands are required. Keep the **Guilds** and **Guild Messages** intents enabled in the application/runtime. Grant only the permissions required by each module; do not grant Administrator by default.
 
-Never commit `.env` or a bot token.
+## Hosting setup
+1. Use Node.js 22 or newer.
+2. Set `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and optionally `BOT_OWNER_ID`.
+3. Copy `.env.example` to `.env`; never commit secrets.
+4. Install dependencies with `npm install`.
+5. Register slash commands with `npm run deploy:commands`.
+6. Start with `npm start`.
+
+## Quality and safety
+- Add automated tests for every service and command module.
+- Enforce Discord permission and role-hierarchy checks on the server.
+- Use confirmation for destructive actions and write audit records.
+- Never claim backup can restore data Discord does not expose.
+- Keep secrets out of source control and logs.
