@@ -113,3 +113,11 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 - DEMON requires the Discord Server Invites intent and the bot's Manage Server permission to fetch invite usage. Enable the Server Invites intent in the Developer Portal and grant Manage Server to the bot.
 - Join attribution is recorded only when one invite's usage counter increases unambiguously. Vanity URL joins are identified when their usage counter increases. Multiple simultaneous counter changes or unavailable invite data are marked ambiguous/unknown rather than guessed.
 - Invite usage snapshots are refreshed at startup and on invite create/delete events. Existing referral records are guild-scoped and retained after tracking is disabled.
+
+
+
+## Temporary Roles
+
+- `/temprole add` assigns a normal, non-privileged role to a member for 1 minute to 30 days. `/temprole remove` cancels an active timer and removes the role; `/temprole list` shows active assignments.
+- Assignment and removal require Manage Roles. DEMON validates role hierarchy and rejects managed or privileged roles. Expiry jobs are stored in SQLite and resumed after restart; if Discord permissions or hierarchy prevent removal, DEMON logs the issue and retries on its next expiry cycle.
+- Timed assignments are server-scoped. Removing a role manually in Discord does not automatically cancel its timer; the expiry worker will simply mark the assignment complete when due.
