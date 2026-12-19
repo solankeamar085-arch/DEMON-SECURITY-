@@ -302,6 +302,21 @@ export function createDatabase(databasePath) {
       PRIMARY KEY (guild_id,subject_type,subject_id)
     );
     CREATE INDEX IF NOT EXISTS idx_automod_exemptions_guild ON automod_exemptions(guild_id);
+    CREATE TABLE IF NOT EXISTS moderation_settings (
+      guild_id TEXT PRIMARY KEY,
+      warning_threshold INTEGER NOT NULL DEFAULT 3 CHECK (warning_threshold BETWEEN 1 AND 25),
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS channel_lockdowns (
+      guild_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      everyone_role_id TEXT NOT NULL,
+      previous_send_messages INTEGER NOT NULL CHECK (previous_send_messages BETWEEN -1 AND 1),
+      locked_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id,channel_id)
+    );
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
