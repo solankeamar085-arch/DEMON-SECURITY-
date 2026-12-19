@@ -96,3 +96,11 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 - `/giveaway end` ends early and draws winners; `/giveaway reroll` chooses one additional winner from remaining entrants; `/giveaway list` lists recent records.
 - Winner selection uses Node's cryptographic random integer generator. Giveaways are free-entry; no purchase or payment feature is provided.
 - No eligible entrants means no winner. Discord channel/message permissions are required to publish and update giveaway posts.
+
+
+## Starboard
+
+- `/starboard setup` configures a text channel, reaction threshold (1–50), and Unicode or custom server emoji. `/starboard status` shows settings; `/starboard disable` disables new updates.
+- Messages reaching the threshold are featured once; reaction additions/removals update the count and remove the post if it falls below threshold. Source-message deletion removes its featured post.
+- Bot authors and the original author’s own reactions are excluded. Configuration and source-to-featured-message mappings are guild-scoped.
+- DEMON needs View Channel, Send Messages, Embed Links and Read Message History in the starboard channel. Reaction event delivery depends on the bot's Discord intents and channel access.
