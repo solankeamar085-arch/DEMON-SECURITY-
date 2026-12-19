@@ -6,7 +6,9 @@ const LOGS = [
   ['moderation', 'moderation-logs', 'Moderation actions and cases'],
   ['members', 'member-logs', 'Member joins and leaves'],
   ['roles', 'role-logs', 'Role creation and deletion'],
-  ['channels', 'channel-logs', 'Channel creation and deletion'],
+  ['channels', 'channel-logs', 'Channel creation, deletion and updates'],
+  ['messages', 'message-logs', 'Message edits, deletions and bulk deletions'],
+  ['voice', 'voice-logs', 'Voice joins, leaves, moves and state changes'],
   ['tickets', 'ticket-logs', 'Ticket activity and transcripts']
 ];
 
