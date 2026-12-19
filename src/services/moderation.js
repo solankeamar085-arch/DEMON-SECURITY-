@@ -1,37 +1,29 @@
 import { recordAuditEvent } from './audit.js';
-
+const ACTIONS = new Set(['ban','unban','kick','warn','timeout','untimeout','purge','quarantine']);
 export function createModerationService(db) {
-  const createCase = db.transaction(({ guildId, action, targetId, moderatorId, reason, expiresAt = null }) => {
-    const row = db.prepare('SELECT COALESCE(MAX(case_number), 0) + 1 AS next FROM moderation_cases WHERE guild_id = ?').get(guildId);
-    const caseNumber = row.next;
-    db.prepare(`
-      INSERT INTO moderation_cases
-        (guild_id, case_number, action, target_id, moderator_id, reason, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(guildId, caseNumber, action, targetId, moderatorId, reason, expiresAt);
-    recordAuditEvent(db, {
-      guildId, actorId: moderatorId, eventType: `moderation.${action}`,
-      details: { caseNumber, targetId, reason, expiresAt }
-    });
+  const insertCase = db.transaction(({guildId,action,targetId,moderatorId,reason,expiresAt=null}) => {
+    const row=db.prepare('SELECT COALESCE(MAX(case_number),0)+1 AS next FROM moderation_cases WHERE guild_id=?').get(guildId);
+    const caseNumber=row.next;
+    db.prepare('INSERT INTO moderation_cases (guild_id,case_number,action,target_id,moderator_id,reason,expires_at) VALUES (?,?,?,?,?,?,?)').run(guildId,caseNumber,action,targetId,moderatorId,reason,expiresAt);
+    recordAuditEvent(db,{guildId,actorId:moderatorId,eventType:`moderation.${action}`,details:{caseNumber,targetId,reason,expiresAt}});
     return caseNumber;
   });
-
   function addCase(data) {
-    if (!/^\d{17,20}$/.test(data.guildId) || !/^\d{17,20}$/.test(data.targetId) || !/^\d{17,20}$/.test(data.moderatorId)) {
-      throw new TypeError('Invalid Discord ID supplied to moderation service.');
-    }
-    const reason = String(data.reason || 'No reason provided').trim().slice(0, 500);
-    return createCase({ ...data, reason });
+    for(const key of ['guildId','targetId','moderatorId']) if(!/^\d{17,20}$/.test(String(data[key]??''))) throw new TypeError('Invalid Discord ID supplied to moderation service.');
+    if(!ACTIONS.has(data.action)) throw new TypeError('Invalid moderation action.');
+    const reason=String(data.reason||'No reason provided').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,500)||'No reason provided';
+    return insertCase({...data,reason});
   }
-
-  function getWarnings(guildId, targetId) {
-    return db.prepare(`
-      SELECT case_number, reason, moderator_id, created_at
-      FROM moderation_cases
-      WHERE guild_id = ? AND target_id = ? AND action = 'warn'
-      ORDER BY case_number DESC LIMIT 25
-    `).all(guildId, targetId);
+  function getCase(guildId,caseNumber) {
+    if(!/^\d{17,20}$/.test(String(guildId))||!Number.isSafeInteger(Number(caseNumber))||Number(caseNumber)<1) return null;
+    return db.prepare('SELECT case_number,action,target_id,moderator_id,reason,expires_at,status,created_at FROM moderation_cases WHERE guild_id=? AND case_number=?').get(guildId,Number(caseNumber))||null;
   }
-
-  return { addCase, getWarnings };
+  function listCases(guildId,targetId,limit=10) {
+    if(!/^\d{17,20}$/.test(String(guildId))||!/^\d{17,20}$/.test(String(targetId))) return [];
+    return db.prepare('SELECT case_number,action,target_id,moderator_id,reason,expires_at,status,created_at FROM moderation_cases WHERE guild_id=? AND target_id=? ORDER BY case_number DESC LIMIT ?').all(guildId,targetId,Math.min(25,Math.max(1,Number(limit)||10)));
+  }
+  function getWarnings(guildId,targetId) {
+    return db.prepare("SELECT case_number,reason,moderator_id,created_at FROM moderation_cases WHERE guild_id=? AND target_id=? AND action='warn' ORDER BY case_number DESC LIMIT 25").all(guildId,targetId);
+  }
+  return {addCase,getCase,listCases,getWarnings};
 }
