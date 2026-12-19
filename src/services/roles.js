@@ -33,6 +33,20 @@ export function createRoleService(db) {
   function listStaff(guildId) {
     return db.prepare('SELECT subject_id, grant_type, access_level, granted_by, created_at FROM staff_grants WHERE guild_id = ? ORDER BY access_level, subject_id').all(guildId);
   }
+  function protectRole(guildId, roleId, reason, actorId) {
+    db.prepare(`INSERT INTO protected_roles (guild_id,role_id,reason,protected_by) VALUES (?,?,?,?)
+      ON CONFLICT(guild_id,role_id) DO UPDATE SET reason=excluded.reason,protected_by=excluded.protected_by,created_at=CURRENT_TIMESTAMP`)
+      .run(guildId, roleId, String(reason || 'Protected by server owner').slice(0,300), actorId);
+  }
+  function unprotectRole(guildId, roleId) {
+    return db.prepare('DELETE FROM protected_roles WHERE guild_id=? AND role_id=?').run(guildId, roleId).changes > 0;
+  }
+  function isRoleProtected(guildId, roleId) {
+    return Boolean(db.prepare('SELECT 1 FROM protected_roles WHERE guild_id=? AND role_id=?').get(guildId, roleId));
+  }
+  function listProtectedRoles(guildId) {
+    return db.prepare('SELECT role_id,reason,protected_by,created_at FROM protected_roles WHERE guild_id=? ORDER BY created_at DESC').all(guildId);
+  }
   function getStaffLevel(member) {
     if (!member?.guild) return null;
     if (member.id === member.guild.ownerId) return 'owner';
@@ -45,5 +59,5 @@ export function createRoleService(db) {
     }
     return best;
   }
-  return { grantStaff, revokeStaff, listStaff, getStaffLevel };
+  return { grantStaff, revokeStaff, listStaff, getStaffLevel, protectRole, unprotectRole, isRoleProtected, listProtectedRoles };
 }
