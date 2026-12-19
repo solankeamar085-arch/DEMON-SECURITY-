@@ -16,7 +16,11 @@ export default {
  .addSubcommand(s=>s.setName('close').setDescription('Close this ticket.'))
  .addSubcommand(s=>s.setName('reopen').setDescription('Reopen this ticket.'))
  .addSubcommand(s=>s.setName('add').setDescription('Add a member to this ticket.').addUserOption(o=>o.setName('member').setDescription('Member to add').setRequired(true)))
- .addSubcommand(s=>s.setName('remove').setDescription('Remove a member from this ticket.').addUserOption(o=>o.setName('member').setDescription('Member to remove').setRequired(true))),
+ .addSubcommand(s=>s.setName('remove').setDescription('Remove a member from this ticket.').addUserOption(o=>o.setName('member').setDescription('Member to remove').setRequired(true)))
+ .addSubcommand(s=>s.setName('assign').setDescription('Assign this ticket to a support member.').addUserOption(o=>o.setName('member').setDescription('Staff member').setRequired(true)))
+ .addSubcommand(s=>s.setName('priority').setDescription('Set ticket priority.').addStringOption(o=>o.setName('level').setDescription('Priority level').setRequired(true).addChoices({name:'Low',value:'low'},{name:'Normal',value:'normal'},{name:'High',value:'high'},{name:'Urgent',value:'urgent'})))
+ .addSubcommand(s=>s.setName('category').setDescription('Set the ticket category label.').addStringOption(o=>o.setName('name').setDescription('Category key (general, billing, report, technical)').setRequired(true).addChoices({name:'General',value:'general'},{name:'Billing',value:'billing'},{name:'Report',value:'report'},{name:'Technical',value:'technical'})))
+ .addSubcommand(s=>s.setName('transcript').setDescription('Export this ticket transcript to the archive channel.')) ,
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   const svc=createTicketService(client.database),sub=i.options.getSubcommand();
@@ -42,6 +46,32 @@ export default {
   if(!t)return i.reply({content:'This channel is not a registered DEMON ticket.',ephemeral:true});
   const s=svc.getSettings(i.guildId),staff=i.memberPermissions.has(manage)||(s?.support_role_id&&i.member.roles.cache.has(s.support_role_id));
   if(sub==='claim'){if(!staff)return i.reply({content:'Only support staff can claim tickets.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket is closed.',ephemeral:true});svc.claim(t.ticket_id,i.guildId,i.user.id);await i.reply({content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});return;}
+  if(sub==='assign'){
+   if(!staff)return i.reply({content:'Only support staff can assign tickets.',ephemeral:true});
+   const member=i.options.getMember('member',true);
+   if(member.user.bot)return i.reply({content:'Tickets can only be assigned to human staff members.',ephemeral:true});
+   if(!svc.assign(t.ticket_id,i.guildId,member.id,i.user.id))return i.reply({content:'Could not assign this ticket. It may already be closed.',ephemeral:true});
+   return i.reply({content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'>.'});
+  }
+  if(sub==='priority'){
+   if(!staff)return i.reply({content:'Only support staff can change priority.',ephemeral:true});
+   const level=i.options.getString('level',true);svc.setPriority(t.ticket_id,i.guildId,level,i.user.id);
+   void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' priority set to '+level+' by <@'+i.user.id+'>.'});
+   return i.reply({content:'Ticket priority updated to **'+level.toUpperCase()+'**.'});
+  }
+  if(sub==='category'){
+   if(!staff)return i.reply({content:'Only support staff can change category.',ephemeral:true});
+   const name=i.options.getString('name',true);svc.setCategory(t.ticket_id,i.guildId,name,i.user.id);
+   return i.reply({content:'Ticket category set to **'+name+'**.'});
+  }
+  if(sub==='transcript'){
+   if(!staff&&t.opener_id!==i.user.id)return i.reply({content:'Only the opener or support staff can export this transcript.',ephemeral:true});
+   const transcript=await buildTicketTranscript(i.channel);
+   const archive=s?.transcript_channel_id?await i.guild.channels.fetch(s.transcript_channel_id).catch(()=>null):null;
+   if(!archive?.isTextBased())return i.reply({content:'Transcript archive channel is not configured or unavailable.',ephemeral:true});
+   await archive.send({content:'Transcript for ticket #'+t.ticket_id+' • requested by <@'+i.user.id+'>',files:[new AttachmentBuilder(Buffer.from(transcript,'utf8'),{name:'ticket-'+t.ticket_id+'.txt'})]});
+   return i.reply({content:'Transcript exported to '+archive+'.',ephemeral:true});
+  }
   if(sub==='close'){
    if(t.opener_id!==i.user.id&&!staff)return i.reply({content:'Only opener or support staff can close this ticket.',ephemeral:true});
    if(t.status==='closed')return i.reply({content:'Ticket is already closed.',ephemeral:true});
