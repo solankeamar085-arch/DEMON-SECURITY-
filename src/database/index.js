@@ -131,6 +131,37 @@ export function createDatabase(databasePath) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (guild_id, message_type)
     );
+    CREATE TABLE IF NOT EXISTS ticket_settings (
+      guild_id TEXT PRIMARY KEY,
+      category_id TEXT,
+      panel_channel_id TEXT NOT NULL,
+      support_role_id TEXT,
+      transcript_channel_id TEXT,
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS tickets (
+      ticket_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      opener_id TEXT NOT NULL,
+      claimed_by TEXT,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+      updated_by TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (guild_id, channel_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_tickets_guild_status ON tickets(guild_id,status,ticket_id DESC);
+    CREATE TABLE IF NOT EXISTS ticket_members (
+      ticket_id INTEGER NOT NULL,
+      guild_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      added_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (ticket_id,user_id),
+      FOREIGN KEY (ticket_id) REFERENCES tickets(ticket_id) ON DELETE CASCADE
+    );
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
