@@ -189,7 +189,7 @@ test('security whitelist entries are guild-scoped and module-specific', () => {
   }
 });
 
-test('trusted anti-nuke actor is excluded from suspicious activity incidents', () => {
+test('trusted anti-nuke actor is excluded from suspicious activity incidents', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-whitelist-listener-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
   try {
