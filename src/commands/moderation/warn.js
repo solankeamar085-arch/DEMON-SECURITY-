@@ -23,6 +23,6 @@ export default {
     const threshold = tools.getWarningThreshold(i.guildId);
     const thresholdNotice = warningCount >= threshold ? '\n⚠️ Warning threshold reached (' + warningCount + '/' + threshold + '). Staff review recommended; no automatic punishment is applied.' : '';
     await sendGuildLog(client, i.guildId, 'moderation', { content: `**WARN • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}\nWarnings: ${warningCount}/${threshold}${thresholdNotice}`, allowedMentions: { users: [user.id, i.user.id] } });
-    await i.reply({ content: `**Warning recorded** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}\nWarnings: ${warningCount}/${threshold}${thresholdNotice}`, ephemeral: true });
+    await i.reply({ content: `**Warning recorded** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}\nWarnings: ${warningCount}/${threshold}${thresholdNotice}`, ephemeral: true, allowedMentions: { parse: [] } });
   }
 };
