@@ -2,7 +2,7 @@ const TABLES=[
  'guild_settings','guild_module_settings','staff_grants','whitelist_entries',
  'role_panels','role_panel_roles','reaction_roles','auto_roles','log_channels',
  'member_messages','ticket_settings','embed_templates','rules_panels','verification_settings',
- 'suggestion_settings','starboard_settings','invite_tracking_settings','automod_settings','automod_exemptions'
+ 'suggestion_settings','starboard_settings','invite_tracking_settings','automod_settings','automod_exemptions','moderation_settings','channel_lockdowns'
 ];
 const ID=/^\d{17,20}$/;
 function safeJson(text){try{return JSON.parse(text);}catch{return null;}}
