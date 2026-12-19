@@ -344,5 +344,7 @@ export function createDatabase(databasePath) {
   if (!ticketColumns.has('assigned_to')) db.exec('ALTER TABLE tickets ADD COLUMN assigned_to TEXT');
   if (!ticketColumns.has('priority')) db.exec("ALTER TABLE tickets ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'");
   if (!ticketColumns.has('category_key')) db.exec("ALTER TABLE tickets ADD COLUMN category_key TEXT NOT NULL DEFAULT 'general'");
+  const embedColumns = new Set(db.prepare('PRAGMA table_info(embed_templates)').all().map(column => column.name));
+  if (!embedColumns.has('components_json')) db.exec("ALTER TABLE embed_templates ADD COLUMN components_json TEXT NOT NULL DEFAULT '{}'");
   return db;
 }
