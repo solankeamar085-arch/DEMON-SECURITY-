@@ -40,7 +40,7 @@ export default {
   if(sub==='list'){
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Channels permission.',ephemeral:true});
    const rows=svc.list(i.guildId,15);
-   return i.reply({content:rows.length?rows.map(t=>'#'+t.ticket_id+' • '+t.status+' • <#'+t.channel_id+'> • opener <@'+t.opener_id+'>'+(t.claimed_by?' • claimed <@'+t.claimed_by+'>':'')).join('\n'):'No tickets found.',ephemeral:true});
+   return i.reply({content:rows.length?rows.map(t=>'#'+t.ticket_id+' • '+t.status+' • '+(t.priority||'normal').toUpperCase()+' • '+(t.category_key||'general')+' • <#'+t.channel_id+'> • opener <@'+t.opener_id+'>'+(t.assigned_to?' • assigned <@'+t.assigned_to+'>':'')+(t.claimed_by?' • claimed <@'+t.claimed_by+'>':'')).join('\n'):'No tickets found.',ephemeral:true});
   }
   const t=svc.getByChannel(i.channelId,i.guildId);
   if(!t)return i.reply({content:'This channel is not a registered DEMON ticket.',ephemeral:true});
