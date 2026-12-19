@@ -42,7 +42,7 @@ export default {
    return i.reply({content:'AutoMod filter **'+name+'** is now **'+(enabled?'ON':'OFF')+'**.',ephemeral:true});
   }
   if(sub==='exempt-add'||sub==='exempt-remove'){
-   const target=i.options.getMentionable('target',true),type=target.username?'user':'role';
+   const target=i.options.getMentionable('target',true),type=(target.user||target.username)?'user':'role';
    const changed=sub==='exempt-add'?svc.addExemption(i.guildId,type,target.id,i.user.id):svc.removeExemption(i.guildId,type,target.id,i.user.id);
    const mention=type==='role'?'<@&'+target.id+'>':'<@'+target.id+'>';
    return i.reply({content:changed?'Exemption updated for '+mention+'.':'No change was needed.',ephemeral:true,allowedMentions:{parse:[]}});
