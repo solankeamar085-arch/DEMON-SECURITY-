@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
 import { loadCommands } from '../src/commands/loader.js';
+import { handlePrefixMessage } from '../src/commands/prefixRouter.js';
 
 const EXPECTED_CATEGORIES = [
   'backup', 'community', 'embeds', 'general', 'moderation', 'roles',
@@ -17,6 +18,7 @@ test('all legacy modules are preserved behind category slash commands', async ()
     assert.deepEqual([...client.commands.keys()].sort(), EXPECTED_CATEGORIES);
     assert.equal(client.commands.size, EXPECTED_CATEGORIES.length);
     assert.equal(client.legacyCommands.size, 43);
+    assert.equal(typeof handlePrefixMessage, 'function');
 
     for (const [name, command] of client.commands) {
       assert.equal(command.data.name, name);
