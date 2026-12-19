@@ -205,6 +205,7 @@ test('trusted anti-nuke actor is excluded from suspicious activity incidents', a
     for (const action of [AuditLogEvent.ChannelDelete, AuditLogEvent.RoleDelete, AuditLogEvent.MemberBanAdd]) {
       client.emit(Events.GuildAuditLogEntryCreate, { action, executorId: actorId, targetId: '60000000000000001' }, { id: guildId });
     }
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
       .filter(row => row.incident_type === 'suspicious_admin_activity').length, 0);
   } finally {
