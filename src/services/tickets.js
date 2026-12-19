@@ -23,7 +23,6 @@ export function buildTicketPanel(settings,guildName) {
 }
 async function createTicketChannel(i,client,settings) {
  const service=createTicketService(client.database);
- const oldTicket=service.db ? null : null;
  const oldTicketRows=client.database.prepare("SELECT * FROM tickets WHERE guild_id=? AND opener_id=? AND status='open' ORDER BY ticket_id DESC LIMIT 1").get(i.guildId,i.user.id);
  const oldTicket=oldTicketRows;
  if(oldTicket) { const old=await i.guild.channels.fetch(oldTicket.channel_id).catch(()=>null); if(old) return i.reply({content:'You already have an open ticket: '+old,ephemeral:true}); }
