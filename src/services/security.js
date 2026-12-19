@@ -1,7 +1,7 @@
 const MODULES = [
   'anti_nuke', 'anti_raid', 'anti_bot', 'anti_spam', 'anti_link',
   'anti_phishing', 'anti_webhook', 'anti_mass_mention', 'anti_everyone',
-  'anti_alt', 'anti_scam'
+  'anti_alt'
 ];
 
 export function createSecurityService(db) {
