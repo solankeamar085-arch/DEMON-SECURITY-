@@ -13,6 +13,7 @@ import { handleTicketInteraction } from './services/tickets.js';
 import { handleRulesVerificationButton } from './services/rulesVerification.js';
 import { handlePollButton } from './services/community.js';
 import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
+import { registerStarboardListeners } from './services/starboard.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -36,6 +37,7 @@ registerAutoRoleListener(client);
 registerBasicLogListeners(client);
 registerReactionRoleListeners(client);
 registerMemberMessageListeners(client);
+registerStarboardListeners(client);
 
 client.once(Events.ClientReady, readyClient => {
   resumeGiveaways(client);
