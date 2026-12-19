@@ -277,7 +277,7 @@ export function createDatabase(databasePath) {
     CREATE TABLE IF NOT EXISTS invite_joins (join_id INTEGER PRIMARY KEY AUTOINCREMENT,guild_id TEXT NOT NULL,member_id TEXT NOT NULL,inviter_id TEXT,invite_code TEXT,source_type TEXT NOT NULL CHECK(source_type IN ('invite','vanity','unknown','ambiguous')),invite_channel_id TEXT,joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE INDEX IF NOT EXISTS idx_invite_joins_inviter ON invite_joins(guild_id,inviter_id,join_id DESC);
     CREATE INDEX IF NOT EXISTS idx_invite_joins_member ON invite_joins(guild_id,member_id,join_id DESC);
-    CREATE TABLE IF NOT EXISTS audit_events (
+    CREATE TABLE IF NOT EXISTS guild_backups (\n      backup_id INTEGER PRIMARY KEY AUTOINCREMENT,\n      guild_id TEXT NOT NULL,\n      created_by TEXT NOT NULL,\n      data_json TEXT NOT NULL,\n      metadata_json TEXT NOT NULL DEFAULT '{}',\n      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n    );\n    CREATE INDEX IF NOT EXISTS idx_guild_backups_guild ON guild_backups(guild_id,backup_id DESC);\n    CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
       actor_id TEXT,
