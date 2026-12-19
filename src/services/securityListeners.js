@@ -8,7 +8,13 @@ export function registerSecurityListeners(client) {
   const service = createSecurityService(client.database);
   const messageWindows = new Map();
   const joinWindows = new Map();
-  const auditWindows = new Map();\n\n  function recordIncident(data) {\n    const id = service.recordIncident(data);\n    void sendGuildLog(client, data.guildId, 'security', { content: `[SECURITY] **${data.severity || 'medium'}** — ${data.type} • Incident #${id}` });\n    return id;\n  }
+  const auditWindows = new Map();
+
+  function recordIncident(data) {
+    const id = service.recordIncident(data);
+    void sendGuildLog(client, data.guildId, 'security', { content: `[SECURITY] **${data.severity || 'medium'}** — ${data.type} • Incident #${id}` });
+    return id;
+  }
 
   function pushWindow(map, key, now, windowMs = WINDOW_MS) {
     const values = (map.get(key) || []).filter(time => now - time <= windowMs);
