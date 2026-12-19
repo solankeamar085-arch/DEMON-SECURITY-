@@ -7,7 +7,6 @@ import { createModerationToolsService } from '../../services/moderationTools.js'
 export default {
   category: 'moderation',
   data: new SlashCommandBuilder().setName('warn').setDescription('Issue a recorded warning to a member.')
-    .setDefaultMemberPermissions(PermissionsBitField.Flags.ModerateMembers)
     .addUserOption(o => o.setName('member').setDescription('Member to warn').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('Reason for the warning').setRequired(true).setMaxLength(500)),
   async execute(i, client) {
