@@ -2,7 +2,7 @@ import { PermissionsBitField } from 'discord.js';
 import { isSelfAssignableRole } from './rolePanels.js';
 import { sendGuildLog } from './logChannels.js';
 
-export function normalizeReactionEmoji(input) {
+export function reactionEmojiKey(emoji) {\n  return emoji.id ? `${emoji.name}:${emoji.id}` : emoji.name;\n}\n\nexport function normalizeReactionEmoji(input) {
   const custom = input.match(/^<a?:([A-Za-z0-9_]{2,32}):(\d{17,20})>$/);
   if (custom) return { key: `${custom[1]}:${custom[2]}`, display: input };
   if (!input || input.length > 32 || /[<>]/.test(input)) throw new TypeError('Use one Unicode emoji or a valid custom emoji.');
@@ -40,7 +40,7 @@ export function registerReactionRoleListeners(client) {
       const message = reaction.message.partial ? await reaction.message.fetch() : reaction.message;
       const guild = message.guild;
       if (!guild) return;
-      const mapping = createReactionRoleService(client.database).get(guild.id, message.id, reaction.emoji.identifier);
+      const mapping = createReactionRoleService(client.database).get(guild.id, message.id, reactionEmojiKey(reaction.emoji));
       if (!mapping) return;
       const [role, botMember, member] = await Promise.all([
         guild.roles.fetch(mapping.role_id),
