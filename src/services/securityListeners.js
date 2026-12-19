@@ -8,6 +8,7 @@ export function registerSecurityListeners(client) {
   const service = createSecurityService(client.database);
   const messageWindows = new Map();
   const joinWindows = new Map();
+  const raidCooldowns = new Map();
   const auditWindows = new Map();
 
   function recordIncident(data) {
@@ -58,13 +59,36 @@ export function registerSecurityListeners(client) {
     if (member.user.bot && service.isEnabled(guildId, 'anti_bot')) {
       recordIncident({ guildId, type: 'bot_joined', severity: 'medium', actorId: member.id, details: { bot: true } });
     }
+    const raidConfig = service.getRaidConfig(guildId);
+    const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
     if (service.isEnabled(guildId, 'anti_raid')) {
-      const count = pushWindow(joinWindows, guildId, now, 10_000);
-      if (count === 8) recordIncident({ guildId, type: 'rapid_join_pattern', severity: 'high', details: { joinsInWindow: count, windowMs: 10_000 } });
+      const entries = (joinWindows.get(guildId) || []).filter(item => now - item.joinedAt <= raidConfig.windowSeconds * 1000);
+      entries.push({ joinedAt: now, accountAgeHours });
+      joinWindows.set(guildId, entries);
+      const count = entries.length;
+      const lastAlert = raidCooldowns.get(guildId) || 0;
+      if (count >= raidConfig.threshold && now - lastAlert >= 60_000) {
+        raidCooldowns.set(guildId, now);
+        const recentNewAccounts = entries.filter(item => item.accountAgeHours < raidConfig.minAccountAgeHours).length;
+        recordIncident({
+          guildId, type: 'rapid_join_pattern',
+          severity: count >= raidConfig.threshold * 2 ? 'critical' : 'high',
+          details: {
+            joinsInWindow: count,
+            windowSeconds: raidConfig.windowSeconds,
+            threshold: raidConfig.threshold,
+            recentNewAccounts,
+            minAccountAgeHours: raidConfig.minAccountAgeHours,
+            detectionOnly: true
+          }
+        });
+      }
     }
-    if (service.isEnabled(guildId, 'anti_alt')) {
-      const ageDays = (now - member.user.createdTimestamp) / 86_400_000;
-      if (ageDays < 7) recordIncident({ guildId, type: 'new_account_joined', severity: 'low', actorId: member.id, details: { accountAgeDays: Math.max(0, Math.floor(ageDays)) } });
+    if (service.isEnabled(guildId, 'anti_alt') && accountAgeHours < raidConfig.minAccountAgeHours) {
+      recordIncident({
+        guildId, type: 'new_account_joined', severity: 'low', actorId: member.id,
+        details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: raidConfig.minAccountAgeHours }
+      });
     }
   });
 
@@ -88,5 +112,5 @@ export function registerSecurityListeners(client) {
     }
   });
 
-  return { messageWindows, joinWindows, auditWindows };
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows };
 }
