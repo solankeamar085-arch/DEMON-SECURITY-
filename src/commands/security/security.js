@@ -24,6 +24,9 @@ export default {
       .addIntegerOption(o => o.setName('limit').setDescription('Number of incidents').setMinValue(1).setMaxValue(25)))
     .addSubcommand(s => s.setName('incident-close').setDescription('Mark an incident reviewed and closed.')
       .addIntegerOption(o => o.setName('id').setDescription('Incident ID').setRequired(true).setMinValue(1)))
+    .addSubcommand(s => s.setName('nuke-config').setDescription('Configure suspicious administrator activity thresholds.')
+      .addIntegerOption(o => o.setName('threshold').setDescription('Sensitive audit actions before alert (2–15)').setMinValue(2).setMaxValue(15).setRequired(true))
+      .addIntegerOption(o => o.setName('window_seconds').setDescription('Detection window (5–60 seconds)').setMinValue(5).setMaxValue(60).setRequired(true)))
     .addSubcommand(s => s.setName('raid-config').setDescription('Set this server anti-raid detection thresholds.')
       .addIntegerOption(o => o.setName('threshold').setDescription('Joins that trigger an alert (3–30)').setMinValue(3).setMaxValue(30).setRequired(true))
       .addIntegerOption(o => o.setName('window_seconds').setDescription('Join detection window (5–120 seconds)').setMinValue(5).setMaxValue(120).setRequired(true))
@@ -32,6 +35,21 @@ export default {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     const service = createSecurityService(client.database);
     const sub = i.options.getSubcommand();
+
+    if (sub === 'nuke-config') {
+      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to change Anti-Nuke settings.', ephemeral: true });
+      const config = service.setNukeConfig(i.guildId, {
+        threshold: i.options.getInteger('threshold', true),
+        windowSeconds: i.options.getInteger('window_seconds', true)
+      }, i.user.id);
+      return i.reply({
+        content: '**DEMON • Anti-Nuke Configuration Saved**\\n' +
+          'Sensitive audit actions: **' + config.threshold + '**\\n' +
+          'Detection window: **' + config.windowSeconds + ' seconds**\\n\\n' +
+          'Enable Anti-Nuke with `/security module`. Detection creates incidents and alerts only; no automatic ban, kick, role removal or channel rollback is performed.',
+        ephemeral: true
+      });
+    }
 
     if (sub === 'raid-config') {
       if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to change Anti-Raid settings.', ephemeral: true });
@@ -82,13 +100,13 @@ export default {
       return i.reply({ content: 'Security incident **#' + id + '** marked reviewed and closed. No moderation or server changes were performed.', ephemeral: true });
     }
 
-    const raidConfig = service.getRaidConfig(i.guildId);
+    const raidConfig = service.getRaidConfig(i.guildId);\n    const nukeConfig = service.getNukeConfig(i.guildId);
     const overview = service.getOverview(i.guildId);
     const enabled = overview.modules.filter(m => m.enabled).map(m => m.key.replaceAll('_', ' '));
     const recent = overview.incidents.slice(0, 5).map(r => '#' + r.id + ' • **' + r.severity.toUpperCase() + '** • ' + r.incident_type + ' • ' + r.status).join('\n');
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Security Center').addFields(
       { name: 'Enabled modules (' + enabled.length + '/' + overview.modules.length + ')', value: enabled.length ? enabled.join(', ') : 'No modules enabled yet.' },
-      { name: 'Anti-Raid settings', value: raidConfig.threshold + ' joins / ' + raidConfig.windowSeconds + 's • account age under ' + raidConfig.minAccountAgeHours + 'h' },
+      { name: 'Anti-Nuke settings', value: nukeConfig.threshold + ' sensitive actions / ' + nukeConfig.windowSeconds + 's' },\n      { name: 'Anti-Raid settings', value: raidConfig.threshold + ' joins / ' + raidConfig.windowSeconds + 's • account age under ' + raidConfig.minAccountAgeHours + 'h' },
       { name: 'Recent incidents', value: recent || 'No incidents recorded.' }
     ).setFooter({ text: 'Detection and incident recording • Per-server settings' }).setTimestamp();
     return i.reply({ embeds: [embed], ephemeral: true });
