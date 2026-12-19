@@ -86,3 +86,13 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 - `/community suggest` submits an idea; `/community suggestion-list`, `/community approve`, and `/community reject` manage pending suggestions. Review actions require Manage Server and update the original suggestion post when it is still available.
 - `/community poll` creates a 2–5 option button poll; voters can change their vote. Optional duration is recorded as an end-time label, but automatic closure is not yet scheduled; use `/community poll-end` to close and publish results.
 - `/community poll-list` lists recent polls. Polls and votes are isolated by guild.
+
+
+## Giveaways
+
+- `/giveaway start` creates a free-entry giveaway with a prize, 1–10 winners, a duration of 1 minute to 7 days, and an optional text channel. Start/end/reroll require Manage Server.
+- Members enter using the message button; duplicate entries are ignored. Entry and winner records are scoped to the server.
+- Giveaways end automatically while DEMON is online; active timers are restored after restart. If DEMON is offline at the deadline, it finalizes after the next startup recovery.
+- `/giveaway end` ends early and draws winners; `/giveaway reroll` chooses one additional winner from remaining entrants; `/giveaway list` lists recent records.
+- Winner selection uses Node's cryptographic random integer generator. Giveaways are free-entry; no purchase or payment feature is provided.
+- No eligible entrants means no winner. Discord channel/message permissions are required to publish and update giveaway posts.
