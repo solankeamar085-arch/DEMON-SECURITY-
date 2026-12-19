@@ -105,7 +105,7 @@ export function registerSecurityListeners(client) {
       [AuditLogEvent.MemberKick, 'member_kick'],
       [AuditLogEvent.WebhookDelete, 'webhook_delete'],
       [AuditLogEvent.WebhookCreate, 'webhook_create'],
-      [AuditLogEvent.MemberBotAdd, 'bot_added'],
+      [AuditLogEvent.BotAdd, 'bot_added'],
       [AuditLogEvent.GuildUpdate, 'server_settings_update'],
       [AuditLogEvent.RoleUpdate, 'role_permission_or_settings_update']
     ]);
