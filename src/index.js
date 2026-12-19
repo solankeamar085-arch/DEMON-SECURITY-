@@ -8,6 +8,7 @@ import { handleRolePanelButton } from './services/rolePanels.js';
 import { registerAutoRoleListener } from './services/autoRoles.js';
 import { registerBasicLogListeners } from './services/logChannels.js';
 import { registerReactionRoleListeners } from './services/reactionRoles.js';
+import { registerMemberMessageListeners } from './services/memberMessages.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -30,6 +31,7 @@ registerSecurityListeners(client);
 registerAutoRoleListener(client);
 registerBasicLogListeners(client);
 registerReactionRoleListeners(client);
+registerMemberMessageListeners(client);
 
 client.once(Events.ClientReady, readyClient => {
   logger.info('DEMON ready', {
