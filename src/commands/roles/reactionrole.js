@@ -21,13 +21,16 @@ export default {
     const sub = i.options.getSubcommand();
     if (sub === 'list') {
       const rows = service.list(i.guildId);
-      return i.reply({ content: rows.length ? rows.slice(0, 20).map(row => `• ${row.emoji_display} → <@&${row.role_id}> on message \`${row.message_id}\` in <#${row.channel_id}>`).join('
-') : 'No reaction roles configured.', ephemeral: true });
+      const lines = rows.slice(0, 20).map(row => `• ${row.emoji_display} → <@&${row.role_id}> on message \`${row.message_id}\` in <#${row.channel_id}>`);
+      return i.reply({ content: rows.length ? lines.join('\n') : 'No reaction roles configured.', ephemeral: true });
     }
     const messageId = i.options.getString('message_id', true);
     let emoji;
-    try { emoji = normalizeReactionEmoji(i.options.getString('emoji', true)); }
-    catch (error) { return i.reply({ content: error.message, ephemeral: true }); }
+    try {
+      emoji = normalizeReactionEmoji(i.options.getString('emoji', true));
+    } catch (error) {
+      return i.reply({ content: error.message, ephemeral: true });
+    }
     if (sub === 'remove') {
       const removed = service.remove(i.guildId, messageId, emoji.key);
       return i.reply({ content: removed ? 'Reaction role mapping removed. Existing member roles are not automatically removed.' : 'No matching mapping found.', ephemeral: true });
@@ -36,7 +39,8 @@ export default {
     const role = i.options.getRole('role', true);
     const botMember = await i.guild.members.fetchMe();
     if (!isSelfAssignableRole(role, botMember)) return i.reply({ content: 'That role is unsafe for self-assignment or above the bot role.', ephemeral: true });
-    if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return i.reply({ content: 'DEMON needs Manage Roles permission.', ephemeral: true });\n    const permissions = channel.permissionsFor(botMember);
+    if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return i.reply({ content: 'DEMON needs Manage Roles permission.', ephemeral: true });
+    const permissions = channel.permissionsFor(botMember);
     if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory, PermissionsBitField.Flags.AddReactions])) {
       return i.reply({ content: 'I need View Channel, Read Message History and Add Reactions in the target channel.', ephemeral: true });
     }
