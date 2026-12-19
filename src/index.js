@@ -36,6 +36,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton() && interaction.customId.startsWith('demon:rp:')) {
+    try { await handleRolePanelButton(interaction, db); }
+    catch (error) {
+      logger.error('Role panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Could not update this role. Please try again later.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   const command = client.commands.get(interaction.commandName);
   if (!command) {
