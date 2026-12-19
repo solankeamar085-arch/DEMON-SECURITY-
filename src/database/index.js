@@ -181,6 +181,39 @@ export function createDatabase(databasePath) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_embed_templates_guild ON embed_templates(guild_id,template_id DESC);
+    CREATE TABLE IF NOT EXISTS rules_panels (
+      guild_id TEXT PRIMARY KEY,
+      channel_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      banner_url TEXT,
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS rules_acceptances (
+      guild_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      accepted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id,user_id)
+    );
+    CREATE TABLE IF NOT EXISTS verification_settings (
+      guild_id TEXT PRIMARY KEY,
+      channel_id TEXT NOT NULL,
+      verified_role_id TEXT NOT NULL,
+      unverified_role_id TEXT,
+      log_channel_id TEXT,
+      message TEXT NOT NULL,
+      banner_url TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS verification_records (
+      guild_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      verified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id,user_id)
+    );
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
