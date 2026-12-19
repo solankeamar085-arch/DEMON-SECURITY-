@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, PermissionsBitField } from 'discord.js';
 import { requireGuildAccess } from '../../services/access.js';
 import { createModerationService } from '../../services/moderation.js';
+import { sendGuildLog } from '../../services/logChannels.js';
 
 export default {
   category: 'moderation',
@@ -16,6 +17,7 @@ export default {
     if (!(await requireGuildAccess(i, { permissions: PermissionsBitField.Flags.ModerateMembers, target }))) return;
     const reason = i.options.getString('reason', true);
     const caseNumber = createModerationService(client.database).addCase({ guildId: i.guildId, action: 'warn', targetId: user.id, moderatorId: i.user.id, reason });
+    await sendGuildLog(client, i.guildId, 'moderation', { content: `**WARN • Case #${caseNumber}**\\nMember: <@${user.id}>\\nModerator: <@${i.user.id}>\\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
     await i.reply({ content: `**Warning recorded** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}`, ephemeral: true });
   }
 };
