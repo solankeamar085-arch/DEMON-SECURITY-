@@ -17,7 +17,7 @@ export default {
     if (sub === 'set') {
       const role = i.options.getRole('role', true);
       const botMember = await i.guild.members.fetchMe();
-      if (!isSelfAssignableRole(role, botMember)) return i.reply({ content: 'That role is unsafe for automatic assignment or is above the bot role.', ephemeral: true });
+      if (!isSelfAssignableRole(role, botMember, client.database)) return i.reply({ content: 'That role is unsafe for automatic assignment or is above the bot role.', ephemeral: true });
       service.set(i.guildId, role.id, i.user.id);
       return i.reply({ content: `Auto Role enabled. New members will receive ${role}.`, ephemeral: true });
     }
