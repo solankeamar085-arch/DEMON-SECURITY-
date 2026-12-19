@@ -22,6 +22,7 @@ export function buildStarboardEmbed(message,count,emojiDisplay){
  return e;
 }
 async function syncStar(reaction,client){
+ if(reaction.partial)reaction=await reaction.fetch().catch(()=>null);if(!reaction)return;
  let message=reaction.message;if(message.partial)message=await message.fetch().catch(()=>null);if(!message?.guild||!message.author||message.author.bot)return;
  const svc=createStarboardService(client.database),cfg=svc.get(message.guild.id);if(!cfg?.enabled)return;
  const emojiKey=reaction.emoji.id||reaction.emoji.name;if(emojiKey!==cfg.emoji_key)return;
@@ -42,5 +43,6 @@ async function syncStar(reaction,client){
 export function registerStarboardListeners(client){
  client.on('messageReactionAdd',(reaction,user)=>{if(user.bot)return;syncStar(reaction,client).catch(e=>client.logger?.error('Starboard add failed',{error:e.message}));});
  client.on('messageReactionRemove',(reaction,user)=>{if(user.bot)return;syncStar(reaction,client).catch(e=>client.logger?.error('Starboard remove failed',{error:e.message}));});
+ client.on('messageUpdate',async(_old,message)=>{try{if(message.partial)message=await message.fetch();if(!message.guild)return;const cfg=createStarboardService(client.database).get(message.guild.id);if(!cfg?.enabled)return;const target=message.reactions.cache.find(r=>(r.emoji.id||r.emoji.name)===cfg.emoji_key);if(target)await syncStar(target,client);}catch(e){client.logger?.error('Starboard message update failed',{error:e.message});}});
  client.on('messageDelete',async message=>{if(!message.guild)return;const svc=createStarboardService(client.database),row=svc.entry(message.guild.id,message.id);if(!row)return;const ch=await client.channels.fetch(row.starboard_channel_id).catch(()=>null);if(ch?.isTextBased()){const post=await ch.messages.fetch(row.starboard_message_id).catch(()=>null);if(post)await post.delete().catch(()=>{});}svc.remove(message.guild.id,message.id);});
 }
