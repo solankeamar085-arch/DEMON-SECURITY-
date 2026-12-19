@@ -5,9 +5,10 @@ const descriptions = {
   security: 'Security incidents and detection events',
   moderation: 'Moderation actions and case updates',
   members: 'Member joins and leaves',
-  messages: 'Message events (when implemented)',
-  roles: 'Role create and delete events',
-  channels: 'Channel create and delete events',
+  messages: 'Message edits, deletions and bulk deletions',
+  roles: 'Role creation, deletion, updates and member role changes',
+  channels: 'Channel creation, deletion and updates',
+  voice: 'Voice joins, leaves, moves, mute, deafen and camera state changes',
   tickets: 'Ticket lifecycle and transcript events'
 };
 
@@ -39,6 +40,6 @@ export default {
       const row = rows.find(item => item.log_type === type);
       return `• **${type}** — ${row ? `<#${row.channel_id}>` : 'Not configured'}`;
     });
-    return i.reply({ content: '**DEMON • Log Channels**\n' + text.join('\n') + '\n\nSome categories will become active as their event handlers are implemented.', ephemeral: true });
+    return i.reply({ content: '**DEMON • Log Channels**\n' + text.join('\n') + '\n\nMessage, member, role, channel and voice event logs are active when their destinations are configured.', ephemeral: true });
   }
 };
