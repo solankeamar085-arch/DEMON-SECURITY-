@@ -88,6 +88,6 @@ export function buildEmbedComponents(template) {
 export function getEmbedSelectResponse(template, value) {
   const config=parseComponents(template.components||template.components_json);
   const index=Number(value);
-  if(!Number.isInteger(index)||index<0||index>=config.select?.options?.length)return null;
+  if(!Array.isArray(config.select?.options)||!Number.isInteger(index)||index<0||index>=config.select.options.length)return null;
   return config.select.options[index].response||null;
 }
