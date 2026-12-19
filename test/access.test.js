@@ -7,7 +7,7 @@ function member({ id, ownerId = '10000000000000001', guildId = '2000000000000000
     id,
     guild: { id: guildId, ownerId },
     permissions: { has: required => required.every(p => perms.includes(p)) },
-    roles: { highest: { comparePositionTo: other => position - other.position } }
+    roles: { highest: { position, comparePositionTo: other => position - other.position } }
   };
 }
 
