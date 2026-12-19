@@ -125,7 +125,8 @@ export function buildCategoryCommands(client) {
     };
 
     routed.set(category, {
-      data: { name: category, toJSON: () => data },
+      category,
+      data: { name: category, description: ROOT_DESCRIPTIONS[category], category, toJSON: () => data },
       async execute(interaction, activeClient) {
         const group = interaction.options.getSubcommandGroup(false);
         const selected = interaction.options.getSubcommand(false);
