@@ -10,6 +10,7 @@ export function registerSecurityListeners(client) {
   const joinWindows = new Map();
   const raidCooldowns = new Map();
   const auditWindows = new Map();
+  const nukeCooldowns = new Map();
 
   function recordIncident(data) {
     const id = service.recordIncident(data);
@@ -93,24 +94,60 @@ export function registerSecurityListeners(client) {
   });
 
   client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
-    if (!guild) return;
-    const actorId = entry.executorId || null;
-    const key = `${guild.id}:${actorId || 'unknown'}`;
-    const destructive = [AuditLogEvent.ChannelDelete, AuditLogEvent.RoleDelete, AuditLogEvent.MemberBanAdd, AuditLogEvent.WebhookDelete];
-    const webhookCreate = entry.action === AuditLogEvent.WebhookCreate;
-    const destructiveAction = destructive.includes(entry.action);
-    if (destructiveAction && service.isEnabled(guild.id, 'anti_nuke')) {
-      const count = pushWindow(auditWindows, key, Date.now(), 10_000);
-      recordIncident({
-        guildId: guild.id, type: 'destructive_audit_action',
-        severity: count >= 3 ? 'critical' : 'high', actorId,
-        details: { action: entry.action, targetId: entry.targetId || null, actionsInWindow: count }
-      });
+    if (!guild || !entry.executorId) return;
+    const guildId = guild.id;
+    const actorId = entry.executorId;
+    const now = Date.now();
+    const actionNames = new Map([
+      [AuditLogEvent.ChannelDelete, 'channel_delete'],
+      [AuditLogEvent.RoleDelete, 'role_delete'],
+      [AuditLogEvent.MemberBanAdd, 'member_ban'],
+      [AuditLogEvent.MemberKick, 'member_kick'],
+      [AuditLogEvent.WebhookDelete, 'webhook_delete'],
+      [AuditLogEvent.WebhookCreate, 'webhook_create'],
+      [AuditLogEvent.MemberBotAdd, 'bot_added'],
+      [AuditLogEvent.GuildUpdate, 'server_settings_update'],
+      [AuditLogEvent.RoleUpdate, 'role_permission_or_settings_update']
+    ]);
+    const actionName = actionNames.get(entry.action);
+    if (!actionName) return;
+
+    if (service.isEnabled(guildId, 'anti_nuke')) {
+      const config = service.getNukeConfig(guildId);
+      const key = guildId + ':' + actorId;
+      const count = pushWindow(auditWindows, key, now, config.windowSeconds * 1000);
+      const cooldownKey = key;
+      const lastAlert = nukeCooldowns.get(cooldownKey) || 0;
+      if (count >= config.threshold && now - lastAlert >= 60_000) {
+        nukeCooldowns.set(cooldownKey, now);
+        recordIncident({
+          guildId,
+          type: 'suspicious_admin_activity',
+          severity: count >= config.threshold * 2 ? 'critical' : 'high',
+          actorId,
+          details: {
+            actionsInWindow: count,
+            threshold: config.threshold,
+            windowSeconds: config.windowSeconds,
+            actionTypes: [actionName],
+            latestTargetId: entry.targetId || null,
+            detectionOnly: true
+          }
+        });
+      }
     }
-    if ((webhookCreate || entry.action === AuditLogEvent.WebhookDelete) && service.isEnabled(guild.id, 'anti_webhook')) {
-      recordIncident({ guildId: guild.id, type: webhookCreate ? 'webhook_created' : 'webhook_deleted', severity: 'medium', actorId, details: { targetId: entry.targetId || null } });
+
+    if ((entry.action === AuditLogEvent.WebhookCreate || entry.action === AuditLogEvent.WebhookDelete) &&
+        service.isEnabled(guildId, 'anti_webhook')) {
+      recordIncident({
+        guildId,
+        type: entry.action === AuditLogEvent.WebhookCreate ? 'webhook_created' : 'webhook_deleted',
+        severity: 'medium',
+        actorId,
+        details: { targetId: entry.targetId || null }
+      });
     }
   });
 
-  return { messageWindows, joinWindows, raidCooldowns, auditWindows };
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns };
 }
