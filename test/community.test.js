@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../src/services/community.js';
+function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return {prepare(sql){return {run(...a){
+ if(sql.startsWith('INSERT INTO suggestion_settings')){this.settings??=new Map();this.settings.set(a[0],{guild_id:a[0],channel_id:a[1]});return {changes:1};}
+ if(sql.startsWith('INSERT INTO suggestions')){suggestions.push({suggestion_id:++sid,guild_id:a[0],channel_id:a[1],message_id:a[2],author_id:a[3],content:a[4],status:'pending'});return {lastInsertRowid:sid};}
+ if(sql.startsWith('UPDATE suggestions SET status')){const r=suggestions.find(x=>x.suggestion_id===a[2]&&x.guild_id===a[3]&&x.status==='pending');if(r)r.status=a[0];return {changes:r?1:0};}
+ if(sql.startsWith('INSERT INTO community_polls')){polls.push({poll_id:++pid,guild_id:a[0],channel_id:a[1],message_id:a[2],creator_id:a[3],question:a[4],options_json:a[5],ends_at:a[6],status:'open'});return {lastInsertRowid:pid};}
+ if(sql.startsWith('INSERT INTO poll_votes')){const old=votes.find(x=>x.poll_id===a[0]&&x.user_id===a[2]);if(old)old.option_index=a[3];else votes.push({poll_id:a[0],guild_id:a[1],user_id:a[2],option_index:a[3]});return {changes:1};}
+ if(sql.startsWith('UPDATE community_polls SET status')){const p=polls.find(x=>x.poll_id===a[1]&&x.guild_id===a[2]&&x.status==='open');if(p)p.status='closed';return {changes:p?1:0};}
+ return {changes:0};},
+ get(...a){if(sql.includes('suggestion_settings'))return this.settings?.get(a[0]);if(sql.includes('FROM suggestions'))return suggestions.find(x=>x.suggestion_id===a[0]&&x.guild_id===a[1]);if(sql.includes('FROM community_polls'))return polls.find(x=>x.poll_id===a[0]&&x.guild_id===a[1]);},
+ all(...a){if(sql.includes('FROM suggestions'))return suggestions.filter(x=>x.guild_id===a[0]);if(sql.includes('FROM community_polls'))return polls.filter(x=>x.guild_id===a[0]);if(sql.includes('FROM poll_votes'))return votes.filter(x=>x.poll_id===a[0]&&x.guild_id===a[1]).reduce((acc,v)=>{let r=acc.find(x=>x.option_index===v.option_index);if(!r)acc.push(r={option_index:v.option_index,votes:0});r.votes++;return acc;},[]);return [];}
+ };}};}
+test('suggestions are guild-scoped and review only once',()=>{const s=createCommunityService(fakeDb());const a=s.createSuggestion({guildId:'g1',authorId:'u',content:'Idea'});assert.equal(s.getSuggestion(a.suggestion_id,'g2'),null);assert.equal(s.setSuggestionStatus(a.suggestion_id,'g1','approved','mod'),true);assert.equal(s.setSuggestionStatus(a.suggestion_id,'g1','rejected','mod'),false);assert.equal(s.getSuggestion(a.suggestion_id,'g1').status,'approved');});
+test('poll votes can be changed and counts are computed',()=>{const s=createCommunityService(fakeDb());const p=s.createPoll({guildId:'g1',creatorId:'u',question:'Pick',options:['A','B']});assert.deepEqual(s.vote(p.poll_id,'g1','user',0),{ok:true});assert.deepEqual(s.vote(p.poll_id,'g1','user',1),{ok:true});assert.deepEqual(s.pollCounts(p),[{label:'A',votes:0},{label:'B',votes:1}]);assert.equal(s.getPoll(p.poll_id,'g2'),null);});
+test('poll payload has one button per option and closed payload has no controls',()=>{const p={poll_id:3,question:'Choose',options_json:'["One","Two"]'};assert.equal(buildPollPayload(p).components[0].components.length,2);assert.equal(buildPollPayload(p,true,[{votes:1},{votes:0}]).components.length,0);});
+test('suggestion embed displays its current status',()=>{assert.equal(buildSuggestionEmbed({suggestion_id:1,content:'Idea',status:'approved',author_id:'u'}).data.fields[0].value,'APPROVED');});
