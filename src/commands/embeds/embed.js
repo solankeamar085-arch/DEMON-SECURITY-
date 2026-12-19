@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createEmbedService, buildCustomEmbed, parseFields } from '../../services/embeds.js';
+import { createEmbedService, buildCustomEmbed, buildEmbedComponents, parseFields, parseSelectOptions } from '../../services/embeds.js';
 const manage=PermissionsBitField.Flags.ManageMessages;
 function attachmentUrl(i,key){const a=i.options.getAttachment(key);if(!a)return undefined;if(!/^https:\/\//i.test(a.url)||!/^image\//i.test(a.contentType||''))throw new TypeError('Upload a valid image attachment.');if(a.size>8*1024*1024)throw new TypeError('Image must be 8 MB or smaller.');return a.url;}
 export default {
@@ -53,8 +53,23 @@ export default {
   }
   if(sub==='list'){const rows=svc.list(i.guildId);return i.reply({content:rows.length?rows.map(x=>'#'+x.template_id+' • **'+x.name+'** • '+(x.title||'Untitled')+(x.published_channel_id?' • published <#'+x.published_channel_id+'>':' • draft')).join('\n'):'No saved embed templates.',ephemeral:true});}
   const id=i.options.getInteger('id',true),row=svc.get(id,i.guildId);if(!row)return i.reply({content:'Template not found in this server.',ephemeral:true});
-  if(sub==='preview')return i.reply({embeds:[buildCustomEmbed(row)],ephemeral:true});
-  if(sub==='publish'){const channel=i.options.getChannel('channel')||i.channel;if(!channel?.isTextBased()||!channel.guild||channel.guild.id!==i.guildId)return i.reply({content:'Choose a text channel in this server.',ephemeral:true});const sent=await channel.send({embeds:[buildCustomEmbed(row)]});svc.markPublished(id,i.guildId,channel.id,sent.id);return i.reply({content:'Embed published in <#'+channel.id+'>.',ephemeral:true});}
+  if(sub==='link-add'){
+   const label=i.options.getString('label',true).trim(),url=i.options.getString('url',true).trim();
+   if(!label||label.length>80||!/^https:\/\//i.test(url))return i.reply({content:'Provide a button label (1–80 chars) and a valid HTTPS URL.',ephemeral:true});
+   const links=row.components.links||[];if(links.length>=5)return i.reply({content:'A template can have at most five URL buttons.',ephemeral:true});
+   links.push({label,url});svc.setComponents(id,i.guildId,{...row.components,links});
+   return i.reply({content:'URL button added. Preview the template before publishing.',ephemeral:true});
+  }
+  if(sub==='links-clear'){svc.setComponents(id,i.guildId,{...row.components,links:[]});return i.reply({content:'URL buttons cleared.',ephemeral:true});}
+  if(sub==='select-set'){
+   let options;try{options=parseSelectOptions(i.options.getString('options',true));}catch(e){return i.reply({content:e.message,ephemeral:true});}
+   const placeholder=i.options.getString('placeholder')||'Choose an option';
+   svc.setComponents(id,i.guildId,{...row.components,select:{placeholder,options}});
+   return i.reply({content:'Interactive dropdown saved. Each choice displays its configured response privately to the member.',ephemeral:true});
+  }
+  if(sub==='select-clear'){svc.setComponents(id,i.guildId,{...row.components,select:null});return i.reply({content:'Dropdown cleared.',ephemeral:true});}
+  if(sub==='preview')return i.reply({embeds:[buildCustomEmbed(row)],components:buildEmbedComponents(row),ephemeral:true});
+  if(sub==='publish'){const channel=i.options.getChannel('channel')||i.channel;if(!channel?.isTextBased()||!channel.guild||channel.guild.id!==i.guildId)return i.reply({content:'Choose a text channel in this server.',ephemeral:true});const sent=await channel.send({embeds:[buildCustomEmbed(row)],components:buildEmbedComponents(row)});svc.markPublished(id,i.guildId,channel.id,sent.id);return i.reply({content:'Embed published in <#'+channel.id+'>.',ephemeral:true});}
   if(sub==='delete'){svc.remove(id,i.guildId);return i.reply({content:'Embed template deleted. Previously published messages are not deleted.',ephemeral:true});}
   const patch={};if(i.options.getBoolean('clear_title'))patch.title=null;if(i.options.getBoolean('clear_description'))patch.description=null;if(i.options.getBoolean('clear_thumbnail'))patch.thumbnail_url=null;if(i.options.getBoolean('clear_image'))patch.image_url=null;for(const [key,option] of [['name','name'],['title','title'],['description','description'],['color','color'],['author','author'],['footer','footer']]){const value=i.options.getString(option);if(value!==null)patch[key]=value;}
   if(patch.color&&!/^[0-9a-fA-F]{6}$/.test(patch.color))return i.reply({content:'Color must be six hexadecimal characters, without #.',ephemeral:true});
