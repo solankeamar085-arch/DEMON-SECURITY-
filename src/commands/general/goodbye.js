@@ -3,7 +3,7 @@ import { createMemberMessageService, buildMemberMessage } from '../../services/m
 
 const TYPE = 'goodbye';
 const DEFAULT = '**{username}** has left **{server}**. We now have {memberCount} members.';
-const PLACEHOLDERS = 'Placeholders: {user}, {username}, {server}, {memberCount}, {memberNumber}, {userId}, {createdAt}, {joinedAt}.';
+const PLACEHOLDERS = 'Tokens: {user}, {username}, {server}, {memberCount}, {userId}, {createdAt}, {joinedAt}.';
 
 export default {
   category: 'welcome',
