@@ -3,6 +3,8 @@ import { sendGuildLog } from './logChannels.js';
 const inviteCaches = new Map();
 const memberQueues = new Map();
 
+export function setInviteCache(guildId, snapshot) { inviteCaches.set(guildId, snapshot); }
+
 export function resolveInviteUse(previous, current) {
   const changed = [];
   for (const invite of current.values()) {
@@ -85,7 +87,7 @@ async function processMemberJoin(member, client) {
   const guild=member.guild,svc=createInviteTrackingService(client.database),cfg=svc.settings(guild.id);
   if(!cfg?.enabled)return;
   const prior=memberQueues.get(guild.id)||Promise.resolve();
-  const next=prior.then(async()=>{
+  const next=prior.catch(()=>{}).then(async()=>{
     const previous=inviteCaches.get(guild.id)||{invites:new Map(),vanityUses:null};
     let current;
     try { current=await fetchSnapshot(guild); }
