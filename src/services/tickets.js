@@ -55,7 +55,19 @@ export async function handleTicketInteraction(i,client) {
  return false;
 }
 export async function buildTicketTranscript(channel) {
- const messages=await channel.messages.fetch({limit:100}).catch(()=>null);
- if(!messages)return 'Transcript unavailable.';
- return [...messages.values()].sort((a,b)=>a.createdTimestamp-b.createdTimestamp).map(m=>'['+new Date(m.createdTimestamp).toISOString()+'] '+m.author.tag+': '+(m.cleanContent||'[attachment/embed]')).join('\n').slice(0,180000);
+ const collected=[];
+ let before;
+ for(let page=0;page<5;page++){
+  const batch=await channel.messages.fetch({limit:100,...(before?{before}:{})}).catch(()=>null);
+  if(!batch)break;
+  collected.push(...batch.values());
+  if(batch.size<100)break;
+  before=batch.last()?.id;
+ }
+ if(!collected.length)return 'Transcript unavailable or empty.';
+ return collected.sort((a,b)=>a.createdTimestamp-b.createdTimestamp).map(m=>{
+  const files=[...m.attachments.values()].map(a=>a.url).join(' ');
+  const body=m.cleanContent||'';
+  return '['+new Date(m.createdTimestamp).toISOString()+'] '+m.author.tag+' ('+m.author.id+'): '+(body||'[no text content]')+(files?'\\nAttachments: '+files:'');
+ }).join('\\n').slice(0,180000);
 }
