@@ -12,6 +12,11 @@ export function registerSecurityListeners(client) {
   const auditWindows = new Map();
   const nukeCooldowns = new Map();
 
+  function isWhitelisted(guildId, userId, moduleKey, member = null) {
+    const roleIds = member?.roles?.cache ? [...member.roles.cache.keys()] : [];
+    return service.isWhitelisted(guildId, userId, roleIds, moduleKey);
+  }
+
   function recordIncident(data) {
     const id = service.recordIncident(data);
     void sendGuildLog(client, data.guildId, 'security', { content: `[SECURITY] **${data.severity || 'medium'}** — ${data.type} • Incident #${id}` });
@@ -32,24 +37,24 @@ export function registerSecurityListeners(client) {
     const now = Date.now();
     const content = message.content || '';
 
-    if (service.isEnabled(guildId, 'anti_everyone') && /@(everyone|here)\b/i.test(content)) {
+    if (!isWhitelisted(guildId, memberId, 'anti_everyone', message.member) && service.isEnabled(guildId, 'anti_everyone') && /@(everyone|here)\b/i.test(content)) {
       recordIncident({ guildId, type: 'mass_ping_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
 
-    if (service.isEnabled(guildId, 'anti_mass_mention') && message.mentions.users.size >= 5) {
+    if (!isWhitelisted(guildId, memberId, 'anti_mass_mention', message.member) && service.isEnabled(guildId, 'anti_mass_mention') && message.mentions.users.size >= 5) {
       recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, count: message.mentions.users.size } });
     }
 
-    if (service.isEnabled(guildId, 'anti_spam')) {
+    if (!isWhitelisted(guildId, memberId, 'anti_spam', message.member) && service.isEnabled(guildId, 'anti_spam')) {
       const count = pushWindow(messageWindows, `${guildId}:${memberId}`, now, 6000);
       if (count === 5) recordIncident({ guildId, type: 'spam_pattern_detected', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messagesInWindow: count, windowMs: 6000 } });
     }
 
     const urls = content.match(/https?:\/\/[^\s<>]+/gi) || [];
-    if (urls.length && service.isEnabled(guildId, 'anti_link')) {
+    if (urls.length && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
       recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length } });
     }
-    if (urls.some(url => /(?:discord[-.]gift|nitro[-.]claim|steamcommunit\w*\.(?:com|net)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
+    if (!isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(url => /(?:discord[-.]gift|nitro[-.]claim|steamcommunit\w*\.(?:com|net)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
       recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
   });
@@ -57,12 +62,12 @@ export function registerSecurityListeners(client) {
   client.on(Events.GuildMemberAdd, member => {
     const guildId = member.guild.id;
     const now = Date.now();
-    if (member.user.bot && service.isEnabled(guildId, 'anti_bot')) {
+    if (member.user.bot && !isWhitelisted(guildId, member.id, 'anti_bot', member) && service.isEnabled(guildId, 'anti_bot')) {
       recordIncident({ guildId, type: 'bot_joined', severity: 'medium', actorId: member.id, details: { bot: true } });
     }
     const raidConfig = service.getRaidConfig(guildId);
     const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
-    if (service.isEnabled(guildId, 'anti_raid')) {
+    if (!isWhitelisted(guildId, member.id, 'anti_raid', member) && service.isEnabled(guildId, 'anti_raid')) {
       const entries = (joinWindows.get(guildId) || []).filter(item => now - item.joinedAt <= raidConfig.windowSeconds * 1000);
       entries.push({ joinedAt: now, accountAgeHours });
       joinWindows.set(guildId, entries);
@@ -85,7 +90,7 @@ export function registerSecurityListeners(client) {
         });
       }
     }
-    if (service.isEnabled(guildId, 'anti_alt') && accountAgeHours < raidConfig.minAccountAgeHours) {
+    if (!isWhitelisted(guildId, member.id, 'anti_alt', member) && service.isEnabled(guildId, 'anti_alt') && accountAgeHours < raidConfig.minAccountAgeHours) {
       recordIncident({
         guildId, type: 'new_account_joined', severity: 'low', actorId: member.id,
         details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: raidConfig.minAccountAgeHours }
@@ -112,7 +117,8 @@ export function registerSecurityListeners(client) {
     const actionName = actionNames.get(entry.action);
     if (!actionName) return;
 
-    if (service.isEnabled(guildId, 'anti_nuke')) {
+    const executorMember = guild.members?.cache?.get(actorId) || null;
+    if (!isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) && service.isEnabled(guildId, 'anti_nuke')) {
       const config = service.getNukeConfig(guildId);
       const key = guildId + ':' + actorId;
       const count = pushWindow(auditWindows, key, now, config.windowSeconds * 1000);
@@ -138,7 +144,7 @@ export function registerSecurityListeners(client) {
     }
 
     if ((entry.action === AuditLogEvent.WebhookCreate || entry.action === AuditLogEvent.WebhookDelete) &&
-        service.isEnabled(guildId, 'anti_webhook')) {
+        !isWhitelisted(guildId, actorId, 'anti_webhook', executorMember) && service.isEnabled(guildId, 'anti_webhook')) {
       recordIncident({
         guildId,
         type: entry.action === AuditLogEvent.WebhookCreate ? 'webhook_created' : 'webhook_deleted',
