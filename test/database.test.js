@@ -21,6 +21,7 @@ test('database creates isolated guild settings and audit tables', () => {
   assert.ok(tables.includes('auto_roles'));
   assert.ok(tables.includes('log_channels'));
   assert.ok(tables.includes('reaction_roles'));
+  assert.ok(tables.includes('member_messages'));
   db.close();
   rmSync(directory, { recursive: true, force: true });
 });
