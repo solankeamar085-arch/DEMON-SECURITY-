@@ -68,6 +68,6 @@ export async function buildTicketTranscript(channel) {
  return collected.sort((a,b)=>a.createdTimestamp-b.createdTimestamp).map(m=>{
   const files=[...m.attachments.values()].map(a=>a.url).join(' ');
   const body=m.cleanContent||'';
-  return '['+new Date(m.createdTimestamp).toISOString()+'] '+m.author.tag+' ('+m.author.id+'): '+(body||'[no text content]')+(files?'\\nAttachments: '+files:'');
- }).join('\\n').slice(0,180000);
+  return '['+new Date(m.createdTimestamp).toISOString()+'] '+m.author.tag+' ('+m.author.id+'): '+(body||'[no text content]')+(files?'\nAttachments: '+files:'');
+ }).join('\n').slice(0,180000);
 }
