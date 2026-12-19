@@ -52,6 +52,36 @@ export function createSecurityService(db){
   db.prepare(`INSERT INTO guild_module_settings(guild_id,module_key,enabled,updated_by) VALUES(?,?,?,?) ON CONFLICT(guild_id,module_key) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(guildId,moduleKey,enabled?1:0,actorId);
   db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.module_changed',?)").run(guildId,actorId,JSON.stringify({moduleKey,enabled:Boolean(enabled)}));
  }
+ function addWhitelist(guildId,subjectId,subjectType,moduleKey,actorId){
+  if(!validId(guildId)||!validId(subjectId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
+  if(!['user','role'].includes(subjectType))throw new TypeError('Whitelist subject must be a user or role.');
+  if(moduleKey!=='all'&&!MODULES.includes(moduleKey))throw new TypeError('Unknown security module.');
+  const result=db.prepare('INSERT OR IGNORE INTO whitelist_entries(guild_id,subject_id,subject_type,module_key,added_by) VALUES(?,?,?,?,?)').run(guildId,subjectId,subjectType,moduleKey,actorId);
+  if(result.changes)db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.whitelist_added',?)").run(guildId,actorId,JSON.stringify({subjectId,subjectType,moduleKey}));
+  return result.changes===1;
+ }
+ function removeWhitelist(guildId,subjectId,subjectType,moduleKey,actorId){
+  if(!validId(guildId)||!validId(subjectId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
+  if(!['user','role'].includes(subjectType))throw new TypeError('Whitelist subject must be a user or role.');
+  if(moduleKey!=='all'&&!MODULES.includes(moduleKey))throw new TypeError('Unknown security module.');
+  const result=db.prepare('DELETE FROM whitelist_entries WHERE guild_id=? AND subject_id=? AND subject_type=? AND module_key=?').run(guildId,subjectId,subjectType,moduleKey);
+  if(result.changes)db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.whitelist_removed',?)").run(guildId,actorId,JSON.stringify({subjectId,subjectType,moduleKey}));
+  return result.changes===1;
+ }
+ function isWhitelisted(guildId,userId,roleIds,moduleKey){
+  if(!validId(guildId)||!MODULES.includes(moduleKey))return false;
+  const ids=[...(validId(userId)?[userId]:[]),...(Array.isArray(roleIds)?roleIds.filter(validId):[])];
+  if(!ids.length)return false;
+  const marks=ids.map(()=>'?').join(',');
+  return Boolean(db.prepare("SELECT 1 FROM whitelist_entries WHERE guild_id=? AND module_key IN (?, 'all') AND ((subject_type='user' AND subject_id=?) OR (subject_type='role' AND subject_id IN ("+marks+"))) LIMIT 1").get(guildId,moduleKey,userId||'',...ids));
+ }
+ function listWhitelist(guildId,{moduleKey='all',limit=25}={}){
+  if(!validId(guildId))return [];
+  if(moduleKey!=='all'&&!MODULES.includes(moduleKey))throw new TypeError('Unknown security module.');
+  const safeLimit=Math.min(50,Math.max(1,Math.trunc(Number(limit)||25)));
+  if(moduleKey==='all')return db.prepare('SELECT id,subject_id,subject_type,module_key,added_by,created_at FROM whitelist_entries WHERE guild_id=? ORDER BY id DESC LIMIT ?').all(guildId,safeLimit);
+  return db.prepare("SELECT id,subject_id,subject_type,module_key,added_by,created_at FROM whitelist_entries WHERE guild_id=? AND module_key IN (?, 'all') ORDER BY id DESC LIMIT ?").all(guildId,moduleKey,safeLimit);
+ }
  function recordIncident({guildId,type,severity='medium',actorId=null,details={}}){
   if(!validId(guildId))throw new TypeError('Invalid guild ID.');
   if(!SEVERITIES.has(severity))throw new TypeError('Invalid incident severity.');
@@ -79,5 +109,5 @@ export function createSecurityService(db){
   const incidents=listIncidents(guildId,{status:'all',limit:10});
   return {modules:MODULES.map(key=>({key,enabled:enabled.includes(key)})),incidents};
  }
- return {isEnabled,setModule,getRaidConfig,setRaidConfig,getNukeConfig,setNukeConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
+ return {isEnabled,setModule,addWhitelist,removeWhitelist,isWhitelisted,listWhitelist,getRaidConfig,setRaidConfig,getNukeConfig,setNukeConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
 }
