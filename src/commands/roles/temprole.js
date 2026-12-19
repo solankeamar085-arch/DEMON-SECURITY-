@@ -39,7 +39,7 @@ export default {
    return i.reply({content:count?'Temporary role cancelled and removed.':'No active temporary assignment found; role removed if it was present.',ephemeral:true});
   }
   if(svc.hasActive(i.guildId,member.id,role.id))return i.reply({content:'An active temporary assignment already exists for this member and role.',ephemeral:true});
-  if(!isSelfAssignableRole(role,bot))return i.reply({content:'This role has privileged permissions or is otherwise unsafe for temporary assignment.',ephemeral:true});
+  if(!isSelfAssignableRole(role,bot,client.database))return i.reply({content:'This role has privileged permissions or is otherwise unsafe for temporary assignment.',ephemeral:true});
   if(member.roles.cache.has(role.id))return i.reply({content:'Member already has this role. Remove it first before creating a timed assignment.',ephemeral:true});
   const minutes=i.options.getInteger('minutes',true),expiresAt=Date.now()+minutes*60000,reason=i.options.getString('reason')||'Temporary role';
   await member.roles.add(role,'Temporary role assigned by '+i.user.tag+': '+reason);
