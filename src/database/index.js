@@ -74,6 +74,40 @@ export function createDatabase(databasePath) {
     );
     CREATE INDEX IF NOT EXISTS idx_security_incidents_guild
       ON security_incidents(guild_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS role_panels (
+      panel_id TEXT PRIMARY KEY,
+      guild_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      channel_id TEXT,
+      message_id TEXT,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_role_panels_guild ON role_panels(guild_id);
+    CREATE TABLE IF NOT EXISTS role_panel_roles (
+      panel_id TEXT NOT NULL,
+      guild_id TEXT NOT NULL,
+      role_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      PRIMARY KEY (panel_id, role_id),
+      FOREIGN KEY (panel_id) REFERENCES role_panels(panel_id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS auto_roles (
+      guild_id TEXT PRIMARY KEY,
+      role_id TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS log_channels (
+      guild_id TEXT NOT NULL,
+      log_type TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id, log_type)
+    );
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
