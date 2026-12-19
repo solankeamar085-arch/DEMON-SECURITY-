@@ -19,6 +19,61 @@ export function createDatabase(databasePath) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS guild_module_settings (
+      guild_id TEXT NOT NULL,
+      module_key TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+      config_json TEXT NOT NULL DEFAULT '{}',
+      updated_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id, module_key)
+    );
+    CREATE TABLE IF NOT EXISTS staff_grants (
+      guild_id TEXT NOT NULL,
+      subject_id TEXT NOT NULL,
+      grant_type TEXT NOT NULL CHECK (grant_type IN ('user', 'role')),
+      access_level TEXT NOT NULL CHECK (access_level IN ('high', 'moderator', 'support')),
+      granted_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id, subject_id, grant_type)
+    );
+    CREATE TABLE IF NOT EXISTS whitelist_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      subject_id TEXT NOT NULL,
+      subject_type TEXT NOT NULL CHECK (subject_type IN ('user', 'role')),
+      module_key TEXT NOT NULL,
+      added_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (guild_id, subject_id, subject_type, module_key)
+    );
+    CREATE TABLE IF NOT EXISTS moderation_cases (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      case_number INTEGER NOT NULL,
+      action TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      moderator_id TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'No reason provided',
+      expires_at TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (guild_id, case_number)
+    );
+    CREATE INDEX IF NOT EXISTS idx_moderation_cases_target
+      ON moderation_cases(guild_id, target_id, case_number DESC);
+    CREATE TABLE IF NOT EXISTS security_incidents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      incident_type TEXT NOT NULL,
+      severity TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+      actor_id TEXT,
+      details_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_security_incidents_guild
+      ON security_incidents(guild_id, created_at DESC);
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
