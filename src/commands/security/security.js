@@ -5,7 +5,7 @@ const choices = [
   ['Anti-Nuke', 'anti_nuke'], ['Anti-Raid', 'anti_raid'], ['Anti-Bot', 'anti_bot'],
   ['Anti-Spam', 'anti_spam'], ['Anti-Link', 'anti_link'], ['Anti-Phishing', 'anti_phishing'],
   ['Anti-Webhook', 'anti_webhook'], ['Anti-Mass Mention', 'anti_mass_mention'],
-  ['Anti-Everyone/Here', 'anti_everyone'], ['Anti-Alt', 'anti_alt'], ['Anti-Scam', 'anti_scam']
+  ['Anti-Everyone/Here', 'anti_everyone'], ['Anti-Alt', 'anti_alt'], ['Anti-Scam']
 ];
 
 export default {
