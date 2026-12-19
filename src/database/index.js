@@ -120,6 +120,17 @@ export function createDatabase(databasePath) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (guild_id, log_type)
     );
+    CREATE TABLE IF NOT EXISTS member_messages (
+      guild_id TEXT NOT NULL,
+      message_type TEXT NOT NULL CHECK (message_type IN ('welcome','goodbye')),
+      channel_id TEXT NOT NULL,
+      template TEXT NOT NULL,
+      banner_url TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (guild_id, message_type)
+    );
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
