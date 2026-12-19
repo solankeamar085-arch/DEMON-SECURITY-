@@ -1,0 +1,1 @@
+module.exports={name:'ping',description:'Check bot gateway latency.',access:'NONE',async execute({message,client,makeEmbed}){return message.reply({embeds:[makeEmbed('Gateway Status','WebSocket ping: **'+client.ws.ping+' ms**')]});}};
