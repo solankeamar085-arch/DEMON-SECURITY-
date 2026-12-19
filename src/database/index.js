@@ -257,6 +257,10 @@ export function createDatabase(databasePath) {
       PRIMARY KEY (poll_id,user_id),
       FOREIGN KEY (poll_id) REFERENCES community_polls(poll_id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS giveaways (giveaway_id INTEGER PRIMARY KEY AUTOINCREMENT,guild_id TEXT NOT NULL,channel_id TEXT NOT NULL,message_id TEXT,host_id TEXT NOT NULL,prize TEXT NOT NULL,winner_count INTEGER NOT NULL CHECK(winner_count BETWEEN 1 AND 10),ends_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','ended','cancelled')),ended_by TEXT,ended_at TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE INDEX IF NOT EXISTS idx_giveaways_guild ON giveaways(guild_id,giveaway_id DESC);
+    CREATE TABLE IF NOT EXISTS giveaway_entries (giveaway_id INTEGER NOT NULL,guild_id TEXT NOT NULL,user_id TEXT NOT NULL,entered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(giveaway_id,user_id),FOREIGN KEY(giveaway_id) REFERENCES giveaways(giveaway_id) ON DELETE CASCADE);
+    CREATE TABLE IF NOT EXISTS giveaway_winners (giveaway_id INTEGER NOT NULL,guild_id TEXT NOT NULL,user_id TEXT NOT NULL,selected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(giveaway_id,user_id),FOREIGN KEY(giveaway_id) REFERENCES giveaways(giveaway_id) ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
