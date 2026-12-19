@@ -1,9 +1,34 @@
-const fs=require('node:fs');const path=require('node:path');const Database=require('better-sqlite3');
-const MODULES=['anti_nuke','anti_raid','anti_bot','anti_spam','anti_mention','anti_link','anti_phishing','anti_webhook','permission_guard','quarantine','security_logs'];
-function createDatabase(filePath,defaultPrefix){
- fs.mkdirSync(path.dirname(filePath),{recursive:true});const db=new Database(filePath);db.pragma('journal_mode = WAL');db.pragma('foreign_keys = ON');
- db.exec("CREATE TABLE IF NOT EXISTS guild_settings(guild_id TEXT PRIMARY KEY,prefix TEXT NOT NULL,embed_color TEXT NOT NULL DEFAULT '#B42336',log_channel_id TEXT,quarantine_role_id TEXT,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS module_settings(guild_id TEXT NOT NULL,module_key TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),config_json TEXT NOT NULL DEFAULT '{}',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(guild_id,module_key)); CREATE TABLE IF NOT EXISTS incidents(id INTEGER PRIMARY KEY AUTOINCREMENT,guild_id TEXT NOT NULL,module_key TEXT NOT NULL,actor_id TEXT,target_id TEXT,action TEXT NOT NULL,details_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS whitelist_entries(guild_id TEXT NOT NULL,entry_type TEXT NOT NULL,entry_id TEXT NOT NULL,module_key TEXT NOT NULL DEFAULT 'global',added_by TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(guild_id,entry_type,entry_id,module_key)); CREATE TABLE IF NOT EXISTS staff_roles(guild_id TEXT NOT NULL,role_id TEXT NOT NULL,access_level TEXT NOT NULL CHECK(access_level IN('READ','CONFIG')),added_by TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(guild_id,role_id));");
- const ensure=db.prepare('INSERT OR IGNORE INTO guild_settings(guild_id,prefix) VALUES(?,?)'),get=db.prepare('SELECT * FROM guild_settings WHERE guild_id=?'),prefix=db.prepare('UPDATE guild_settings SET prefix=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?'),setLog=db.prepare('UPDATE guild_settings SET log_channel_id=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?'),ensureMod=db.prepare('INSERT OR IGNORE INTO module_settings(guild_id,module_key,enabled) VALUES(?,?,0)'),mods=db.prepare('SELECT module_key,enabled,config_json FROM module_settings WHERE guild_id=? ORDER BY module_key'),oneMod=db.prepare('SELECT module_key,enabled,config_json FROM module_settings WHERE guild_id=? AND module_key=?'),setMod=db.prepare('UPDATE module_settings SET enabled=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=? AND module_key=?'),setModConfig=db.prepare('UPDATE module_settings SET config_json=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=? AND module_key=?'),addIncident=db.prepare('INSERT INTO incidents(guild_id,module_key,actor_id,target_id,action,details_json) VALUES(?,?,?,?,?,?)'),count=db.prepare('SELECT COUNT(*) AS count FROM incidents WHERE guild_id=?'),addStaff=db.prepare("INSERT INTO staff_roles(guild_id,role_id,access_level,added_by) VALUES(?,?,?,?) ON CONFLICT(guild_id,role_id) DO UPDATE SET access_level=excluded.access_level,added_by=excluded.added_by"),removeStaff=db.prepare('DELETE FROM staff_roles WHERE guild_id=? AND role_id=?'),staff=db.prepare('SELECT role_id,access_level,added_by,created_at FROM staff_roles WHERE guild_id=? ORDER BY access_level,created_at'),staffAccess=db.prepare('SELECT access_level FROM staff_roles WHERE guild_id=? AND role_id=?'),addWhite=db.prepare('INSERT OR IGNORE INTO whitelist_entries(guild_id,entry_type,entry_id,module_key,added_by) VALUES(?,?,?,?,?)'),removeWhite=db.prepare('DELETE FROM whitelist_entries WHERE guild_id=? AND entry_type=? AND entry_id=? AND module_key=?'),listWhite=db.prepare('SELECT entry_type,entry_id,module_key,added_by,created_at FROM whitelist_entries WHERE guild_id=? ORDER BY module_key,entry_type,created_at'),hasWhite=db.prepare("SELECT 1 FROM whitelist_entries WHERE guild_id=? AND entry_type=? AND entry_id=? AND module_key IN ('global',?) LIMIT 1");
- return {raw:db,ensureGuild(id){ensure.run(id,defaultPrefix);for(const key of MODULES)ensureMod.run(id,key);return get.get(id);},getGuild(id){return get.get(id);},setPrefix(id,value){return prefix.run(value,id);},setLogChannel(id,value){return setLog.run(value,id);},getModules(id){return mods.all(id);},getModule(id,key){return oneMod.get(id,key)||null;},setModule(id,key,on){return setMod.run(on?1:0,id,key);},setModuleConfig(id,key,value){return setModConfig.run(JSON.stringify(value),id,key);},addIncident(guildId,moduleKey,actorId,targetId,action,details={}){return addIncident.run(guildId,moduleKey,actorId||null,targetId||null,action,JSON.stringify(details));},countIncidents(id){return count.get(id).count;},addStaffRole(id,role,level,by){return addStaff.run(id,role,level,by);},removeStaffRole(id,role){return removeStaff.run(id,role);},getStaffRoles(id){return staff.all(id);},getStaffAccess(id,role){return staffAccess.get(id,role)?.access_level||null;},addWhitelist(id,type,entry,module,by){return addWhite.run(id,type,entry,module,by);},removeWhitelist(id,type,entry,module){return removeWhite.run(id,type,entry,module);},getWhitelist(id){return listWhite.all(id);},isWhitelisted(id,type,entry,module){return Boolean(hasWhite.get(id,type,entry,module));},close(){db.close();}};
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+export function createDatabase(databasePath) {
+  const absolutePath = resolve(databasePath);
+  mkdirSync(dirname(absolutePath), { recursive: true });
+  const db = new Database(absolutePath);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS guild_settings (
+      guild_id TEXT PRIMARY KEY,
+      prefix TEXT NOT NULL DEFAULT 'd!',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS audit_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      actor_id TEXT,
+      event_type TEXT NOT NULL,
+      details_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_events_guild_created
+      ON audit_events(guild_id, created_at DESC);
+  `);
+  return db;
 }
-module.exports={createDatabase,MODULES};

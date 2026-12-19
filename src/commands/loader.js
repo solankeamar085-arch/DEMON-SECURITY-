@@ -1,17 +1,23 @@
-const fs = require('node:fs');
-const path = require('node:path');
-function loadCommands(baseDir = __dirname) {
-  const commands = new Map();
-  const dirs = fs.readdirSync(baseDir, { withFileTypes: true }).filter(x => x.isDirectory()).sort((a,b)=>a.name.localeCompare(b.name));
-  for (const dir of dirs) {
-    const folder = path.join(baseDir, dir.name);
-    for (const file of fs.readdirSync(folder).filter(x=>x.endsWith('.js')).sort()) {
-      const command = require(path.join(folder, file));
-      if (!command.name || typeof command.execute !== 'function') throw new Error('Invalid command: ' + dir.name + '/' + file);
-      if (commands.has(command.name)) throw new Error('Duplicate command: ' + command.name);
-      commands.set(command.name, { ...command, category: dir.name.toUpperCase() });
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export async function loadCommands(client, directory) {
+  const categories = await readdir(directory, { withFileTypes: true });
+  for (const category of categories) {
+    if (!category.isDirectory()) continue;
+    const folder = join(directory, category.name);
+    const files = (await readdir(folder)).filter(file => file.endsWith('.js')).sort();
+    for (const file of files) {
+      const module = await import(pathToFileURL(join(folder, file)).href);
+      const command = module.default;
+      if (!command?.data?.name || typeof command.execute !== 'function') {
+        throw new Error(`Invalid command module: ${category.name}/${file}`);
+      }
+      if (client.commands.has(command.data.name)) {
+        throw new Error(`Duplicate slash command: ${command.data.name}`);
+      }
+      client.commands.set(command.data.name, command);
     }
   }
-  return commands;
 }
-module.exports = { loadCommands };
