@@ -31,6 +31,9 @@ A module must not be advertised as active until implementation and tests are com
 - Slash command loader and General commands.
 - Moderation commands: `/ban`, `/kick`, `/warn`, `/warnings`, `/timeout`, with guild-scoped case IDs and audit records.
 - Role tools: `/role info`, `/role create`, and `/permissions` risk scan.
+- Button role panels: `/rolepanel create`, `/rolepanel publish`, `/rolepanel list`, `/rolepanel delete`; panel buttons toggle safe, non-privileged roles with bot hierarchy validation.
+- Auto Role: `/autorole set`, `/autorole disable`, `/autorole status`; new members receive the configured safe role when enabled.
+- Log channel configuration: `/logs set`, `/logs status`; per-guild destinations for security, moderation, members, messages, roles, channels and tickets.
 - Staff access registry: `/staff grant`, `/staff revoke`, `/staff list`; only the server owner can change grants. Current levels are High Staff, Moderator, and Support.
 - Security controls: `/security status`, `/security module`, `/scan`; per-guild module settings and incident records.
 - Event detection listeners for enabled anti-raid, anti-bot, anti-spam, anti-link, anti-phishing, anti-webhook, anti-mass-mention, anti-everyone/here, anti-alt, and anti-nuke signals. These currently record incidents; automatic punishment/mitigation is not implemented.
@@ -52,7 +55,9 @@ Enable the **Message Content Intent** and **Server Members Intent** in the Devel
 ## Quality and safety
 - Add automated tests for every service and command module.
 - Enforce Discord permission and role-hierarchy checks on the server.
-- Staff grants are currently stored and listed; they are not yet wired as authorization overrides for every module. Role self-service panels and automatic permission fixes are not implemented.
+- Staff grants are currently stored and listed; they are not yet wired as authorization overrides for every module.
+- Button role panels and Auto Role are implemented with privileged-role and bot-hierarchy restrictions. Reaction Roles, panel editing, and multi-role dropdown panels remain pending.
+- Log channel destinations are saved per server. Security incidents, member joins/leaves, and role/channel create/delete events currently have event handlers; moderation, message and ticket log delivery will be wired as those modules are completed. A configured destination alone does not mean its event type is active.
 - Use confirmation for destructive actions and write audit records.
 - Never claim backup can restore data Discord does not expose.
 - Keep secrets out of source control and logs.
