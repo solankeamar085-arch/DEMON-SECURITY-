@@ -27,7 +27,7 @@ export function registerAutoRoleListener(client) {
         member.guild.roles.fetch(config.role_id),
         member.guild.members.fetchMe()
       ]);
-      if (!isSelfAssignableRole(role, botMember) || !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
+      if (!isSelfAssignableRole(role, botMember, client.database) || !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
       await member.roles.add(role, 'Configured DEMON automatic member role');
     } catch (error) {
       client.logger?.warn?.('Auto role assignment failed', { guildId: member.guild.id, error: error.message });
