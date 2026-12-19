@@ -38,7 +38,7 @@ export function canManageTarget(actor, target) {
 export function getAccessFailure({ member, permissions, target, botMember, db } = {}) {
   if (!member?.guild) return 'This action can only be used inside a server.';
   if (permissions && !hasGuildPermission(member, permissions, db)) {
-    return 'You need the required Discord permission or an eligible DEMON staff access level.';
+    return 'You need the required server permission (Discord permission) or an eligible DEMON staff access level.';
   }
   if (target && !canManageTarget(member, target)) {
     return 'You cannot manage this member because of server ownership or role hierarchy.';
