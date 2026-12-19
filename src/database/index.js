@@ -261,6 +261,9 @@ export function createDatabase(databasePath) {
     CREATE INDEX IF NOT EXISTS idx_giveaways_guild ON giveaways(guild_id,giveaway_id DESC);
     CREATE TABLE IF NOT EXISTS giveaway_entries (giveaway_id INTEGER NOT NULL,guild_id TEXT NOT NULL,user_id TEXT NOT NULL,entered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(giveaway_id,user_id),FOREIGN KEY(giveaway_id) REFERENCES giveaways(giveaway_id) ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS giveaway_winners (giveaway_id INTEGER NOT NULL,guild_id TEXT NOT NULL,user_id TEXT NOT NULL,selected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(giveaway_id,user_id),FOREIGN KEY(giveaway_id) REFERENCES giveaways(giveaway_id) ON DELETE CASCADE);
+    CREATE TABLE IF NOT EXISTS starboard_settings (guild_id TEXT PRIMARY KEY,channel_id TEXT NOT NULL,threshold INTEGER NOT NULL CHECK(threshold BETWEEN 1 AND 50),emoji_key TEXT NOT NULL,emoji_display TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),updated_by TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS starboard_messages (guild_id TEXT NOT NULL,source_message_id TEXT NOT NULL,starboard_channel_id TEXT NOT NULL,starboard_message_id TEXT NOT NULL,reaction_count INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(guild_id,source_message_id));
+    CREATE INDEX IF NOT EXISTS idx_starboard_post ON starboard_messages(guild_id,starboard_message_id);
     CREATE TABLE IF NOT EXISTS audit_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
