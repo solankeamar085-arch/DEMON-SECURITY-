@@ -157,3 +157,58 @@ test('anti-nuke records suspicious actor activity after configured audit thresho
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('security whitelist entries are guild-scoped and module-specific', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildA = '20000000000000001';
+    const guildB = '40000000000000001';
+    const actor = '50000000000000001';
+    const user = '60000000000000001';
+    const role = '70000000000000001';
+    assert.equal(service.addWhitelist(guildA, user, 'user', 'anti_nuke', actor), true);
+    assert.equal(service.addWhitelist(guildA, user, 'user', 'anti_nuke', actor), false);
+    assert.equal(service.isWhitelisted(guildA, user, [], 'anti_nuke'), true);
+    assert.equal(service.isWhitelisted(guildA, user, [], 'anti_raid'), false);
+    assert.equal(service.isWhitelisted(guildB, user, [], 'anti_nuke'), false);
+    assert.equal(service.addWhitelist(guildA, role, 'role', 'anti_spam', actor), true);
+    assert.equal(service.isWhitelisted(guildA, '80000000000000001', [role], 'anti_spam'), true);
+    assert.equal(service.isWhitelisted(guildA, '80000000000000001', [role], 'anti_link'), false);
+    assert.equal(service.addWhitelist(guildA, role, 'role', 'all', actor), true);
+    assert.equal(service.isWhitelisted(guildA, '80000000000000001', [role], 'anti_link'), true);
+    assert.equal(service.listWhitelist(guildA, { moduleKey: 'anti_spam' }).length, 2);
+    assert.equal(service.removeWhitelist(guildA, user, 'user', 'anti_nuke', actor), true);
+    assert.equal(service.isWhitelisted(guildA, user, [], 'anti_nuke'), false);
+    assert.throws(() => service.addWhitelist(guildA, user, 'member', 'anti_nuke', actor), /user or role/);
+    assert.throws(() => service.addWhitelist(guildA, user, 'user', 'unknown', actor), /Unknown security module/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('trusted anti-nuke actor is excluded from suspicious activity incidents', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-whitelist-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    service.addWhitelist(guildId, actorId, 'user', 'anti_nuke', actorId);
+    registerSecurityListeners(client);
+    for (const action of [AuditLogEvent.ChannelDelete, AuditLogEvent.RoleDelete, AuditLogEvent.MemberBanAdd]) {
+      client.emit(Events.GuildAuditLogEntryCreate, { action, executorId: actorId, targetId: '60000000000000001' }, { id: guildId });
+    }
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity').length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
