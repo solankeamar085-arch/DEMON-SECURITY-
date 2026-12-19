@@ -164,6 +164,9 @@ export function createDatabase(databasePath) {
       channel_id TEXT NOT NULL,
       opener_id TEXT NOT NULL,
       claimed_by TEXT,
+      assigned_to TEXT,
+      priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('low','normal','high','urgent')),
+      category_key TEXT NOT NULL DEFAULT 'general',
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
       updated_by TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -337,5 +340,9 @@ export function createDatabase(databasePath) {
     CREATE INDEX IF NOT EXISTS idx_audit_events_guild_created
       ON audit_events(guild_id, created_at DESC);
   `);
+  const ticketColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map(column => column.name));
+  if (!ticketColumns.has('assigned_to')) db.exec('ALTER TABLE tickets ADD COLUMN assigned_to TEXT');
+  if (!ticketColumns.has('priority')) db.exec("ALTER TABLE tickets ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'");
+  if (!ticketColumns.has('category_key')) db.exec("ALTER TABLE tickets ADD COLUMN category_key TEXT NOT NULL DEFAULT 'general'");
   return db;
 }
