@@ -29,6 +29,7 @@ export default {
     const config = service.get(i.guildId, 'goodbye');
     if (sub === 'status') return i.reply({ content: config ? 'Goodbye: ' + (config.enabled ? 'ENABLED' : 'DISABLED') + '\nChannel: <#' + config.channel_id + '>\nBanner: ' + (config.banner_url ? 'Configured' : 'None') + '\nText: ' + config.template : 'Goodbye messages are not configured.', ephemeral: true });
     if (!config || !config.enabled) return i.reply({ content: 'Configure goodbye messages first with /goodbye setup.', ephemeral: true });
-    return i.reply({ ...buildMemberMessage(i.member, config, 'goodbye'), ephemeral: true });
+    const member = await i.guild.members.fetch(i.user.id);
+    return i.reply({ ...buildMemberMessage(member, config, 'goodbye'), ephemeral: true });
   }
 };
