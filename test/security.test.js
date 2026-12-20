@@ -8,6 +8,7 @@ import { Events, AuditLogEvent, PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { registerSecurityListeners } from '../src/services/securityListeners.js';
+import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
 
 test('security modules and incidents are isolated per guild', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-security-'));
@@ -280,4 +281,44 @@ test('anti-mass-mention counts both user and role mentions', () => {
     db.close();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('each security module has its own option-free setup launcher and isolated panel',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'demon-security-panels-'));
+  const db=createDatabase(join(directory,'test.sqlite'));
+  const commands=['antinuke','antiraid','antibot','antispam','antilink','antiphishing','antiwebhook','antieveryone','antimassmention','antialt'];
+  try {
+    for(const commandName of commands){
+      const command=createSecuritySetupCommand(commandName);
+      const setup=command.data.toJSON().options.find(option=>option.name==='setup');
+      assert.ok(setup);
+      assert.deepEqual(setup.options||[],[]);
+      const panel=buildSecuritySetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db},commandName);
+      assert.equal(panel.ephemeral,true);
+      const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+      assert.ok(ids.every(id=>id.startsWith('demon:securitypanel:'+commandName+':')),commandName+' controls must stay in their own panel');
+      assert.ok(ids.includes('demon:securitypanel:'+commandName+':toggle'));
+    }
+  } finally { db.close(); rmSync(directory,{recursive:true,force:true}); }
+});
+
+test('security control panel toggles only its selected guild module',async()=>{
+  const directory=mkdtempSync(join(tmpdir(),'demon-security-panel-toggle-'));
+  const db=createDatabase(join(directory,'test.sqlite'));
+  const guildId='20000000000000001',actorId='50000000000000001';
+  const client={database:db};
+  const service=createSecurityService(db);
+  const interaction={
+    customId:'demon:securitypanel:antinuke:toggle',
+    guildId,guild:{id:guildId,ownerId:actorId,name:'Test Server'},
+    user:{id:actorId},memberPermissions:{has:()=>true},inGuild:()=>true,
+    isButton:()=>true,isUserSelectMenu:()=>false,isRoleSelectMenu:()=>false,isStringSelectMenu:()=>false,isModalSubmit:()=>false,
+    update:async()=>{},reply:async payload=>{throw new Error(payload.content);}
+  };
+  try {
+    assert.equal(service.isEnabled(guildId,'anti_nuke'),false);
+    await handleSecuritySetupPanel(interaction,client);
+    assert.equal(service.isEnabled(guildId,'anti_nuke'),true);
+    assert.equal(service.isEnabled('40000000000000001','anti_nuke'),false);
+  } finally { db.close(); rmSync(directory,{recursive:true,force:true}); }
 });
