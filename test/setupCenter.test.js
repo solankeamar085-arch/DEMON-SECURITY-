@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ChannelType } from 'discord.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import { createAutoRoleService } from '../src/services/autoRoles.js';
+import { createMemberMessageService } from '../src/services/memberMessages.js';
 
 test('setup center exposes distinct feature categories in one interactive menu', async () => {
   const keys = SETUP_CATEGORIES.map(item => item.key);
@@ -160,6 +162,59 @@ test('delegated support staff can open tickets but cannot open security configur
     assert.equal(await handleSetupInteraction(makeInteraction('anti_nuke'), client), true);
     assert.equal(updated, false);
     assert.equal(denied, true);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('welcome setup channel selector and message modal persist per-guild settings', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-welcome-panel-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '30000000000000001';
+  const ownerId = '20000000000000001';
+  const channelId = '40000000000000001';
+  const channel = {
+    id: channelId,
+    type: ChannelType.GuildText,
+    permissionsFor: () => ({ has: () => true })
+  };
+  const guild = {
+    id: guildId, ownerId, name: 'Test Server',
+    channels: { fetch: async id => id === channelId ? channel : null },
+    members: { fetchMe: async () => ({}) }
+  };
+  const client = { database: db };
+  let updated = false;
+  let replied = false;
+  const base = {
+    user: { id: ownerId }, guild, guildId,
+    memberPermissions: { has: () => false }, inGuild: () => true,
+    reply: async () => { replied = true; },
+    update: async () => { updated = true; }
+  };
+  try {
+    const selectChannel = {
+      ...base, customId: 'demon:setup:channel-select:welcome', values: [channelId],
+      isChannelSelectMenu: () => true, isButton: () => false,
+      isStringSelectMenu: () => false, isRoleSelectMenu: () => false,
+      isModalSubmit: () => false
+    };
+    await handleSetupInteraction(selectChannel, client);
+    assert.equal(updated, true);
+    assert.equal(createMemberMessageService(db).get(guildId, 'welcome').channel_id, channelId);
+    assert.equal(createMemberMessageService(db).get(guildId, 'welcome').enabled, 1);
+
+    const submitModal = {
+      ...base, customId: 'demon:setup:message-modal:welcome',
+      isChannelSelectMenu: () => false, isButton: () => false,
+      isStringSelectMenu: () => false, isRoleSelectMenu: () => false,
+      isModalSubmit: () => true,
+      fields: { getTextInputValue: () => 'Hello {username}, welcome to {server}!' }
+    };
+    await handleSetupInteraction(submitModal, client);
+    assert.equal(replied, true);
+    assert.equal(createMemberMessageService(db).get(guildId, 'welcome').template, 'Hello {username}, welcome to {server}!');
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
