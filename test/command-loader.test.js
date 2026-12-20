@@ -5,6 +5,8 @@ import { loadCommands } from '../src/commands/loader.js';
 import { handlePrefixMessage } from '../src/commands/prefixRouter.js';
 import { CATEGORY_COMMAND_MAP } from '../src/commands/categoryRouter.js';
 
+const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed', tickets: 'ticket' };
+
 const EXPECTED_CATEGORIES = [
   'backup', 'community', 'embeds', 'general', 'moderation', 'roles',
   'rules', 'security', 'tickets', 'utility', 'verification', 'welcome'
@@ -59,7 +61,7 @@ test('every mapped legacy command is reachable under its intended category', asy
         assert.ok(legacy, 'missing legacy command: ' + name);
         const legacyJson = legacy.data.toJSON();
 
-        if (name === category && (legacyJson.options || []).some(option => option.type === 1 || option.type === 2)) {
+        if ((name === category || FLATTENED_CATEGORY_ALIASES[category] === name) && (legacyJson.options || []).some(option => option.type === 1 || option.type === 2)) {
           for (const nested of legacyJson.options) {
             assert.ok(root.options.some(option => option.name === nested.name && option.type === nested.type),
               category + ' is missing direct action ' + nested.name);
