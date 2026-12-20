@@ -16,7 +16,7 @@ export default {
       const audit = await runServerAudit(i.guild, client);
       const overview = createSecurityService(client.database).getOverview(i.guildId);
       const rolePermissions = scanRolePermissions(i.guild.roles.cache);
-      const embed = new EmbedBuilder().setColor(audit.summary.high ? 0xdc2626 : audit.summary.medium ? 0xd97706 : 0x16a34a)
+      const embed = new EmbedBuilder().setColor((audit.summary.high || rolePermissions.critical || rolePermissions.high) ? 0xdc2626 : (audit.summary.medium || rolePermissions.medium) ? 0xd97706 : 0x16a34a)
         .setTitle('DEMON • Server Configuration Scan')
         .setDescription('Configuration and bot-permission audit. This does not inspect every message/member, perform a malware scan, or guarantee protection.')
         .addFields(
