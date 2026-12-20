@@ -149,12 +149,18 @@ test('ticket panel message reference can be saved and updated per guild',()=>{
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
 });
 
-test('transcript archive must be in the same guild and deny View Channel to everyone',()=>{
- const deny={has:permission=>permission===PermissionsBitField.Flags.ViewChannel};
- const privateChannel={guild:{id:'g1'},permissionOverwrites:{cache:new Map([['everyone',{deny}]])}};
- const publicChannel={guild:{id:'g1'},permissionOverwrites:{cache:new Map()}};
+test('transcript archive must deny everyone and restrict explicit view grants to support staff and bot',()=>{
+ const view=PermissionsBitField.Flags.ViewChannel;
+ const deny={has:permission=>permission===view}, allow={has:permission=>permission===view};
+ const make=entries=>({guild:{id:'g1'},permissionOverwrites:{cache:new Map([['everyone',{deny,type:0}],...entries])}});
+ const privateChannel=make([]);
+ const publicRole=make([['member-role',{allow,type:0}]]);
+ const supportRole=make([['support-role',{allow,type:0}]]);
+ const botOnly=make([['bot-user',{allow,type:1}]]);
  assert.equal(isPrivateTranscriptArchive(privateChannel,'g1','everyone'),true);
- assert.equal(isPrivateTranscriptArchive(publicChannel,'g1','everyone'),false);
+ assert.equal(isPrivateTranscriptArchive(publicRole,'g1','everyone'),false);
+ assert.equal(isPrivateTranscriptArchive(supportRole,'g1','everyone',['support-role']),true);
+ assert.equal(isPrivateTranscriptArchive(botOnly,'g1','everyone',[],['bot-user']),true);
  assert.equal(isPrivateTranscriptArchive(privateChannel,'g2','everyone'),false);
 });
 
