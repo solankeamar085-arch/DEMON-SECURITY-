@@ -1,5 +1,6 @@
 import { SlashCommandBuilder, EmbedBuilder, PermissionsBitField } from 'discord.js';
 import { createSecurityService } from '../../services/security.js';
+import { hasInteractionPermission } from '../../services/access.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 
 const choices = [
@@ -8,7 +9,7 @@ const choices = [
   ['Anti-Webhook', 'anti_webhook'], ['Anti-Mass Mention', 'anti_mass_mention'],
   ['Anti-Everyone/Here', 'anti_everyone'], ['Anti-Alt', 'anti_alt']
 ];
-const canManage = i => i.user.id === i.guild.ownerId || i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild);
+const canManage = (i, client) => hasInteractionPermission(i, PermissionsBitField.Flags.ManageGuild, client.database);
 
 export default {
   category: 'security',
@@ -47,7 +48,7 @@ export default {
     const sub = i.options.getSubcommand();
 
     if (sub === 'whitelist-add' || sub === 'whitelist-remove') {
-      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to manage the security whitelist.', ephemeral: true });
+      if (!canManage(i, client)) return i.reply({ content: 'Manage Server or server-owner access is required to manage the security whitelist.', ephemeral: true });
       const user = i.options.getUser('user');
       const role = i.options.getRole('role');
       if (Boolean(user) === Boolean(role)) return i.reply({ content: 'Choose exactly one user or one role.', ephemeral: true });
