@@ -143,6 +143,8 @@ export function registerSecurityListeners(client) {
     const actorId = entry.executorId;
     const now = Date.now();
     const actionNames = new Map([
+      [AuditLogEvent.ChannelCreate, 'channel_created'],
+      [AuditLogEvent.ChannelUpdate, 'channel_updated'],
       [AuditLogEvent.ChannelDelete, 'channel_delete'],
       [AuditLogEvent.RoleDelete, 'role_delete'],
       [AuditLogEvent.MemberBanAdd, 'member_ban'],
