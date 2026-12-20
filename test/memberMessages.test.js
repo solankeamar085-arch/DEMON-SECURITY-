@@ -88,3 +88,56 @@ test('welcome and goodbye panels expose only their own feature controls', () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('member message delivery revalidates channel guild, type and bot permissions at runtime', async () => {
+  const { sendMemberMessage } = await import('../src/services/memberMessages.js');
+  const dir = mkdtempSync(join(tmpdir(), 'demon-member-delivery-'));
+  const db = createDatabase(join(dir, 'test.sqlite'));
+  try {
+    createMemberMessageService(db).set({
+      guildId: '20000000000000001', type: 'welcome',
+      channelId: '30000000000000001', template: 'Hi {user}',
+      actorId: '40000000000000001'
+    });
+    let sent = 0;
+    const member = {
+      user: { id: '50000000000000001', username: 'Member', displayAvatarURL: () => 'https://cdn.example/avatar.png' },
+      guild: {
+        id: '20000000000000001', name: 'Test Server', memberCount: 2,
+        members: { fetchMe: async () => ({ id: 'bot' }) },
+        channels: { fetch: async () => ({
+          id: '30000000000000001', type: 0,
+          guild: { id: '20000000000000001' },
+          permissionsFor: () => ({ has: () => false }),
+          send: async () => { sent++; }
+        }) }
+      }
+    };
+    const warnings = [];
+    const client = { database: db, logger: { warn: (...args) => warnings.push(args) } };
+    assert.equal(await sendMemberMessage(client, member, 'welcome'), false);
+    assert.equal(sent, 0);
+    assert.equal(warnings.length, 1);
+
+    member.guild.channels.fetch = async () => ({
+      id: '30000000000000001', type: 0,
+      guild: { id: '20000000000000002' },
+      permissionsFor: () => ({ has: () => true }),
+      send: async () => { sent++; }
+    });
+    assert.equal(await sendMemberMessage(client, member, 'welcome'), false);
+    assert.equal(sent, 0);
+
+    member.guild.channels.fetch = async () => ({
+      id: '30000000000000001', type: 0,
+      guild: { id: '20000000000000001' },
+      permissionsFor: () => ({ has: () => true }),
+      send: async () => { sent++; }
+    });
+    assert.equal(await sendMemberMessage(client, member, 'welcome'), true);
+    assert.equal(sent, 1);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
