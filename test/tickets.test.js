@@ -844,7 +844,7 @@ test('ticket reconciliation closes only confirmed missing-channel records and pr
    return {id,guild:{id:'guild-a'}};
   }}};
   const result=await reconcileTicketRecords(guild,{database:db,logger:{warn(){}}});
-  assert.deepEqual(result,{checked:4,closedMissing:1,unavailable:1,pendingTransitions:1,duplicates:1});
+  assert.deepEqual(result,{checked:4,closedMissing:1,unavailable:1,pendingTransitions:1,duplicates:1,orphanCandidates:[],orphanScanUnavailable:false});
   assert.equal(svc.getById(missing.ticket_id,'guild-a').status,'closed');
   assert.deepEqual(svc.listMembers(missing.ticket_id,'guild-a'),[]);
   assert.equal(svc.getById(unavailable.ticket_id,'guild-a').status,'open');
@@ -852,6 +852,62 @@ test('ticket reconciliation closes only confirmed missing-channel records and pr
   assert.equal(svc.getById(duplicateA.ticket_id,'guild-a').status,'open');
   assert.equal(svc.getById(duplicateB.ticket_id,'guild-a').status,'open');
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('ticket reconciliation reports DEMON-marked orphan channels without deleting them',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-orphans-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const tracked=svc.create({guildId:'guild-a',channelId:'tracked-channel',openerId:'member-a'});
+  const trackedChannel={id:'tracked-channel',guild:{id:'guild-a'},type:0,topic:'DEMON ticket • opener:member-a'};
+  const orphan={id:'orphan-channel',guild:{id:'guild-a'},type:0,topic:'DEMON ticket • opener:123456789012345678'};
+  const unrelated={id:'ordinary-channel',guild:{id:'guild-a'},type:0,topic:'General chat'};
+  const channels=new Map([[trackedChannel.id,trackedChannel],[orphan.id,orphan],[unrelated.id,unrelated]]);
+  const guild={id:'guild-a',channels:{fetch:async id=>id?channels.get(id):channels}};
+  const result=await reconcileTicketRecords(guild,{database:db,logger:{warn(){}}});
+  assert.equal(result.orphanCandidates.length,1);
+  assert.deepEqual(result.orphanCandidates[0],{channelId:'orphan-channel',openerId:'123456789012345678'});
+  assert.equal(result.orphanScanUnavailable,false);
+  assert.equal(svc.getById(tracked.ticket_id,'guild-a').status,'open');
+  assert.equal(channels.has('orphan-channel'),true);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ticket reconciliation marks orphan scan incomplete when Discord channel listing fails',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-orphan-scan-error-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const guild={id:'guild-a',channels:{fetch:async id=>{if(id)throw Object.assign(new Error('Unknown Channel'),{code:10003});throw Object.assign(new Error('Missing Access'),{code:50001});}}};
+  const result=await reconcileTicketRecords(guild,{database:db,logger:{warn(){}}});
+  assert.equal(result.orphanScanUnavailable,true);
+  assert.deepEqual(result.orphanCandidates,[]);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ticket list service paginates in stable newest-first order and scopes counts by guild',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-list-pages-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  for(let n=1;n<=23;n++)svc.create({guildId:'guild-a',channelId:'channel-'+n,openerId:'member-'+n});
+  svc.create({guildId:'guild-b',channelId:'other-guild-channel',openerId:'other-member'});
+  assert.equal(svc.count('guild-a'),23);
+  assert.equal(svc.count('guild-b'),1);
+  assert.deepEqual(svc.list('guild-a',10,0).map(t=>t.ticket_id),[23,22,21,20,19,18,17,16,15,14]);
+  assert.deepEqual(svc.list('guild-a',10,10).map(t=>t.ticket_id),[13,12,11,10,9,8,7,6,5,4]);
+  assert.deepEqual(svc.list('guild-a',10,20).map(t=>t.ticket_id),[3,2,1]);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ticket list command exposes an optional bounded page option',()=>{
+ const list=ticketCommand.data.options.find(option=>option.name==='list');
+ assert.ok(list);
+ assert.equal(list.options[0].name,'page');
+ assert.equal(list.options[0].required,false);
+ assert.equal(list.options[0].min_value,1);
+ assert.equal(list.options[0].max_value,100000);
 });
 
 test('ticket command exposes manager-only reconcile subcommand',()=>{
