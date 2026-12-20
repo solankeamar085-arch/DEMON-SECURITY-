@@ -9,7 +9,7 @@ const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
 
 const EXPECTED_CATEGORIES = [
   'backup', 'community', 'embeds', 'general', 'moderation', 'roles',
-  'rules', 'security', 'setup', 'ticket', 'utility', 'verification', 'welcome',
+  'rules', 'security', 'setup', 'ticket', 'logs', 'utility', 'verification', 'welcome',
   'automod', 'antinuke', 'antiraid', 'antibot', 'antispam', 'antilink', 'antiphishing', 'antiwebhook', 'antieveryone', 'antimassmention', 'antialt'
 ].sort();
 
