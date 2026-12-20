@@ -73,16 +73,29 @@ export async function runServerAudit(guild, client) {
     else add(checks, 'ok', 'Tickets', 'Ticket panel destination exists and bot access is valid.');
     if (ticket.category_id && !guild.channels.cache.has(ticket.category_id)) add(checks, 'medium', 'Tickets', 'The saved ticket category is missing.', 'Choose a new category in /ticket setup or clear the optional category.');
     if (ticket.support_role_id && !guild.roles.cache.has(ticket.support_role_id)) add(checks, 'medium', 'Tickets', 'The saved support role is missing.', 'Choose a valid support role in /ticket setup.');
-    if (ticket.transcript_channel_id && !guild.channels.cache.has(ticket.transcript_channel_id)) add(checks, 'medium', 'Tickets', 'The transcript archive channel is missing.', 'Choose a valid transcript channel in /ticket setup.');
+    if (ticket.transcript_channel_id) {
+      const archive = guild.channels.cache.get(ticket.transcript_channel_id);
+      if (!archive) add(checks, 'medium', 'Tickets', 'The transcript archive channel is missing.', 'Choose a valid transcript channel in /ticket setup.');
+      else if (!hasBotPermissions(archive, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AttachFiles]))
+        add(checks, 'medium', 'Tickets', 'DEMON cannot save ticket transcripts in the archive channel.', 'Grant View Channel, Send Messages and Attach Files in the archive channel.');
+    }
   }
 
   const verification = getRow(db, 'SELECT channel_id,verified_role_id,unverified_role_id,log_channel_id,enabled FROM verification_settings WHERE guild_id=?', guild.id);
   if (!verification) add(checks, 'medium', 'Verification', 'Verification is not configured.', 'Open /verification setup to configure the verification panel.');
   else {
-    if (!guild.channels.cache.has(verification.channel_id)) add(checks, 'high', 'Verification', 'The verification channel is missing.', 'Select a valid channel in /verification setup.');
+    const verifyChannel = guild.channels.cache.get(verification.channel_id);
+    if (!verifyChannel) add(checks, 'high', 'Verification', 'The verification channel is missing.', 'Select a valid channel in /verification setup.');
+    else if (!hasBotPermissions(verifyChannel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'high', 'Verification', 'DEMON cannot publish the verification panel in its saved channel.', 'Grant View Channel, Send Messages and Embed Links in that channel.');
     if (!guild.roles.cache.has(verification.verified_role_id)) add(checks, 'high', 'Verification', 'The verified role is missing.', 'Select a valid verified role in /verification setup.');
     if (verification.unverified_role_id && !guild.roles.cache.has(verification.unverified_role_id)) add(checks, 'medium', 'Verification', 'The unverified role is missing.', 'Review the optional unverified role in /verification setup.');
-    if (verification.log_channel_id && !guild.channels.cache.has(verification.log_channel_id)) add(checks, 'medium', 'Verification', 'The verification log channel is missing.', 'Choose a valid log channel in /verification setup.');
+    if (verification.log_channel_id) {
+      const verifyLog = guild.channels.cache.get(verification.log_channel_id);
+      if (!verifyLog) add(checks, 'medium', 'Verification', 'The verification log channel is missing.', 'Choose a valid log channel in /verification setup.');
+      else if (!hasBotPermissions(verifyLog, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+        add(checks, 'medium', 'Verification', 'DEMON cannot send verification logs to the saved channel.', 'Review View Channel, Send Messages and Embed Links for DEMON.');
+    }
     add(checks, 'ok', 'Verification', 'Verification config exists (' + (verification.enabled ? 'enabled' : 'disabled') + ').');
   }
 
