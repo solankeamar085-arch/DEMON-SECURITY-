@@ -40,10 +40,10 @@ export function extractWebUrls(content) {
 export function isSuspiciousPhishingUrl(rawUrl) {
   try {
     const hostname = new URL(rawUrl).hostname.toLowerCase();
-    return /(?:^|\.)discord-gift\./.test(hostname) ||
+    return /(?:^|\.)discord-gift\.[^.]+$/.test(hostname) ||
       /(?:^|\.)discord\.gift$/.test(hostname) ||
-      /(?:^|\.)nitro-claim\./.test(hostname) ||
-      /(?:^|\.)free-nitro\./.test(hostname);
+      /(?:^|\.)nitro-claim\.[^.]+$/.test(hostname) ||
+      /(?:^|\.)free-nitro\.[^.]+$/.test(hostname);
   } catch {
     return false;
   }
