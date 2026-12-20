@@ -1878,3 +1878,75 @@ test('anti-phishing listener detects suspicious hosts but ignores matching words
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test('anti-raid ignores duplicate member-join events when counting a join burst', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-duplicate-join-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_raid', true, actorId);
+    registerSecurityListeners(client);
+    const emitJoin = id => client.emit(Events.GuildMemberAdd, {
+      id, guild: { id: guildId },
+      user: { id, bot: false, createdTimestamp: Date.now() - 60_000 }
+    });
+    emitJoin('60000000000000001');
+    emitJoin('60000000000000001');
+    emitJoin('60000000000000002');
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'rapid_join_pattern').length, 0);
+    emitJoin('60000000000000003');
+    const raid = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'rapid_join_pattern');
+    assert.ok(raid);
+    assert.equal(JSON.parse(raid.details_json).joinsInWindow, 3);
+    assert.equal(JSON.parse(raid.details_json).duplicateJoinGuardSeconds, 10);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-alt suppresses duplicate alerts for the same member until its cooldown expires', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-antialt-duplicate-alert-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 1_800_000_000_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const memberId = '60000000000000001';
+    service.setRaidConfig(guildId, { threshold: 5, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_alt', true, actorId);
+    registerSecurityListeners(client);
+    const emitJoin = () => client.emit(Events.GuildMemberAdd, {
+      id: memberId, guild: { id: guildId },
+      user: { id: memberId, bot: false, createdTimestamp: now - 2 * 3_600_000 }
+    });
+    emitJoin();
+    emitJoin();
+    let incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'new_account_joined');
+    assert.equal(incidents.length, 1);
+    assert.equal(JSON.parse(incidents[0].details_json).cooldownSeconds, 60);
+    now += 60_001;
+    emitJoin();
+    incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'new_account_joined');
+    assert.equal(incidents.length, 2);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
