@@ -28,7 +28,12 @@ export default {
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Channels permission.',ephemeral:true});
    const panel=i.options.getChannel('panel_channel',true),cat=i.options.getChannel('category'),role=i.options.getRole('support_role'),archive=i.options.getChannel('transcript_channel'),bot=await i.guild.members.fetchMe();
    if(!bot.permissions.has(manage))return i.reply({content:'DEMON needs Manage Channels permission.',ephemeral:true});
-   if(role&&role.managed)return i.reply({content:'Choose a normal server role for support.',ephemeral:true});
+   if(panel.guild?.id!==i.guildId||!panel.isTextBased())return i.reply({content:'Choose a text channel from this server for the ticket panel.',ephemeral:true});
+   if(cat&&cat.guild?.id!==i.guildId)return i.reply({content:'Choose a category from this server.',ephemeral:true});
+   if(archive&&(archive.guild?.id!==i.guildId||!archive.isTextBased()))return i.reply({content:'Choose a text archive channel from this server.',ephemeral:true});
+   if(role&&(role.managed||role.guild.id!==i.guildId))return i.reply({content:'Choose a normal role from this server for support.',ephemeral:true});
+   if(!panel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in the panel channel.',ephemeral:true});
+   if(archive&&!archive.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles]))return i.reply({content:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.',ephemeral:true});
    svc.configure({guildId:i.guildId,panelChannelId:panel.id,categoryId:cat?.id,supportRoleId:role?.id,transcriptChannelId:archive?.id,actorId:i.user.id});
    await panel.send(buildTicketPanel(svc.getSettings(i.guildId),i.guild.name));
    return i.reply({content:'Ticket panel published in '+panel+'. Use /ticket status to verify.',ephemeral:true});
