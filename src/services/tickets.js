@@ -190,13 +190,15 @@ async function createTicketChannel(i,client,settings) {
 export async function archiveTicketTranscript(guild,settings,ticket,sourceChannel,requestedBy) {
  const archiveId=settings?.transcript_channel_id;
  if(!archiveId)return {ok:false,reason:'Transcript archive is not configured.'};
- const archive=await guild.channels.fetch(archiveId).catch(()=>null);
- if(!archive||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(archive.type))return {ok:false,reason:'Transcript archive channel is unavailable.'};
- const bot=await guild.members.fetchMe();
- if(!isPrivateTranscriptArchive(archive,guild.id,guild.roles.everyone.id,settings.support_role_id?[settings.support_role_id]:[],[bot.id]))return {ok:false,reason:'Transcript archive must deny @everyone and grant View Channel only to the configured support role and DEMON. Review archive channel overwrites before exporting transcripts.'};
- const required=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles];
- if(!archive.permissionsFor(bot)?.has(required))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.'};
  try {
+  const archive=await guild.channels.fetch(archiveId).catch(()=>null);
+  if(!archive||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(archive.type))return {ok:false,reason:'Transcript archive channel is unavailable.'};
+  let bot;
+  try { bot=await guild.members.fetchMe(); }
+  catch { return {ok:false,reason:'DEMON could not verify its access to the transcript archive. The ticket can still be closed without an exported transcript.'}; }
+  if(!isPrivateTranscriptArchive(archive,guild.id,guild.roles.everyone.id,settings.support_role_id?[settings.support_role_id]:[],[bot.id]))return {ok:false,reason:'Transcript archive must deny @everyone and grant View Channel only to the configured support role and DEMON. Review archive channel overwrites before exporting transcripts.'};
+  const required=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles];
+  if(!archive.permissionsFor(bot)?.has(required))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.'};
   const transcript=await buildTicketTranscript(sourceChannel);
   await archive.send({content:'Transcript for ticket #'+ticket.ticket_id+' • requested by <@'+requestedBy+'>',files:[new AttachmentBuilder(Buffer.from(transcript,'utf8'),{name:'ticket-'+ticket.ticket_id+'.txt'})],allowedMentions:{parse:[]}});
   return {ok:true,channelId:archive.id};
