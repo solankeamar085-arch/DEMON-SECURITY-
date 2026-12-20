@@ -312,7 +312,7 @@ test('security control panel toggles only its selected guild module',async()=>{
     customId:'demon:securitypanel:antinuke:toggle',
     guildId,guild:{id:guildId,ownerId:actorId,name:'Test Server'},
     user:{id:actorId},memberPermissions:{has:()=>true},inGuild:()=>true,
-    isButton:()=>true,isUserSelectMenu:()=>false,isRoleSelectMenu:()=>false,isStringSelectMenu:()=>false,isModalSubmit:()=>false,
+    isButton:()=>true,isUserSelectMenu:()=>false,isRoleSelectMenu:()=>false,isChannelSelectMenu:()=>false,isStringSelectMenu:()=>false,isModalSubmit:()=>false,
     update:async()=>{},reply:async payload=>{throw new Error(payload.content);}
   };
   try {
