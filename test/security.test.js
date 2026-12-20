@@ -2071,6 +2071,48 @@ test('anti-raid listener emits a fresh alert after clock rollback clears its coo
   }
 });
 
+test('role permission alerts remain independent from the Anti-Nuke activity cooldown', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-nuke-cooldown-isolation-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 60 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    let sequence = 0;
+    const emit = (action, targetId, changes = undefined) => {
+      sequence += 1;
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        id: String(92000000000000000n + BigInt(sequence)),
+        action,
+        executorId: actorId,
+        targetId,
+        ...(changes ? { changes } : {})
+      }, { id: guildId });
+    };
+
+    emit(AuditLogEvent.RoleUpdate, '60000000000000001', [{
+      key: 'permissions', old: '0', new: String(PermissionsBitField.Flags.ManageRoles)
+    }]);
+    emit(AuditLogEvent.ChannelDelete, '70000000000000001');
+    emit(AuditLogEvent.RoleUpdate, '60000000000000002', [{
+      key: 'permissions', old: '0', new: String(PermissionsBitField.Flags.ManageGuild)
+    }]);
+
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 });
+    assert.equal(incidents.filter(row => row.incident_type === 'dangerous_role_permission_grant').length, 2,
+      'a separate role permission grant must alert while the actor activity alert is cooling down');
+    assert.equal(incidents.filter(row => row.incident_type === 'suspicious_admin_activity').length, 1);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('dangerous role permission cooldown does not hide a different actor on the same role', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-actor-isolation-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
