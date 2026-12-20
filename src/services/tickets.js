@@ -107,6 +107,12 @@ export async function cleanupTicketChannel(channel,reason) {
  try { await channel.delete(reason); return true; } catch { return false; }
 }
 
+export function isCurrentTicketPanelInteraction(interaction, settings) {
+ return Boolean(settings?.panel_channel_id && settings?.panel_message_id &&
+  interaction?.channelId === settings.panel_channel_id &&
+  interaction?.message?.id === settings.panel_message_id);
+}
+
 export function buildTicketPanel(settings,guildName) {
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Support Center').setDescription('Need help? Press Create Ticket below. A private support channel will be created.').setFooter({text:guildName});
  const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:open').setLabel('Create Ticket').setStyle(ButtonStyle.Danger).setEmoji('🎫'));
@@ -139,7 +145,7 @@ async function createTicketChannel(i,client,settings) {
  }
  if(!hasTicketBotPermissions(bot)) return reply({content:'DEMON needs both Manage Channels and Manage Roles server permissions to create and manage private tickets. Please update its role permissions.'});
  if(settings.category_id&&(!category||category.guild?.id!==i.guildId||category.type!==ChannelType.GuildCategory))return reply({content:'The saved ticket category is missing or invalid. Ask an administrator to update /ticket setup.'});
- if(settings.support_role_id&&(!supportRole||supportRole.guild?.id!==i.guildId||supportRole.id===i.guildId))return reply({content:'The saved support role no longer exists or is invalid. Ask an administrator to update /ticket setup.'});
+ if(settings.support_role_id&&(!supportRole||supportRole.guild?.id!==i.guildId||supportRole.id===i.guildId||supportRole.managed))return reply({content:'The saved support role no longer exists or is invalid (managed roles cannot be used). Ask an administrator to update /ticket setup.'});
  let channel;
  try {
   channel=await i.guild.channels.create({
@@ -194,7 +200,7 @@ export async function handleTicketInteraction(i,client) {
  if(!i.isButton()||!i.customId.startsWith('demon:ticket:')) return false;
  if(!i.inGuild()){await i.reply({content:'Tickets are only available in servers.',ephemeral:true});return true;}
  const action=i.customId.split(':')[2],service=createTicketService(client.database);
- if(action==='open'){const s=service.getSettings(i.guildId);if(!s){await i.reply({content:'Tickets are not configured. Ask an administrator to run /ticket setup.',ephemeral:true});return true;}await createTicketChannel(i,client,s);return true;}
+ if(action==='open'){const s=service.getSettings(i.guildId);if(!s){await i.reply({content:'Tickets are not configured. Ask an administrator to run /ticket setup.',ephemeral:true});return true;}if(!isCurrentTicketPanelInteraction(i,s)){await i.reply({content:'This ticket button is not from the currently published DEMON panel. Please use the latest panel or ask an administrator to republish it.',ephemeral:true});return true;}await createTicketChannel(i,client,s);return true;}
  const t=service.getByChannel(i.channelId,i.guildId);
  if(!t){await i.reply({content:'This is not a registered DEMON ticket.',ephemeral:true});return true;}
  const s=service.getSettings(i.guildId),staff=isTicketStaff(i,s?.support_role_id);
