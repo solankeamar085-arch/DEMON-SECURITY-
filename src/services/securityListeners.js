@@ -17,6 +17,19 @@ export function cooldownElapsed(now, last, cooldownMs) {
   return last === undefined || now < last || now - last >= cooldownMs;
 }
 
+export function isSuspiciousPhishingUrl(rawUrl) {
+  try {
+    const hostname = new URL(rawUrl).hostname.toLowerCase();
+    return /(?:^|\\.)discord-gift\\./.test(hostname) ||
+      /(?:^|\\.)discord\\.gift$/.test(hostname) ||
+      /(?:^|\\.)nitro-claim\\./.test(hostname) ||
+      /(?:^|\\.)steamcommunit\\w*\\.(?:com|net)$/.test(hostname) ||
+      /(?:^|\\.)free-nitro\\./.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function pushWindow(map, key, now, windowMs = WINDOW_MS) {
   const values = (map.get(key) || []).filter(time => {
     const age = now - time;
@@ -108,7 +121,7 @@ export function registerSecurityListeners(client) {
     if (urls.length && !channelTrusted('anti_link') && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
       recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length } });
     }
-    if (!channelTrusted('anti_phishing') && !isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(url => /(?:discord[-.]gift|nitro[-.]claim|steamcommunit\w*\.(?:com|net)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
+    if (!channelTrusted('anti_phishing') && !isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(isSuspiciousPhishingUrl)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
       recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
     } catch (error) {
