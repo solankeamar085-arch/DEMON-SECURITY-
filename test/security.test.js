@@ -1171,6 +1171,45 @@ test('anti-raid listener emits a fresh alert after clock rollback clears its coo
   }
 });
 
+test('dangerous role permission cooldown recovers after clock rollback', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-clock-rollback-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 100_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const roleId = '60000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    const emitGrant = () => client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.RoleUpdate,
+      executorId: actorId,
+      targetId: roleId,
+      changes: [{ key: 'permissions', old: '0', new: '8' }]
+    }, { id: guildId });
+    const countIncidents = () => service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'dangerous_role_permission_grant').length;
+
+    emitGrant();
+    assert.equal(countIncidents(), 1);
+    emitGrant();
+    assert.equal(countIncidents(), 1, 'duplicate role alerts inside cooldown are suppressed');
+
+    now = 90_000;
+    emitGrant();
+    assert.equal(countIncidents(), 2, 'clock rollback resets the cooldown for a fresh alert');
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-nuke listener emits a fresh alert after clock rollback clears its cooldown', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-clock-rollback-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
