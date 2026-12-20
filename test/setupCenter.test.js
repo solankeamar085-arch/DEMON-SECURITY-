@@ -24,6 +24,7 @@ test('setup center exposes distinct feature categories in one interactive menu',
   await setupCommand.execute(interaction, {});
   assert.equal(payload.ephemeral, true);
   assert.equal(payload.components[0].components[0].options.length, 24);
+  assert.equal(payload.components[1].components[0].data.label, 'Auto Setup • Logs');
   assert.equal(payload.embeds[0].data.title, 'DEMON • Setup Center');
 });
 
