@@ -176,6 +176,13 @@ function makeSupportRoleMigrationChannel({customNew=false,failNew=false}={}) {
  return channel;
 }
 
+test('ticket support role selection defers the interaction before migrating existing channels',()=>{
+ const panel=readFileSync(new URL('../src/services/ticketSetupPanel.js',import.meta.url),'utf8');
+ const handler=panel.slice(panel.indexOf("if (i.isRoleSelectMenu() && action === 'support-role')"),panel.indexOf("if (i.isModalSubmit() && action === 'max-modal')"));
+ assert.ok(handler.indexOf('await i.deferUpdate()')<handler.indexOf('migrateTicketSupportRoleAccess'));
+ assert.match(handler,/i\.editReply\(panelPayload/);
+});
+
 test('support role migration updates existing ticket access and preserves unrelated overwrite flags',async()=>{
  const channel=makeSupportRoleMigrationChannel();
  let saved=false;
