@@ -20,6 +20,7 @@ import { registerInviteTracking, initializeInviteTracking } from './services/inv
 import { resumeTemporaryRoles, scheduleTemporaryRoleExpiry } from './services/temporaryRoles.js';
 import { createEmbedService, getEmbedSelectResponse } from './services/embeds.js';
 import { handleSetupInteraction } from './commands/setup/setup.js';
+import { handleMemberMessagePanel } from './services/memberMessagePanel.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -61,6 +62,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:memberpanel:')) {
+    try { await handleMemberMessagePanel(interaction, client); }
+    catch (error) {
+      logger.error('Member message panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'This panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:setup:')) {
     try { await handleSetupInteraction(interaction, client); }
     catch (error) {
