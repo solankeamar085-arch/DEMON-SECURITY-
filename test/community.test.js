@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../src/services/community.js';
+import {createCommunityService,buildSuggestionEmbed,buildPollPayload,handlePollButton} from '../src/services/community.js';
 import communityCommand from '../src/commands/community/community.js';
 import {buildCommunitySetupPanel} from '../src/services/communitySetupPanel.js';
 function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return {prepare(sql){return {run(...a){
@@ -39,3 +39,19 @@ test('unpublished suggestions can be safely rolled back without touching publish
 test('unpublished polls can be safely rolled back without touching published rows',()=>{const s=createCommunityService(fakeDb());const row=s.createPoll({guildId:'g1',creatorId:'u',question:'Q?',options:['A','B']});assert.equal(s.deleteUnpublishedPoll(row.poll_id,'g1'),true);assert.equal(s.getPoll(row.poll_id,'g1'),null);assert.equal(s.deleteUnpublishedPoll(row.poll_id,'g1'),false);});
 
 test('active poll recovery only returns open polls with a deadline',()=>{const s=createCommunityService(fakeDb());const timed=s.createPoll({guildId:'g1',creatorId:'u',question:'Timed',options:['A','B'],endsAt:new Date(Date.now()+60000).toISOString()});s.createPoll({guildId:'g1',creatorId:'u',question:'No deadline',options:['A','B']});assert.deepEqual(s.activePolls().map(x=>x.poll_id),[timed.poll_id]);});
+
+test('poll button rejects a poll opened from another channel',async()=>{
+ const s=createCommunityService(fakeDb()),p=s.createPoll({guildId:'g1',channelId:'c1',creatorId:'u',question:'Pick',options:['A','B']});
+ let reply;
+ const interaction={isButton:()=>true,customId:'demon:poll:'+p.poll_id+':0',inGuild:()=>true,guildId:'g1',channelId:'c2',user:{id:'v'},reply:async value=>{reply=value;}};
+ assert.equal(await handlePollButton(interaction,{database:fakeDb()}),true);
+ assert.match(reply.content,/unavailable/i);
+});
+test('poll button records a vote only in the configured channel',async()=>{
+ const db=fakeDb(),s=createCommunityService(db),p=s.createPoll({guildId:'g1',channelId:'c1',creatorId:'u',question:'Pick',options:['A','B']});
+ let reply;
+ const interaction={isButton:()=>true,customId:'demon:poll:'+p.poll_id+':1',inGuild:()=>true,guildId:'g1',channelId:'c1',user:{id:'v'},reply:async value=>{reply=value;}};
+ assert.equal(await handlePollButton(interaction,{database:db}),true);
+ assert.match(reply.content,/vote has been recorded/i);
+ assert.deepEqual(s.pollCounts(p),[{label:'A',votes:0},{label:'B',votes:1}]);
+});
