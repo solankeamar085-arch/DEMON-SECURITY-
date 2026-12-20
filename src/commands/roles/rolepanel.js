@@ -1,11 +1,13 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createRolePanelService, isSelfAssignableRole, buildRolePanelMessage } from '../../services/rolePanels.js';
+import { buildRolePanelSetupPanel } from '../../services/rolePanelSetupPanel.js';
 
 const manage = PermissionsBitField.Flags.ManageRoles;
 
 export default {
   category: 'roles',
   data: new SlashCommandBuilder().setName('rolepanel').setDescription('Create and publish safe self-service role panels.')
+    .addSubcommand(s => s.setName('setup').setDescription('Open the independent Role Panel Control Center.'))
     .addSubcommand(s => s.setName('create').setDescription('Create a draft with up to five safe roles.')
       .addStringOption(o => o.setName('title').setDescription('Panel title').setRequired(true).setMaxLength(100))
       .addStringOption(o => o.setName('description').setDescription('Panel instructions').setRequired(true).setMaxLength(1000))
@@ -25,6 +27,7 @@ export default {
     if (!i.memberPermissions.has(manage)) return i.reply({ content: 'You need Manage Roles permission.', ephemeral: true });
     const service = createRolePanelService(client.database);
     const sub = i.options.getSubcommand();
+    if (sub === 'setup') return i.reply(buildRolePanelSetupPanel(i, client));
     if (sub === 'create') {
       const botMember = await i.guild.members.fetchMe();
       const roles = ['role1','role2','role3','role4','role5'].map(key => i.options.getRole(key)).filter(Boolean);
