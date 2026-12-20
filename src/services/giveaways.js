@@ -83,8 +83,10 @@ export function scheduleGiveaway(client,id,guildId,endsAt){
    retryAttempts.delete(key);
    if(r.ok&&!await publishEnd(client,guildId,r))scheduleGiveawayResultRetry(client,id,guildId);
   }catch(e){
+   logGiveawayError(client,'Giveaway auto-end processing failed',guildId,id,e);
+   const current=createGiveawayService(client.database).get(id,guildId);
+   if(current?.status==='ended'){scheduleGiveawayResultRetry(client,id,guildId);return;}
    const attempts=(retryAttempts.get(key)||0)+1;retryAttempts.set(key,attempts);
-   logGiveawayError(client,'Giveaway auto-end failed; retry scheduled',guildId,id,e);
    const retryDelay=Math.min(5_000*Math.pow(3,attempts-1),60_000);
    const retryTimer=setTimeout(()=>{timers.delete(key);scheduleGiveaway(client,id,guildId,endsAt);},retryDelay);
    retryTimer.unref?.();timers.set(key,retryTimer);
@@ -94,5 +96,5 @@ export function scheduleGiveaway(client,id,guildId,endsAt){
 }
 export function resumeGiveaways(client){const svc=createGiveawayService(client.database);for(const g of svc.active())scheduleGiveaway(client,g.giveaway_id,g.guild_id,g.ends_at);for(const g of svc.pendingResults())scheduleGiveawayResultRetry(client,g.giveaway_id,g.guild_id);}
 export async function handleGiveawayButton(i,client){if(!i.isButton()||!i.customId.startsWith('demon:giveaway:enter:'))return false;if(!i.inGuild()){await i.reply({content:'Giveaways can only be joined inside a server.',ephemeral:true});return true;}const id=Number(i.customId.split(':').at(-1));if(!Number.isSafeInteger(id)||id<1){await i.reply({content:'Invalid giveaway.',ephemeral:true});return true;}const svc=createGiveawayService(client.database),g=svc.get(id,i.guildId);if(!g||g.channel_id!==i.channelId){await i.reply({content:'This giveaway is unavailable.',ephemeral:true});return true;}const r=svc.join(id,i.guildId,i.user.id);if(!r.ok){await i.reply({content:r.reason==='expired'?'Entry time has ended.':'This giveaway has ended.',ephemeral:true});return true;}await i.reply({content:r.joined?'You entered giveaway #'+id+'!':'You are already entered in this giveaway.',ephemeral:true});return true;}
-export async function finishGiveaway(client,guildId,id,actor){const r=createGiveawayService(client.database).end(id,guildId,actor);if(r.ok&&!await publishEnd(client,guildId,r))scheduleGiveawayResultRetry(client,id,guildId);return r;}
+export async function finishGiveaway(client,guildId,id,actor){const r=createGiveawayService(client.database).end(id,guildId,actor);if(r.ok){try{if(!await publishEnd(client,guildId,r))scheduleGiveawayResultRetry(client,id,guildId);}catch(error){logGiveawayError(client,'Manual giveaway result publishing failed; retry scheduled',guildId,id,error);scheduleGiveawayResultRetry(client,id,guildId);}}return r;}
 export async function announceReroll(client,guildId,id,winner){const g=createGiveawayService(client.database).get(id,guildId),ch=g?await client.channels.fetch(g.channel_id).catch(()=>null):null;if(ch?.isTextBased())await ch.send({content:'🎉 Giveaway #'+id+' reroll winner: <@'+winner+'>',allowedMentions:{users:[winner]}}).catch(()=>{});}
