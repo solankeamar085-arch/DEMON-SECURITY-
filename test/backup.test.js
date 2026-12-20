@@ -28,3 +28,20 @@ test('restore is transactional when backup payload is malformed',()=>{
  assert.equal(db.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(a).prefix,'d!');
  db.close();rmSync(dir,{recursive:true,force:true});
 });
+
+
+test('restore rejects rows belonging to a different guild without changing either guild',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-backup-cross-guild-'));const db=createDatabase(join(dir,'test.sqlite'));
+ const a='20000000000000001',b='40000000000000001',actor='50000000000000001';
+ db.prepare('INSERT INTO guild_settings(guild_id,prefix) VALUES(?,?)').run(a,'d!');
+ db.prepare('INSERT INTO guild_settings(guild_id,prefix) VALUES(?,?)').run(b,'?');
+ const svc=createBackupService(db),backup=svc.create(a,actor);
+ const payload=JSON.parse(svc.get(a,backup.id).data_json);
+ payload.tables.log_channels=[{guild_id:b,log_type:'security',channel_id:'60000000000000001',updated_by:actor}];
+ db.prepare('UPDATE guild_backups SET data_json=? WHERE backup_id=?').run(JSON.stringify(payload),backup.id);
+ assert.throws(()=>svc.restore(a,backup.id,actor),/different server/);
+ assert.equal(db.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(a).prefix,'d!');
+ assert.equal(db.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(b).prefix,'?');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM log_channels WHERE guild_id=?').get(b).n,0);
+ db.close();rmSync(dir,{recursive:true,force:true});
+});
