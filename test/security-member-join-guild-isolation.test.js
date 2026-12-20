@@ -59,10 +59,10 @@ test('anti-raid join windows and alert cooldowns are isolated between guilds', (
     const guildA = '20000000000000001';
     const guildB = '40000000000000001';
     const actorId = '50000000000000001';
-    const memberIds = ['60000000000000001', '60000000000000002'];
+    const memberIds = ['60000000000000001', '60000000000000002', '60000000000000003'];
 
     for (const guildId of [guildA, guildB]) {
-      service.setRaidConfig(guildId, { threshold: 2, windowSeconds: 10, minAccountAgeHours: 168 }, actorId);
+      service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 10, minAccountAgeHours: 168 }, actorId);
       service.setModule(guildId, 'anti_raid', true, actorId);
     }
     registerSecurityListeners(client);
@@ -81,7 +81,7 @@ test('anti-raid join windows and alert cooldowns are isolated between guilds', (
       const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
         .filter(row => row.incident_type === 'rapid_join_pattern');
       assert.equal(incidents.length, 1, `expected an independent Anti-Raid alert in guild ${guildId}`);
-      assert.equal(JSON.parse(incidents[0].details_json).joinsInWindow, 2);
+      assert.equal(JSON.parse(incidents[0].details_json).joinsInWindow, 3);
     }
   } finally {
     Date.now = originalNow;
