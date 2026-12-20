@@ -1,4 +1,4 @@
-import { GatewayIntentBits, PermissionsBitField } from 'discord.js';
+import { ChannelType, GatewayIntentBits, PermissionsBitField } from 'discord.js';
 
 const LOG_TYPES = ['security','moderation','members','messages','roles','channels','voice','tickets'];
 const MODULES = ['anti_nuke','anti_raid','anti_bot','anti_spam','anti_link','anti_phishing','anti_webhook','anti_mass_mention','anti_everyone','anti_alt'];
@@ -38,7 +38,7 @@ export async function runServerAudit(guild, client) {
   }
   const memberModules = ['anti_raid','anti_alt','anti_bot'];
   const memberFeatures = ['welcome','goodbye'];
-  const hasMemberFeature = memberFeatures.some(kind => Boolean(db.prepare('SELECT 1 FROM member_messages WHERE guild_id=? AND message_type=?').get(guild.id, kind)));
+  const hasMemberFeature = memberFeatures.some(kind => Boolean(db.prepare('SELECT 1 FROM member_messages WHERE guild_id=? AND message_type=? AND enabled=1').get(guild.id, kind)));
   if ((enabledModules.some(key => memberModules.includes(key)) || hasMemberFeature ) &&
       !client.options?.intents?.has?.(GatewayIntentBits.GuildMembers)) {
     add(checks, 'high', 'Intents', 'Server Members intent is not enabled in DEMON.', 'Join/leave events, AutoRole and member-based security checks may not work.', 'Enable Server Members Intent in the Discord Developer Portal and in DEMON startup intents.');
@@ -135,6 +135,15 @@ export async function runServerAudit(guild, client) {
   }
   if (autoMod?.enabled && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
     add(checks, 'high', 'AutoMod', 'DEMON lacks Manage Messages for AutoMod.', 'Matching messages cannot be removed in channels where this permission is missing.', 'Grant Manage Messages to DEMON or disable filters that require message deletion.');
+  }
+  if (autoMod?.enabled && botMember) {
+    const exemptChannelIds = new Set(getRows(db, "SELECT subject_id FROM automod_exemptions WHERE guild_id=? AND subject_type='channel'", guild.id).map(row => row.subject_id));
+    const blockedChannels = [...guild.channels.cache.values()].filter(channel =>
+      [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type) &&
+      !exemptChannelIds.has(channel.id) &&
+      !channel.permissionsFor(botMember)?.has(PermissionsBitField.Flags.ManageMessages)
+    );
+    if (blockedChannels.length) add(checks, 'medium', 'AutoMod', 'AutoMod cannot delete matching messages in ' + blockedChannels.length + ' non-exempt channel(s).', blockedChannels.slice(0, 5).map(channel => '#' + channel.name).join(', '), 'Review channel-specific Manage Messages overwrites for DEMON or add intentional exemptions in /automod setup.');
   }
   if (ticket && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageChannels)) {
     add(checks, 'high', 'Tickets', 'DEMON lacks Manage Channels.', 'Ticket channel creation and management may fail.', 'Grant Manage Channels if ticket channel automation is required.');
