@@ -14,7 +14,7 @@ const LOGS = [
 
 export default {
   category: 'general',
-  data: new SlashCommandBuilder().setName('setup').setDescription('Run DEMON guided server setup.')
+  data: new SlashCommandBuilder().setName('logs-setup').setDescription('Create and check DEMON private log channels.')
     .addSubcommand(s => s.setName('start').setDescription('Create and configure private DEMON log channels.'))
     .addSubcommand(s => s.setName('status').setDescription('Check DEMON setup and log channel readiness.')),
   async execute(i, client) {
