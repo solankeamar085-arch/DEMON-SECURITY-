@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createMemberMessageService, buildMemberMessage } from '../../services/memberMessages.js';
 import { buildMemberMessagePanel } from '../../services/memberMessagePanel.js';
-import { hasGuildPermission } from '../../services/access.js';
+import { hasInteractionPermission } from '../../services/access.js';
 
 const TYPE = 'goodbye';
 const DEFAULT = '**{username}** has left **{server}**. We now have {memberCount} members.';
@@ -23,7 +23,7 @@ export default {
     .addSubcommand(s => s.setName('disable').setDescription('Disable configured messages.')),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
-    if (!hasGuildPermission(i.member, PermissionsBitField.Flags.ManageGuild, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
+    if (!hasInteractionPermission(i, PermissionsBitField.Flags.ManageGuild, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
     const service = createMemberMessageService(client.database);
     const sub = i.options.getSubcommand();
 
