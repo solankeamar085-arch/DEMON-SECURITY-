@@ -22,7 +22,7 @@ export function isAllowedWebUrl(rawUrl) {
     const parsed = new URL(rawUrl);
     return (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
       Boolean(parsed.hostname) &&
-      !/[\\s<>]/.test(rawUrl);
+      !/[\s<>]/.test(rawUrl);
   } catch {
     return false;
   }
