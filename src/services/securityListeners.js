@@ -13,6 +13,13 @@ function setBounded(map, key, value) {
   map.set(key, value);
 }
 
+export function pushWindow(map, key, now, windowMs = WINDOW_MS) {
+  const values = (map.get(key) || []).filter(time => now - time <= windowMs);
+  values.push(now);
+  setBounded(map, key, values);
+  return values.length;
+}
+
 export function registerSecurityListeners(client) {
   const service = createSecurityService(client.database);
   const messageWindows = new Map();
@@ -49,13 +56,6 @@ export function registerSecurityListeners(client) {
       });
     });
     return id;
-  }
-
-  export function pushWindow(map, key, now, windowMs = WINDOW_MS) {
-    const values = (map.get(key) || []).filter(time => now - time <= windowMs);
-    values.push(now);
-    setBounded(map, key, values);
-    return values.length;
   }
 
   client.on(Events.MessageCreate, message => {
