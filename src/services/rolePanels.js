@@ -46,7 +46,8 @@ export function createRolePanelService(db) {
   function updateDetails(panelId, guildId, title, description) {
     return db.prepare('UPDATE role_panels SET title=?,description=? WHERE panel_id=? AND guild_id=?')
       .run(title.slice(0, 100), description.slice(0, 1000), panelId, guildId).changes > 0;
-  }\n  function remove(panelId, guildId) {
+  }
+  function remove(panelId, guildId) {
     return db.prepare('DELETE FROM role_panels WHERE panel_id=? AND guild_id=?').run(panelId, guildId).changes > 0;
   }
   return { create, get, list, setPublished, updateDetails, remove };
