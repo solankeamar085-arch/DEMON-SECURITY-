@@ -73,7 +73,7 @@ export default {
       const moduleKey = i.options.getString('module') || 'all';
       const rows = service.listWhitelist(i.guildId, { moduleKey, limit: 25 });
       const description = rows.length
-        ? rows.map(row => (row.subject_type === 'user' ? '<@' + row.subject_id + '>' : '<@&' + row.subject_id + '>') + ' • **' + row.module_key + '**').join('\\n').slice(0, 3900)
+        ? rows.map(row => (row.subject_type === 'user' ? '<@' + row.subject_id + '>' : '<@&' + row.subject_id + '>') + ' • **' + row.module_key + '**').join('\n').slice(0, 3900)
         : 'No trusted entries found for this filter.';
       const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Trusted Security List')
         .setDescription(description).setFooter({ text: 'Guild-scoped • Up to 25 entries shown' }).setTimestamp();
@@ -88,7 +88,7 @@ export default {
       }, i.user.id);
       return i.reply({
         content: '**DEMON • Anti-Nuke Configuration Saved**\n' +
-          'Sensitive audit actions: **' + config.threshold + '**\\n' +
+          'Sensitive audit actions: **' + config.threshold + '**\n' +
           'Detection window: **' + config.windowSeconds + ' seconds**\n\n' +
           'Enable Anti-Nuke with `/security module`. Detection creates incidents and alerts only; no automatic ban, kick, role removal or channel rollback is performed.',
         ephemeral: true
