@@ -97,6 +97,37 @@ export async function runServerAudit(guild, client) {
   for (const panel of rolePanels) if (panel.channel_id && !guild.channels.cache.has(panel.channel_id))
     add(checks, 'medium', 'Roles', 'Role panel ' + panel.panel_id + ' points to a missing channel.', 'Review the role panel using /roles rolepanel list.');
 
+  const autoMod = getRow(db, 'SELECT enabled FROM automod_settings WHERE guild_id=?', guild.id);
+  if (autoMod?.enabled && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
+    add(checks, 'high', 'AutoMod', 'DEMON lacks Manage Messages for AutoMod.', 'Matching messages cannot be removed in channels where this permission is missing.', 'Grant Manage Messages to DEMON or disable filters that require message deletion.');
+  }
+  if (ticket && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageChannels)) {
+    add(checks, 'high', 'Tickets', 'DEMON lacks Manage Channels.', 'Ticket channel creation and management may fail.', 'Grant Manage Channels if ticket channel automation is required.');
+  }
+  if (verification && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+    add(checks, 'high', 'Verification', 'DEMON lacks Manage Roles.', 'The bot cannot assign the verified role.', 'Grant Manage Roles and place DEMON above the verified role.');
+  }
+  if (autoRole?.enabled && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+    add(checks, 'high', 'Roles', 'DEMON lacks Manage Roles for AutoRole.', 'New members will not receive the configured role.', 'Grant Manage Roles and keep the AutoRole below DEMON.');
+  }
+
+  const trustedRoles = getRows(db, "SELECT subject_id FROM whitelist_entries WHERE guild_id=? AND subject_type='role'", guild.id);
+  for (const row of trustedRoles) if (!guild.roles.cache.has(row.subject_id)) {
+    add(checks, 'medium', 'Whitelist', 'A trusted security role no longer exists.', 'Saved trusted role ID ' + row.subject_id + ' is stale.', 'Remove the stale entry in the matching security setup panel.');
+  }
+  const trustedChannels = getRows(db, 'SELECT channel_id FROM security_channel_whitelist WHERE guild_id=?', guild.id);
+  for (const row of trustedChannels) if (!guild.channels.cache.has(row.channel_id)) {
+    add(checks, 'medium', 'Whitelist', 'A trusted security channel no longer exists.', 'Saved trusted channel ID ' + row.channel_id + ' is stale.', 'Remove the stale entry in the matching security setup panel.');
+  }
+  const exemptions = getRows(db, 'SELECT subject_type,subject_id FROM automod_exemptions WHERE guild_id=?', guild.id);
+  for (const row of exemptions) {
+    if (row.subject_type === 'channel' && !guild.channels.cache.has(row.subject_id)) add(checks, 'medium', 'AutoMod', 'An exempt channel no longer exists.', 'Saved channel ID ' + row.subject_id + ' is stale.', 'Remove the exemption or select a valid channel.');
+    if (row.subject_type === 'role' && !guild.roles.cache.has(row.subject_id)) add(checks, 'medium', 'AutoMod', 'An exempt role no longer exists.', 'Saved role ID ' + row.subject_id + ' is stale.', 'Remove the exemption or select a valid role.');
+  }
+  const staffRoles = getRows(db, "SELECT subject_id FROM staff_grants WHERE guild_id=? AND grant_type='role'", guild.id);
+  for (const row of staffRoles) if (!guild.roles.cache.has(row.subject_id)) {
+    add(checks, 'high', 'Permissions', 'A delegated staff role no longer exists.', 'Saved staff access role ID ' + row.subject_id + ' is stale.', 'Only the server owner should remove or replace the stale staff grant.');
+  }
   const incidents = db.prepare("SELECT COUNT(*) AS count FROM security_incidents WHERE guild_id=? AND status='open'").get(guild.id)?.count || 0;
   if (incidents) add(checks, 'high', 'Incidents', incidents + ' open security incident(s) need review.', 'Review /security incidents; close only after investigating each incident.');
   else add(checks, 'ok', 'Incidents', 'No open security incidents.');
