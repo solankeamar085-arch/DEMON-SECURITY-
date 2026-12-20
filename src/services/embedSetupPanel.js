@@ -7,6 +7,7 @@ import {
   createEmbedService, buildCustomEmbed, buildEmbedComponents,
   parseFields, parseSelectOptions
 } from './embeds.js';
+import { hasGuildPermission } from './access.js';
 
 const PREFIX = 'demon:embedpanel:';
 const MANAGE = PermissionsBitField.Flags.ManageMessages;
@@ -101,7 +102,7 @@ export function buildEmbedSetupPanel(i, client) {
 }
 
 export async function handleEmbedSetupPanel(i, client) {
-  if (!canManage(i)) {
+  if (!canManage(i, client)) {
     const payload = { content: 'You need Manage Messages permission to use the Embed Builder.', ephemeral: true };
     if (i.deferred || i.replied) return i.followUp(payload);
     return i.reply(payload);
