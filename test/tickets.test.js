@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -156,4 +156,17 @@ test('transcript archive must be in the same guild and deny View Channel to ever
  assert.equal(isPrivateTranscriptArchive(privateChannel,'g1','everyone'),true);
  assert.equal(isPrivateTranscriptArchive(publicChannel,'g1','everyone'),false);
  assert.equal(isPrivateTranscriptArchive(privateChannel,'g2','everyone'),false);
+});
+
+
+test('removing a ticket participant clears only ticket access flags and preserves unrelated overwrites',async()=>{
+ const calls=[];
+ const channel={permissionOverwrites:{edit:async(id,permissions)=>{calls.push({id,permissions});}}};
+ assert.equal(await clearTicketParticipantAccess(channel,'participant'),true);
+ assert.deepEqual(calls,[{id:'participant',permissions:{ViewChannel:null,SendMessages:null,ReadMessageHistory:null}}]);
+});
+
+test('ticket participant access cleanup reports permission failures without throwing',async()=>{
+ const channel={permissionOverwrites:{edit:async()=>{throw new Error('Missing Manage Roles');}}};
+ assert.equal(await clearTicketParticipantAccess(channel,'participant'),false);
 });
