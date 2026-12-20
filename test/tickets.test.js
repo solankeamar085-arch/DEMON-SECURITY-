@@ -696,3 +696,37 @@ test('ticket channel cleanup reports success and failures without hiding orphan 
  const bad={delete:async()=>{throw new Error('Missing Manage Channels');}};
  assert.equal(await cleanupTicketChannel(bad,'test cleanup'),false);
 });
+
+
+test('ticket participant rows cannot reference a different guild than their parent ticket',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-guild-integrity-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'guild-a',channelId:'channel-a',openerId:'user-a'});
+  assert.throws(()=>db.prepare('INSERT INTO ticket_members (ticket_id,guild_id,user_id,added_by) VALUES (?,?,?,?)').run(ticket.ticket_id,'guild-b','user-b','staff'),/guild_id must match parent ticket/);
+  db.prepare('INSERT INTO ticket_members (ticket_id,guild_id,user_id,added_by) VALUES (?,?,?,?)').run(ticket.ticket_id,'guild-a','user-b','staff');
+  assert.throws(()=>db.prepare('UPDATE ticket_members SET guild_id=? WHERE ticket_id=? AND user_id=?').run('guild-b',ticket.ticket_id,'user-b'),/guild_id must match parent ticket/);
+  assert.deepEqual(svc.listMembers(ticket.ticket_id,'guild-a'),['user-b']);
+  assert.deepEqual(svc.listMembers(ticket.ticket_id,'guild-b'),[]);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ticket status is hidden from ordinary members because it exposes configuration and recovery details',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-status-access-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  let reply;
+  const interaction={
+   inGuild:()=>true,guildId:'guild-a',channelId:'channel-a',user:{id:'member'},
+   memberPermissions:new PermissionsBitField([]),
+   member:{roles:{cache:new Map()}},
+   options:{getSubcommand:()=> 'status'},
+   reply:async payload=>{reply=payload;}
+  };
+  await ticketCommand.execute(interaction,{database:db});
+  assert.equal(reply.ephemeral,true);
+  assert.match(reply.content,/Only server managers/);
+  assert.doesNotMatch(reply.content,/Transcript archive|Tickets needing manual permission review/);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
