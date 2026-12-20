@@ -121,7 +121,7 @@ export function registerSecurityListeners(client) {
     if (urls.length && !channelTrusted('anti_link') && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
       recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length } });
     }
-    if (!channelTrusted('anti_phishing') && !isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(isSuspiciousPhishingUrl)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
+    if (!channelTrusted('anti_phishing') && !isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(isSuspiciousPhishingUrl) && service.isEnabled(guildId, 'anti_phishing')) {
       recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
     } catch (error) {
