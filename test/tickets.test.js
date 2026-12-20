@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, captureTicketAccessOverwrite, restoreTicketAccessOverwrite } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -212,4 +212,15 @@ test('ticket close/reopen rollback snapshots and restores exact permission state
 test('ticket permission restore reports Discord overwrite failures',async()=>{
  const channel={permissionOverwrites:{edit:async()=>{throw new Error('Missing Manage Roles');}}};
  assert.equal(await restoreTicketAccessOverwrite(channel,'member',{ViewChannel:true,SendMessages:false,ReadMessageHistory:null}),false);
+});
+
+
+test('ticket bot requires Manage Channels and Manage Roles server permissions',()=>{
+ const both=new PermissionsBitField([PermissionsBitField.Flags.ManageChannels,PermissionsBitField.Flags.ManageRoles]);
+ const channelsOnly=new PermissionsBitField([PermissionsBitField.Flags.ManageChannels]);
+ const rolesOnly=new PermissionsBitField([PermissionsBitField.Flags.ManageRoles]);
+ assert.equal(hasTicketBotPermissions({permissions:both}),true);
+ assert.equal(hasTicketBotPermissions({permissions:channelsOnly}),false);
+ assert.equal(hasTicketBotPermissions({permissions:rolesOnly}),false);
+ assert.equal(hasTicketBotPermissions(null),false);
 });
