@@ -1,9 +1,11 @@
 import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
 import { createRoleService } from '../../services/roles.js';
+import { buildStaffSetupPanel } from '../../services/staffSetupPanel.js';
 
 export default {
   category: 'roles',
   data: new SlashCommandBuilder().setName('staff').setDescription('Manage DEMON staff access grants.')
+    .addSubcommand(s => s.setName('setup').setDescription('Open the independent Staff Access Control Center.'))
     .addSubcommand(s => s.setName('grant').setDescription('Grant a staff access level (server owner only).')
       .addMentionableOption(o => o.setName('member_or_role').setDescription('Member or role').setRequired(true))
       .addStringOption(o => o.setName('level').setDescription('Access level').setRequired(true)
