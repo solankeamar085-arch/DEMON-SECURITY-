@@ -1,15 +1,12 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createTicketService, buildTicketPanel, archiveTicketTranscript } from '../../services/tickets.js';
+import { createTicketService, archiveTicketTranscript } from '../../services/tickets.js';
+import { buildTicketSetupPanel } from '../../services/ticketSetupPanel.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageChannels;
 export default {
  category:'tickets',
  data:new SlashCommandBuilder().setName('ticket').setDescription('Configure and manage private support tickets.')
- .addSubcommand(s=>s.setName('setup').setDescription('Configure the ticket panel and support access.')
-  .addChannelOption(o=>o.setName('panel_channel').setDescription('Where the panel is posted').addChannelTypes(ChannelType.GuildText).setRequired(true))
-  .addRoleOption(o=>o.setName('support_role').setDescription('Role allowed to view and manage tickets'))
-  .addChannelOption(o=>o.setName('category').setDescription('Optional ticket category').addChannelTypes(ChannelType.GuildCategory))
-  .addChannelOption(o=>o.setName('transcript_channel').setDescription('Optional transcript archive').addChannelTypes(ChannelType.GuildText)))
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the Ticket Control Center.'))
  .addSubcommand(s=>s.setName('status').setDescription('Show ticket configuration.'))
  .addSubcommand(s=>s.setName('list').setDescription('List recent tickets.'))
  .addSubcommand(s=>s.setName('claim').setDescription('Claim this ticket.'))
@@ -25,18 +22,8 @@ export default {
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   const svc=createTicketService(client.database),sub=i.options.getSubcommand();
   if(sub==='setup'){
-   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Channels permission.',ephemeral:true});
-   const panel=i.options.getChannel('panel_channel',true),cat=i.options.getChannel('category'),role=i.options.getRole('support_role'),archive=i.options.getChannel('transcript_channel'),bot=await i.guild.members.fetchMe();
-   if(!bot.permissions.has(manage))return i.reply({content:'DEMON needs Manage Channels permission.',ephemeral:true});
-   if(panel.guild?.id!==i.guildId||!panel.isTextBased())return i.reply({content:'Choose a text channel from this server for the ticket panel.',ephemeral:true});
-   if(cat&&cat.guild?.id!==i.guildId)return i.reply({content:'Choose a category from this server.',ephemeral:true});
-   if(archive&&(archive.guild?.id!==i.guildId||!archive.isTextBased()))return i.reply({content:'Choose a text archive channel from this server.',ephemeral:true});
-   if(role&&(role.managed||role.id===i.guildId||role.guild.id!==i.guildId))return i.reply({content:'Choose a normal, non-managed role other than @everyone from this server for support.',ephemeral:true});
-   if(!panel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in the panel channel.',ephemeral:true});
-   if(archive&&!archive.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles]))return i.reply({content:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.',ephemeral:true});
-   svc.configure({guildId:i.guildId,panelChannelId:panel.id,categoryId:cat?.id,supportRoleId:role?.id,transcriptChannelId:archive?.id,actorId:i.user.id});
-   await panel.send(buildTicketPanel(svc.getSettings(i.guildId),i.guild.name));
-   return i.reply({content:'Ticket panel published in '+panel+'. Use /ticket status to verify.',ephemeral:true});
+   if(!i.memberPermissions?.has(manage))return i.reply({content:'You need Manage Channels permission.',ephemeral:true});
+   return i.reply(buildTicketSetupPanel(i,client));
   }
   if(sub==='status'){
    const s=svc.getSettings(i.guildId);
