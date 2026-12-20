@@ -54,11 +54,6 @@ export default {
           reason: 'DEMON initial private log setup'
         });
       }
-      const privateOverwrites = [
-        { id: i.guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
-        { id: i.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory] },
-        { id: bot.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks, PermissionsBitField.Flags.ReadMessageHistory] }
-      ];
       const created = [];
       const reused = [];
       for (const [type, channelName, topic] of LOGS) {
