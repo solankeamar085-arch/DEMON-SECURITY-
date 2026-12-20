@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createRolePanelService, isSelfAssignableRole, buildRolePanelMessage } from '../../services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, buildRolePanelMessage, deletePublishedRolePanelMessage } from '../../services/rolePanels.js';
 import { buildRolePanelSetupPanel } from '../../services/rolePanelSetupPanel.js';
 
 const manage = PermissionsBitField.Flags.ManageRoles;
@@ -53,7 +53,18 @@ export default {
       await i.guild.roles.fetch();
       const payload = buildRolePanelMessage(panel, i.guild, botMember, client.database);
       if (!payload.components.length) return i.reply({ content: 'No eligible roles remain in this panel. Edit by creating a new panel with safe roles.', ephemeral: true });
-      const sent = await channel.send(payload);
+      let sent = null;
+      if (panel.channel_id === channel.id && panel.message_id) {
+        const existing = await channel.messages.fetch(panel.message_id).catch(() => null);
+        if (existing) sent = await existing.edit(payload).catch(() => null);
+      }
+      if (!sent) {
+        sent = await channel.send(payload);
+        if (panel.message_id && !(await deletePublishedRolePanelMessage(i.guild, panel))) {
+          await sent.delete().catch(() => {});
+          return i.reply({ content: 'The new panel was not saved because the previous published message could not be safely removed. Check DEMON channel permissions and try again.', ephemeral: true });
+        }
+      }
       service.setPublished(panel.panel_id, i.guildId, channel.id, sent.id);
       return i.reply({ content: `Role panel published in <#${channel.id}>.`, ephemeral: true });
     }
@@ -64,9 +75,8 @@ export default {
     const id = i.options.getString('id', true);
     const panel = service.get(id, i.guildId);
     if (!panel) return i.reply({ content: 'Panel not found in this server.', ephemeral: true });
-    if (panel.channel_id && panel.message_id) {
-      const channel = await i.guild.channels.fetch(panel.channel_id).catch(() => null);
-      if (channel?.isTextBased()) await channel.messages.delete(panel.message_id).catch(() => {});
+    if (!(await deletePublishedRolePanelMessage(i.guild, panel))) {
+      return i.reply({ content: 'The panel was kept in storage because its published message could not be safely removed. Check DEMON channel permissions and try again.', ephemeral: true });
     }
     service.remove(id, i.guildId);
     return i.reply({ content: 'Panel configuration deleted.', ephemeral: true });
