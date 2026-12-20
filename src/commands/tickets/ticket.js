@@ -41,12 +41,14 @@ export default {
   if(sub==='assign'){
    if(!staff)return i.reply({content:'Only support staff can assign tickets.',ephemeral:true});
    const selectedUser=i.options.getUser('member',true);
+   await i.deferReply({ephemeral:true});
    const member=await i.guild.members.fetch(selectedUser.id).catch(()=>null);
-   if(!member)return i.reply({content:'Choose a member who is currently in this server.',ephemeral:true});
-   if(member.user.bot)return i.reply({content:'Tickets can only be assigned to human staff members.',ephemeral:true});
-   if(!member.permissions.has(manage)&&!(s?.support_role_id&&member.roles.cache.has(s.support_role_id)))return i.reply({content:'Choose a member of the configured support team.',ephemeral:true});
-   if(!svc.assign(t.ticket_id,i.guildId,member.id,i.user.id))return i.reply({content:'Could not assign this ticket. It may already be closed.',ephemeral:true});
-   return i.reply({content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'>.'});
+   if(!member)return i.editReply({content:'Choose a member who is currently in this server.'});
+   if(member.user.bot)return i.editReply({content:'Tickets can only be assigned to human staff members.'});
+   if(!member.permissions.has(manage)&&!(s?.support_role_id&&member.roles.cache.has(s.support_role_id)))return i.editReply({content:'Choose a member of the configured support team.'});
+   if(!svc.assign(t.ticket_id,i.guildId,member.id,i.user.id))return i.editReply({content:'Could not assign this ticket. It may already be closed.'});
+   void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'> by <@'+i.user.id+'>.'});
+   return i.editReply({content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'>.'});
   }
   if(sub==='priority'){
    if(!staff)return i.reply({content:'Only support staff can change priority.',ephemeral:true});
@@ -92,21 +94,21 @@ export default {
    return i.editReply({content:'Ticket #'+t.ticket_id+' reopened.'});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' reopened by <@'+i.user.id+'>.'});
   }
-  const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);if(!guildMember)return i.reply({content:'Choose a member who is currently in this server.',ephemeral:true});
+  const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});await i.deferReply({ephemeral:true});const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);if(!guildMember)return i.editReply({content:'Choose a member who is currently in this server.'});
   if(sub==='add'){
-   if(svc.hasMember(t.ticket_id,i.guildId,user.id))return i.reply({content:'This member is already a ticket participant.',ephemeral:true});
-   if(i.channel.permissionOverwrites.cache.has(user.id))return i.reply({content:'This member already has a custom channel permission overwrite. Review it manually before adding them as a participant; DEMON will not overwrite existing custom permissions.',ephemeral:true});
+   if(svc.hasMember(t.ticket_id,i.guildId,user.id))return i.editReply({content:'This member is already a ticket participant.'});
+   if(i.channel.permissionOverwrites.cache.has(user.id))return i.editReply({content:'This member already has a custom channel permission overwrite. Review it manually before adding them as a participant; DEMON will not overwrite existing custom permissions.'});
    try{await i.channel.permissionOverwrites.edit(user.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});}
-   catch{return i.reply({content:'Could not grant channel access. Check DEMON permissions; no participant record was saved.',ephemeral:true});}
+   catch{return i.editReply({content:'Could not grant channel access. Check DEMON permissions; no participant record was saved.'});}
    try{if(!svc.addMember(t.ticket_id,i.guildId,user.id,i.user.id))throw new Error('Participant already exists');}
-   catch{await i.channel.permissionOverwrites.delete(user.id).catch(()=>{});return i.reply({content:'Could not save the participant record. The new channel overwrite was rolled back; please verify permissions.',ephemeral:true});}
-   return i.reply({content:'Added <@'+user.id+'> to ticket #'+t.ticket_id+'.'});
+   catch{await clearTicketParticipantAccess(i.channel,user.id);return i.editReply({content:'Could not save the participant record. Ticket access permissions were rolled back where possible; please verify permissions.'});}
+   return i.editReply({content:'Added <@'+user.id+'> to ticket #'+t.ticket_id+'.'});
   }
-  if(user.id===t.opener_id)return i.reply({content:'The ticket opener cannot be removed.',ephemeral:true});
-  if(!svc.hasMember(t.ticket_id,i.guildId,user.id))return i.reply({content:'This member is not a registered ticket participant. DEMON will not delete unrelated channel permissions.',ephemeral:true});
-  if(!await clearTicketParticipantAccess(i.channel,user.id))return i.reply({content:'Could not remove ticket access. Check DEMON permissions; participant record was kept.',ephemeral:true});
+  if(user.id===t.opener_id)return i.editReply({content:'The ticket opener cannot be removed.'});
+  if(!svc.hasMember(t.ticket_id,i.guildId,user.id))return i.editReply({content:'This member is not a registered ticket participant. DEMON will not delete unrelated channel permissions.'});
+  if(!await clearTicketParticipantAccess(i.channel,user.id))return i.editReply({content:'Could not remove ticket access. Check DEMON permissions; participant record was kept.'});
   try{svc.removeMember(t.ticket_id,i.guildId,user.id);}
   catch{return i.reply({content:'Channel access was removed, but the participant record could not be updated. Please retry or review ticket data.',ephemeral:true});}
-  return i.reply({content:'Removed <@'+user.id+'> from ticket #'+t.ticket_id+'.'});
+  return i.editReply({content:'Removed <@'+user.id+'> from ticket #'+t.ticket_id+'.'});
  }
 };
