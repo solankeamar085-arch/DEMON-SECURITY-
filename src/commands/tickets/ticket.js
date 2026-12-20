@@ -15,6 +15,7 @@ export default {
  .addSubcommand(s=>s.setName('add').setDescription('Add a member to this ticket.').addUserOption(o=>o.setName('member').setDescription('Member to add').setRequired(true)))
  .addSubcommand(s=>s.setName('remove').setDescription('Remove a member from this ticket.').addUserOption(o=>o.setName('member').setDescription('Member to remove').setRequired(true)))
  .addSubcommand(s=>s.setName('assign').setDescription('Assign this ticket to a support member.').addUserOption(o=>o.setName('member').setDescription('Staff member').setRequired(true)))
+ .addSubcommand(s=>s.setName('unassign').setDescription('Remove the current staff assignment from this ticket.'))
  .addSubcommand(s=>s.setName('priority').setDescription('Set ticket priority.').addStringOption(o=>o.setName('level').setDescription('Priority level').setRequired(true).addChoices({name:'Low',value:'low'},{name:'Normal',value:'normal'},{name:'High',value:'high'},{name:'Urgent',value:'urgent'})))
  .addSubcommand(s=>s.setName('category').setDescription('Set the ticket category label.').addStringOption(o=>o.setName('name').setDescription('Category key (general, billing, report, technical)').setRequired(true).addChoices({name:'General',value:'general'},{name:'Billing',value:'billing'},{name:'Report',value:'report'},{name:'Technical',value:'technical'})))
  .addSubcommand(s=>s.setName('transcript').setDescription('Export this ticket transcript to the archive channel.')) ,
@@ -53,6 +54,13 @@ export default {
    if(!svc.assign(t.ticket_id,i.guildId,member.id,i.user.id))return i.editReply({content:'Could not assign this ticket. It may already be closed.'});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'> by <@'+i.user.id+'>.'});
    return i.editReply({content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'>.'});
+  }
+  if(sub==='unassign'){
+   if(!staff)return i.reply({content:'Only support staff can unassign tickets.',ephemeral:true});
+   if(t.status!=='open')return i.reply({content:'Only open tickets can be unassigned.',ephemeral:true});
+   if(!svc.unassign(t.ticket_id,i.guildId,i.user.id))return i.reply({content:'This ticket has no active assignment, or its state changed. Refresh the ticket and try again.',ephemeral:true});
+   void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' unassigned by <@'+i.user.id+'>.'});
+   return i.reply({content:'Ticket #'+t.ticket_id+' is now unassigned.'});
   }
   if(sub==='priority'){
    if(!staff)return i.reply({content:'Only support staff can change priority.',ephemeral:true});
