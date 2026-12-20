@@ -70,9 +70,9 @@ export default {
    const question=i.options.getString('question',true),options=i.options.getString('options',true).split(';').map(x=>x.trim()).filter(Boolean);
    if(options.length<2||options.length>5||options.some(x=>x.length>80)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return i.reply({content:'Provide 2–5 unique options separated by semicolons; each must be 1–80 characters.',ephemeral:true});
    const hours=i.options.getInteger('duration'),endsAt=hours?new Date(Date.now()+hours*3600000).toISOString():null;
-   const row=svc.createPoll({guildId:i.guildId,channelId:i.channelId,creatorId:i.user.id,question,options,endsAt});
    const pollPerms=i.channel.permissionsFor(await i.guild.members.fetchMe());
    if(!pollPerms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in this channel to publish polls.',ephemeral:true});
+   const row=svc.createPoll({guildId:i.guildId,channelId:i.channelId,creatorId:i.user.id,question,options,endsAt});
    const sent=await i.channel.send(buildPollPayload(row));
    client.database.prepare('UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=?').run(sent.id,row.poll_id,i.guildId);
    return i.reply({content:'Poll #'+row.poll_id+' published here.',ephemeral:true});
