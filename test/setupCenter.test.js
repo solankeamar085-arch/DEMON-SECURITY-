@@ -220,3 +220,57 @@ test('welcome setup channel selector and message modal persist per-guild setting
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('Anti-Nuke and Anti-Raid setup modals save validated guild thresholds', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-security-panel-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '30000000000000001';
+  const actorId = '20000000000000001';
+  const client = { database: db };
+  const base = {
+    user: { id: actorId },
+    guild: { id: guildId, ownerId: actorId, name: 'Test Server' },
+    guildId,
+    memberPermissions: { has: () => false },
+    inGuild: () => true,
+    isModalSubmit: () => true,
+    isButton: () => false,
+    isStringSelectMenu: () => false,
+    isRoleSelectMenu: () => false,
+    isChannelSelectMenu: () => false
+  };
+  try {
+    const values = { threshold: '6', window: '12', age: '72' };
+    let saved = false;
+    const nuke = {
+      ...base, customId: 'demon:setup:security-modal:anti_nuke',
+      fields: { getTextInputValue: key => values[key] },
+      reply: async payload => { saved = /Settings saved/.test(payload.content); }
+    };
+    await handleSetupInteraction(nuke, client);
+    assert.equal(saved, true);
+    assert.deepEqual(createSecurityService(db).getNukeConfig(guildId), { threshold: 6, windowSeconds: 12 });
+
+    saved = false;
+    const raid = {
+      ...base, customId: 'demon:setup:security-modal:anti_raid',
+      fields: { getTextInputValue: key => values[key] },
+      reply: async payload => { saved = /Settings saved/.test(payload.content); }
+    };
+    await handleSetupInteraction(raid, client);
+    assert.equal(saved, true);
+    assert.deepEqual(createSecurityService(db).getRaidConfig(guildId), { threshold: 6, windowSeconds: 12, minAccountAgeHours: 72 });
+
+    const invalid = {
+      ...base, customId: 'demon:setup:security-modal:anti_nuke',
+      fields: { getTextInputValue: key => key === 'threshold' ? '99' : '12' },
+      reply: async payload => { saved = /not saved/.test(payload.content); }
+    };
+    await handleSetupInteraction(invalid, client);
+    assert.equal(saved, true);
+    assert.deepEqual(createSecurityService(db).getNukeConfig(guildId), { threshold: 6, windowSeconds: 12 });
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
