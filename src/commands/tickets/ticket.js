@@ -97,8 +97,8 @@ export default {
   }
   if(user.id===t.opener_id)return i.reply({content:'The ticket opener cannot be removed.',ephemeral:true});
   if(!svc.hasMember(t.ticket_id,i.guildId,user.id))return i.reply({content:'This member is not a registered ticket participant. DEMON will not delete unrelated channel permissions.',ephemeral:true});
-  try{await i.channel.permissionOverwrites.delete(user.id);}
-  catch{return i.reply({content:'Could not remove channel access. Check DEMON permissions; participant record was kept.',ephemeral:true});}
+  if(i.channel.permissionOverwrites.cache.has(user.id)){try{await i.channel.permissionOverwrites.delete(user.id);}
+  catch{return i.reply({content:'Could not remove channel access. Check DEMON permissions; participant record was kept.',ephemeral:true});}}
   try{svc.removeMember(t.ticket_id,i.guildId,user.id);}
   catch{return i.reply({content:'Channel access was removed, but the participant record could not be updated. Please retry or review ticket data.',ephemeral:true});}
   return i.reply({content:'Removed <@'+user.id+'> from ticket #'+t.ticket_id+'.'});
