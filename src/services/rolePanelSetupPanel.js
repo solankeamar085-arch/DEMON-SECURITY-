@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType, RoleSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
-import { createRolePanelService, buildRolePanelMessage, isSelfAssignableRole, deletePublishedRolePanelMessage } from './rolePanels.js';
+import { createRolePanelService, buildRolePanelMessage, isSelfAssignableRole, canManageRoleTarget, deletePublishedRolePanelMessage } from './rolePanels.js';
 const P='demon:rolepanelsetup:', MANAGE=PermissionsBitField.Flags.ManageRoles;
 const CH=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks];
 const drafts=new Map();
@@ -58,9 +58,9 @@ export async function handleRolePanelSetupPanel(i,client){
  if(!i.inGuild()||!i.memberPermissions?.has(MANAGE)){const p={content:'You need Manage Roles permission to use Role Panel setup.',ephemeral:true};return i.deferred||i.replied?i.followUp(p):i.reply(p);}
  const service=createRolePanelService(client.database),idFrom=prefix=>i.customId.slice((P+prefix).length);
  if(i.isRoleSelectMenu()&&i.customId===P+'roles'){
-  await i.guild.roles.fetch();const bot=await i.guild.members.fetchMe();
+  await i.guild.roles.fetch();const [bot,actor]=await Promise.all([i.guild.members.fetchMe(),i.guild.members.fetch(i.user.id)]);
   const selected=i.values.map(id=>i.guild.roles.cache.get(id)).filter(Boolean);
-  const invalid=selected.filter(role=>!isSelfAssignableRole(role,bot,client.database));
+  const invalid=selected.filter(role=>!canManageRoleTarget(role,actor)||!isSelfAssignableRole(role,bot,client.database));
   if(invalid.length)return i.update(overview(i,client,'These roles are not safe for self-assignment: '+invalid.map(r=>r.name).join(', ')+'. Choose different roles.'));
   drafts.set(key(i),{roleIds:selected.map(r=>r.id)});
   return i.update(overview(i,client,'Selected roles: '+selected.map(r=>r.name).join(', ')));
@@ -71,8 +71,8 @@ export async function handleRolePanelSetupPanel(i,client){
  }
  if(i.isModalSubmit()&&i.customId===P+'create-modal'){
   const draft=drafts.get(key(i));if(!draft?.roleIds?.length)return i.reply({content:'Your role selection expired. Reopen /rolepanel setup and select roles again.',ephemeral:true});
-  await i.guild.roles.fetch();const bot=await i.guild.members.fetchMe();
-  const roles=draft.roleIds.map(id=>i.guild.roles.cache.get(id)).filter(role=>isSelfAssignableRole(role,bot,client.database));
+  await i.guild.roles.fetch();const [bot,actor]=await Promise.all([i.guild.members.fetchMe(),i.guild.members.fetch(i.user.id)]);
+  const roles=draft.roleIds.map(id=>i.guild.roles.cache.get(id)).filter(role=>canManageRoleTarget(role,actor)&&isSelfAssignableRole(role,bot,client.database));
   if(!roles.length)return i.reply({content:'None of the selected roles are still eligible. Please select roles again.',ephemeral:true});
   const id=service.create({guildId:i.guildId,title:i.fields.getTextInputValue('title'),description:i.fields.getTextInputValue('description'),creatorId:i.user.id,roles:roles.map(role=>({roleId:role.id,label:role.name}))});
   drafts.delete(key(i));return i.reply({content:'Role Panel draft created successfully. Open /rolepanel setup to publish or edit it. Panel ID: \x60'+id+'\x60',ephemeral:true});
@@ -86,8 +86,8 @@ export async function handleRolePanelSetupPanel(i,client){
  }
  if(i.isRoleSelectMenu()&&i.customId.startsWith(P+'roles-edit:')){
   const id=idFrom('roles-edit:'),current=service.get(id,i.guildId);if(!current)return i.reply({content:'Panel not found in this server.',ephemeral:true});
-  await i.guild.roles.fetch();const bot=await i.guild.members.fetchMe();const selected=i.values.map(roleId=>i.guild.roles.cache.get(roleId)).filter(Boolean);
-  const invalid=selected.filter(role=>!isSelfAssignableRole(role,bot,client.database));
+  await i.guild.roles.fetch();const [bot,actor]=await Promise.all([i.guild.members.fetchMe(),i.guild.members.fetch(i.user.id)]);const selected=i.values.map(roleId=>i.guild.roles.cache.get(roleId)).filter(Boolean);
+  const invalid=selected.filter(role=>!canManageRoleTarget(role,actor)||!isSelfAssignableRole(role,bot,client.database));
   if(selected.length!==i.values.length||invalid.length)return i.update({content:'One or more selected roles are unavailable or unsafe. No changes were saved.',embeds:[],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'back').setLabel('Back').setStyle(ButtonStyle.Secondary))]});
   if(!service.updateRoles(id,i.guildId,selected.map(role=>({roleId:role.id,label:role.name}))))return i.update({content:'Panel not found. No changes were saved.',embeds:[],components:[]});
   const updated=service.get(id,i.guildId);let published=false;
