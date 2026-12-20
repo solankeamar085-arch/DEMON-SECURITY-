@@ -61,7 +61,12 @@ test('AutoMod still filters messages that begin with the configured command pref
  const member={roles:{cache:{map(){return [];}}}};
  let deleted=false;
  const message={
-  guild:{id:guildId,members:{me:{permissionsIn(){return {has(flag){return flag===PermissionsBitField.Flags.ManageMessages;}};}};}},
+  guild:{
+   id:guildId,
+   members:{me:{permissionsIn(){
+    return {has(flag){return flag===PermissionsBitField.Flags.ManageMessages;}};
+   }}}
+  },
   author:{id:userId,bot:false},webhookId:null,system:false,
   content:'d!hello discord.gg/exampleInvite',channelId:'70000000000000001',id:'80000000000000001',
   member,mentions:{users:new Map(),roles:new Map()},
