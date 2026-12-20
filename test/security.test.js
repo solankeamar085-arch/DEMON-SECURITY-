@@ -1127,6 +1127,45 @@ test('security rolling windows discard future-dated entries after a clock rollba
   ]);
 });
 
+test('anti-nuke listener emits a fresh alert after clock rollback clears its cooldown', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-clock-rollback-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 100_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    const emitAudit = (action, targetId) => client.emit(Events.GuildAuditLogEntryCreate, {
+      action, executorId: actorId, targetId
+    }, { id: guildId });
+
+    emitAudit(AuditLogEvent.ChannelDelete, '60000000000000001');
+    emitAudit(AuditLogEvent.RoleDelete, '60000000000000002');
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity').length, 1);
+
+    now = 90_000;
+    emitAudit(AuditLogEvent.MemberBanAdd, '60000000000000003');
+    emitAudit(AuditLogEvent.ChannelCreate, '60000000000000004');
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity');
+    assert.equal(incidents.length, 2);
+    assert.equal(JSON.parse(incidents[0].details_json).actionsInWindow, 2);
+    assert.equal(JSON.parse(incidents[1].details_json).actionsInWindow, 2);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('security alert cooldowns recover after a system clock rollback', () => {
   assert.equal(cooldownElapsed(10_000, undefined, 60_000), true);
   assert.equal(cooldownElapsed(20_000, 10_000, 60_000), false);
