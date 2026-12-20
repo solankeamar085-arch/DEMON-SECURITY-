@@ -205,18 +205,56 @@ export async function handleTicketInteraction(i,client) {
 export async function buildTicketTranscript(channel) {
  const collected=[];
  let before;
+ let hitMessageLimit=false;
  for(let page=0;page<5;page++){
   const batch=await channel.messages.fetch({limit:100,...(before?{before}:{})});
   if(!batch)throw new Error('Discord returned no message page while building the transcript.');
   collected.push(...batch.values());
   if(batch.size<100)break;
-  before=batch.last()?.id;
-  if(page===4)collected.push({createdTimestamp:Date.now(),author:{tag:'DEMON',id:'system'},cleanContent:'[Transcript limited to the latest 500 messages.]',attachments:new Map()});
+  const nextBefore=batch.last()?.id;
+  if(!nextBefore||nextBefore===before)throw new Error('Discord message pagination did not advance while building the transcript.');
+  before=nextBefore;
+  if(page===4)hitMessageLimit=true;
  }
  if(!collected.length)return 'Transcript unavailable or empty.';
- return collected.sort((a,b)=>a.createdTimestamp-b.createdTimestamp).map(m=>{
-  const files=[...m.attachments.values()].map(a=>a.url).join(' ');
-  const body=m.cleanContent||'';
-  return '['+new Date(m.createdTimestamp).toISOString()+'] '+m.author.tag+' ('+m.author.id+'): '+(body||'[no text content]')+(files?'\nAttachments: '+files:'');
- }).join('\n').slice(0,180000);
+ const maxBytes=180000;
+ const parts=[];
+ let usedBytes=0;
+ let truncated=hitMessageLimit;
+ const append=(value)=>{
+  const text=String(value);
+  const remaining=maxBytes-usedBytes;
+  if(remaining<=0){truncated=true;return false;}
+  const total=Buffer.byteLength(text,'utf8');
+  if(total<=remaining){parts.push(text);usedBytes+=total;return true;}
+  let chunk='';
+  let chunkBytes=0;
+  for(const character of text){
+   const size=Buffer.byteLength(character,'utf8');
+   if(chunkBytes+size>remaining)break;
+   chunk+=character;
+   chunkBytes+=size;
+  }
+  if(chunk)parts.push(chunk);
+  usedBytes+=chunkBytes;
+  truncated=true;
+  return false;
+ };
+ const messages=collected.sort((a,b)=>(a.createdTimestamp||0)-(b.createdTimestamp||0));
+ for(const message of messages){
+  const timestamp=Number.isFinite(message.createdTimestamp)?new Date(message.createdTimestamp).toISOString():'Unknown time';
+  const authorTag=message.author?.tag||message.author?.username||'Unknown user';
+  const authorId=message.author?.id||'unknown';
+  const body=message.cleanContent||'[no text content]';
+  const attachmentUrls=[...(message.attachments?.values?.()||[])].map(item=>item.url).filter(Boolean);
+  const line='['+timestamp+'] '+authorTag+' ('+authorId+'): '+body+(attachmentUrls.length?'\\nAttachments: '+attachmentUrls.join(' '):'')+'\\n';
+  if(!append(line))break;
+ }
+ if(truncated){
+  const notice='\\n[Transcript truncated to stay within the 180,000-byte export limit'+(hitMessageLimit?'; only the latest 500 messages were fetched':'')+'.]';
+  const noticeBytes=Buffer.byteLength(notice,'utf8');
+  while(parts.length&&usedBytes+noticeBytes>maxBytes){const last=parts.pop();usedBytes-=Buffer.byteLength(last,'utf8');}
+  if(noticeBytes<=maxBytes-usedBytes)parts.push(notice);
+ }
+ return parts.join('');
 }
