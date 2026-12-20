@@ -61,7 +61,7 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
-  if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:setup:')) {
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isRoleSelectMenu()) && interaction.customId.startsWith('demon:setup:')) {
     try { await handleSetupInteraction(interaction, client); }
     catch (error) {
       logger.error('Setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
