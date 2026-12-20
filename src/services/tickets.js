@@ -52,6 +52,15 @@ export async function restoreTicketAccessOverwrite(channel,userId,snapshot) {
  } catch { return false; }
 }
 
+
+export async function restoreTicketAccessSnapshots(channel,snapshots) {
+ let restored=true;
+ for(const [userId,snapshot] of snapshots) {
+  if(!await restoreTicketAccessOverwrite(channel,userId,snapshot)) restored=false;
+ }
+ return restored;
+}
+
 export async function clearTicketParticipantAccess(channel, userId) {
   try {
     await channel.permissionOverwrites.edit(userId, {
