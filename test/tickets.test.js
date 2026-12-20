@@ -262,6 +262,28 @@ test('support role migration updates private transcript archive visibility witho
  assert.equal(cache.get('new').allow.has(flags.SendMessages),false);
 });
 
+test('clearing support role removes its permissions from existing tickets and transcript archive',async()=>{
+ const ticket=makeSupportRoleMigrationChannel();
+ const flags=PermissionsBitField.Flags;
+ const archiveCache=new Map([
+  ['everyone',{type:0,allow:new Set(),deny:new Set([flags.ViewChannel])}],
+  ['old',{type:0,allow:new Set([flags.ViewChannel]),deny:new Set()}],
+  ['bot',{type:1,allow:new Set([flags.ViewChannel]),deny:new Set()}]
+ ]);
+ const archive={guild:{id:'g1'},permissionOverwrites:{cache:archiveCache,edit:async(roleId,patch)=>{
+  const overwrite=archiveCache.get(roleId);
+  for(const [name,value] of Object.entries(patch)){const flag=flags[name];overwrite.allow.delete(flag);overwrite.deny.delete(flag);if(value===true)overwrite.allow.add(flag);else if(value===false)overwrite.deny.add(flag);}
+ },delete:async roleId=>archiveCache.delete(roleId)}};
+ const guild={id:'g1',roles:{everyone:{id:'everyone'}},members:{fetchMe:async()=>({id:'bot'})},channels:{fetch:async id=>id==='archive'?archive:ticket}};
+ let saved=false;
+ const service={listAll:()=>[{channel_id:'ticket-1'}],getSettings:()=>({transcript_channel_id:'archive'})};
+ const result=await migrateTicketSupportRoleAccess(guild,service,'old',null,()=>{saved=true;});
+ assert.equal(result.ok,true);assert.equal(saved,true);assert.equal(result.changed,2);
+ assert.equal(ticket.permissionOverwrites.cache.get('old').allow.has(flags.ViewChannel),false);
+ assert.equal(ticket.permissionOverwrites.cache.get('old').allow.has(flags.SendMessages),false);
+ assert.equal(archiveCache.get('old').allow.has(flags.ViewChannel),false);
+});
+
 test('support role migration refuses to overwrite an existing custom permission for the new role',async()=>{
  const channel=makeSupportRoleMigrationChannel({customNew:true});
  const result=await migrateTicketSupportRoleAccess({id:'g1',channels:{fetch:async()=>channel}},{listAll:()=>[{channel_id:'ticket-1'}]},'old','new',()=>{throw new Error('must not save');});
