@@ -9,7 +9,7 @@ const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
 
 const EXPECTED_CATEGORIES = [
   'backup', 'community', 'embeds', 'general', 'moderation', 'roles',
-  'rules', 'security', 'setup', 'ticket', 'logs', 'utility', 'verification', 'welcome',
+  'rules', 'scan', 'security', 'setup', 'ticket', 'logs', 'utility', 'verification', 'welcome',
   'automod', 'fix', 'antinuke', 'antiraid', 'antibot', 'antispam', 'antilink', 'antiphishing', 'antiwebhook', 'antieveryone', 'antimassmention', 'antialt'
 ].sort();
 
@@ -22,13 +22,14 @@ test('all legacy modules are preserved behind category slash commands', async ()
     assert.deepEqual([...client.commands.keys()].sort(), EXPECTED_CATEGORIES);
     assert.equal(client.commands.size, EXPECTED_CATEGORIES.length);
     assert.ok(client.commands.has('ticket'), 'ticket setup must be exposed as /ticket');
+    assert.ok(client.commands.has('scan'), 'scan must be exposed as a standalone /scan command');
     assert.ok(client.commands.has('automod'), 'AutoMod must have its own /automod root command');
     assert.ok(client.commands.get('moderation').data.toJSON().options.some(option => option.name === 'setup'), '/moderation setup must be available');
     assert.equal(client.legacyCommands.size, 57);
     assert.equal(typeof handlePrefixMessage, 'function');
     for (const category of EXPECTED_CATEGORIES) {
       assert.ok(client.commands.has(category), 'missing category: ' + category);
-      if (category === 'setup' || category === 'fix') {
+      if (category === 'setup' || category === 'fix' || category === 'scan') {
         assert.equal(client.commands.get(category).data.toJSON().options.length, 0, 'setup must open the interactive panel without slash subcommands');
       } else {
         assert.ok(client.commands.get(category).data.toJSON().options.length > 0, 'empty category: ' + category);
