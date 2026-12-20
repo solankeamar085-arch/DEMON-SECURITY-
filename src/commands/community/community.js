@@ -1,6 +1,7 @@
 import {SlashCommandBuilder,PermissionsBitField,ChannelType} from 'discord.js';
 import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../../services/community.js';
 import {buildCommunitySetupPanel} from '../../services/communitySetupPanel.js';
+import {hasGuildPermission} from '../../services/access.js';
 const manage=PermissionsBitField.Flags.ManageGuild;
 export default {
  category:'community',
@@ -26,7 +27,7 @@ export default {
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   const svc=createCommunityService(client.database),sub=i.options.getSubcommand();
   if(sub==='setup'){
-   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
+   if(!hasGuildPermission(i.member,manage,client.database))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
    return i.reply(buildCommunitySetupPanel(i,client));
   }
   if(sub==='suggestion-setup'){
