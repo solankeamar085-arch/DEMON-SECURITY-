@@ -1,7 +1,9 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder } from 'discord.js';
+import { createHash } from 'node:crypto';
 import { createReactionRoleService } from './reactionRoles.js';
 const PREFIX='demon:reactionrolesetup:';
 const MANAGE=PermissionsBitField.Flags.ManageRoles;
+const fingerprint=row=>createHash('sha256').update(row.message_id+'|'+row.emoji_key).digest('hex').slice(0,12);
 function build(i,client,notice='',selectedIndex=null){
  const rows=createReactionRoleService(client.database).list(i.guildId);
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • ReactionRole Control Center')
@@ -16,7 +18,7 @@ function build(i,client,notice='',selectedIndex=null){
  const components=[];
  if(options.length)components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(PREFIX+'select').setPlaceholder('Select a reaction-role mapping').addOptions(options)));
  components.push(new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(selectedIndex!==null?PREFIX+'remove:'+selectedIndex:PREFIX+'remove').setLabel('Remove selected mapping').setStyle(ButtonStyle.Danger).setDisabled(selectedIndex===null),
+  new ButtonBuilder().setCustomId(selectedIndex!==null?PREFIX+'remove:'+selectedIndex+':'+fingerprint(rows[selectedIndex]):PREFIX+'remove').setLabel('Remove selected mapping').setStyle(ButtonStyle.Danger).setDisabled(selectedIndex===null),
   new ButtonBuilder().setCustomId(PREFIX+'refresh').setLabel('Refresh').setStyle(ButtonStyle.Secondary)
  ));
  return {embeds:[embed],components,ephemeral:true};
