@@ -9,14 +9,14 @@ import { createRoleService } from './roles.js';
 const PREFIX='demon:verifysetup:';
 const MANAGE=PermissionsBitField.Flags.ManageRoles;
 const val=value=>value||'none';
-const customId=(action,channel,verified,unverified,log)=>PREFIX+[action,val(channel),val(verified),val(unverified),val(log)].join(':');
+const customId=(action,channel,verified)=>PREFIX+[action,val(channel),val(verified)].join(':');
 
 function panelPayload(i,client,state={}){
  const service=createRulesVerificationService(client.database),cfg=service.getVerification(i.guildId);
  const channel=state.channel??cfg?.channel_id??'none';
  const verified=state.verified??cfg?.verified_role_id??'none';
- const unverified=state.unverified??cfg?.unverified_role_id??'none';
- const log=state.log??cfg?.log_channel_id??'none';
+ const unverified=cfg?.unverified_role_id??'none';
+ const log=cfg?.log_channel_id??'none';
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Verification Control Center')
   .setDescription('Select the verification channel and verified role, then publish the button panel. Optional unverified role and log channel can also be selected.')
   .addFields(
@@ -29,23 +29,23 @@ function panelPayload(i,client,state={}){
    {name:'Banner',value:cfg?.banner_url?'Configured':'Not configured'}
   ).setFooter({text:i.guild.name+' • Manage Roles permission required.'});
  const row1=new ActionRowBuilder().addComponents(
-  new ChannelSelectMenuBuilder().setCustomId(customId('channel',channel,verified,unverified,log)).setPlaceholder('Select verification channel').setChannelTypes(ChannelType.GuildText)
+  new ChannelSelectMenuBuilder().setCustomId(customId('channel',channel,verified)).setPlaceholder('Select verification channel').setChannelTypes(ChannelType.GuildText)
  );
  const row2=new ActionRowBuilder().addComponents(
-  new RoleSelectMenuBuilder().setCustomId(customId('verified',channel,verified,unverified,log)).setPlaceholder('Select verified role').setMinValues(1).setMaxValues(1)
+  new RoleSelectMenuBuilder().setCustomId(customId('verified',channel,verified)).setPlaceholder('Select verified role').setMinValues(1).setMaxValues(1)
  );
  const row3=new ActionRowBuilder().addComponents(
-  new RoleSelectMenuBuilder().setCustomId(customId('unverified',channel,verified,unverified,log)).setPlaceholder('Optional: select unverified role').setMinValues(1).setMaxValues(1)
+  new RoleSelectMenuBuilder().setCustomId(customId('unverified',channel,verified)).setPlaceholder('Optional: select unverified role').setMinValues(1).setMaxValues(1)
  );
  const row4=new ActionRowBuilder().addComponents(
-  new ChannelSelectMenuBuilder().setCustomId(customId('log',channel,verified,unverified,log)).setPlaceholder('Optional: select verification log channel').setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement)
+  new ChannelSelectMenuBuilder().setCustomId(customId('log',channel,verified)).setPlaceholder('Optional: select verification log channel').setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement)
  );
  const row5=new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(customId('publish',channel,verified,unverified,log)).setLabel(cfg?'Save & Publish':'Publish Verification').setStyle(ButtonStyle.Success).setDisabled(channel==='none'||verified==='none'),
-  new ButtonBuilder().setCustomId(customId('toggle',channel,verified,unverified,log)).setLabel(cfg?.enabled?'Disable':'Enable').setStyle(cfg?.enabled?ButtonStyle.Danger:ButtonStyle.Secondary).setDisabled(!cfg),
-  new ButtonBuilder().setCustomId(customId('message',channel,verified,unverified,log)).setLabel('Edit Message').setStyle(ButtonStyle.Primary).setDisabled(!cfg),
-  new ButtonBuilder().setCustomId(customId('banner',channel,verified,unverified,log)).setLabel('Set Banner URL').setStyle(ButtonStyle.Secondary).setDisabled(!cfg),
-  new ButtonBuilder().setCustomId(customId('clear-banner',channel,verified,unverified,log)).setLabel('Clear Banner').setStyle(ButtonStyle.Secondary).setDisabled(!cfg?.banner_url)
+  new ButtonBuilder().setCustomId(customId('publish',channel,verified)).setLabel(cfg?'Save & Publish':'Publish Verification').setStyle(ButtonStyle.Success).setDisabled(channel==='none'||verified==='none'),
+  new ButtonBuilder().setCustomId(customId('toggle',channel,verified)).setLabel(cfg?.enabled?'Disable':'Enable').setStyle(cfg?.enabled?ButtonStyle.Danger:ButtonStyle.Secondary).setDisabled(!cfg),
+  new ButtonBuilder().setCustomId(customId('message',channel,verified)).setLabel('Edit Message').setStyle(ButtonStyle.Primary).setDisabled(!cfg),
+  new ButtonBuilder().setCustomId(customId('banner',channel,verified)).setLabel('Set Banner URL').setStyle(ButtonStyle.Secondary).setDisabled(!cfg),
+  new ButtonBuilder().setCustomId(customId('clear-banner',channel,verified)).setLabel('Clear Banner').setStyle(ButtonStyle.Secondary).setDisabled(!cfg?.banner_url)
  );
  return {embeds:[embed],components:[row1,row2,row3,row4,row5],ephemeral:true};
 }
@@ -67,22 +67,34 @@ export async function handleVerificationSetupPanel(i,client){
   return i.reply(payload);
  }
  const service=createRulesVerificationService(client.database);
- const [, , action, channelId, verifiedId, unverifiedId, logId]=i.customId.split(':');
- const state={channel:channelId,verified:verifiedId,unverified:unverifiedId,log:logId};
+ const [, , action, channelId, verifiedId]=i.customId.split(':');
+ const state={channel:channelId,verified:verifiedId};
  if(i.isChannelSelectMenu()){
   const selected=await i.guild.channels.fetch(i.values[0]).catch(()=>null);
   if(!selected||selected.guild?.id!==i.guildId)return i.reply({content:'Choose a channel from this server.',ephemeral:true});
   if(action==='channel'&&selected.type!==ChannelType.GuildText)return i.reply({content:'Verification requires a text channel.',ephemeral:true});
-  if(action==='log'&&![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(selected.type))return i.reply({content:'Choose a text or announcement channel for verification logs.',ephemeral:true});
-  state[action==='channel'?'channel':'log']=selected.id;
+  if(action==='log'){
+   if(![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(selected.type))return i.reply({content:'Choose a text or announcement channel for verification logs.',ephemeral:true});
+   const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the initial verification panel before setting an optional log channel.',ephemeral:true});
+   const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:selected.id,message:cfg.message,bannerUrl:cfg.banner_url,actorId:i.user.id});
+   if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
+   return i.update(panelPayload(i,client,state,'Verification log channel saved.'));
+  }
+  state.channel=selected.id;
   return i.update(panelPayload(i,client,state));
  }
  if(i.isRoleSelectMenu()){
   const role=await i.guild.roles.fetch(i.values[0]).catch(()=>null),bot=await i.guild.members.fetchMe();
   if(!role||role.id===i.guildId||role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'Choose a normal role below DEMON’s highest role.',ephemeral:true});
   if(action==='verified'&&createRoleService(client.database).isRoleProtected(i.guildId,role.id))return i.reply({content:'This role is protected and cannot be assigned by verification.',ephemeral:true});
-  if(action==='unverified'&&role.id===verifiedId)return i.reply({content:'Verified and unverified roles must be different.',ephemeral:true});
-  state[action==='verified'?'verified':'unverified']=role.id;
+  if(action==='unverified'){
+   const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the initial verification panel before setting an optional unverified role.',ephemeral:true});
+   if(role.id===cfg.verified_role_id)return i.reply({content:'Verified and unverified roles must be different.',ephemeral:true});
+   service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:role.id,logChannelId:cfg.log_channel_id,message:cfg.message,bannerUrl:cfg.banner_url,actorId:i.user.id});
+   if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
+   return i.update(panelPayload(i,client,state,'Unverified role saved.'));
+  }
+  state.verified=role.id;
   return i.update(panelPayload(i,client,state));
  }
  if(i.isModalSubmit()){
@@ -92,6 +104,7 @@ export async function handleVerificationSetupPanel(i,client){
    const message=i.fields.getTextInputValue('message').trim();
    if(!message)return i.reply({content:'Verification message cannot be empty.',ephemeral:true});
    const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:cfg.log_channel_id,message,bannerUrl:cfg.banner_url,actorId:i.user.id});
+   if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
    const result=await publish(i,client,updated);
    if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
    return i.update(panelPayload(i,client,state));
@@ -100,6 +113,7 @@ export async function handleVerificationSetupPanel(i,client){
    const raw=i.fields.getTextInputValue('banner_url').trim();let bannerUrl=null;
    if(raw){try{const parsed=new URL(raw);if(parsed.protocol!=='https:')throw new Error();bannerUrl=parsed.toString();}catch{return i.reply({content:'Enter a valid HTTPS image URL or leave it blank to clear.',ephemeral:true});}}
    const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:cfg.log_channel_id,message:cfg.message,bannerUrl,actorId:i.user.id});
+   if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
    const result=await publish(i,client,updated);
    if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
    return i.update(panelPayload(i,client,state));
@@ -115,10 +129,10 @@ export async function handleVerificationSetupPanel(i,client){
   if(!verified||verified.managed||verified.id===i.guildId||verified.position>=bot.roles.highest.position||createRoleService(client.database).isRoleProtected(i.guildId,verified.id))return i.reply({content:'Verified role is unavailable, protected or above DEMON’s highest role.',ephemeral:true});
   if(unverified&&(!unverified||unverified.managed||unverified.id===i.guildId||unverified.id===verified.id||unverified.position>=bot.roles.highest.position))return i.reply({content:'Unverified role must be a separate normal role below DEMON’s highest role.',ephemeral:true});
   const current=service.getVerification(i.guildId);
-  const cfg=service.saveVerification({guildId:i.guildId,channelId,verifiedRoleId:verified.id,unverifiedRoleId:unverified?.id,logChannelId:logId==='none'?null:logId,message:current?.message||'Press Verify below to receive access to the server.',bannerUrl:current?.banner_url||null,actorId:i.user.id});
+  const cfg=service.saveVerification({guildId:i.guildId,channelId,verifiedRoleId:verified.id,unverifiedRoleId:unverified?.id||current?.unverified_role_id,logChannelId:current?.log_channel_id||null,message:current?.message||'Press Verify below to receive access to the server.',bannerUrl:current?.banner_url||null,actorId:i.user.id});
   const result=await publish(i,client,cfg);
   if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
-  return i.update(panelPayload(i,client,{channel:cfg.channel_id,verified:cfg.verified_role_id,unverified:cfg.unverified_role_id,log:cfg.log_channel_id},'Verification panel published in '+result.channel.toString()+'.'));
+  return i.update(panelPayload(i,client,{channel:cfg.channel_id,verified:cfg.verified_role_id},'Verification panel published in '+result.channel.toString()+'.'));
  }
  if(action==='toggle'){
   const cfg=service.getVerification(i.guildId);
@@ -128,13 +142,13 @@ export async function handleVerificationSetupPanel(i,client){
  }
  if(action==='message'){
   const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the panel first.',ephemeral:true});
-  const modal=new ModalBuilder().setCustomId(customId('message-modal',channelId,verifiedId,unverifiedId,logId)).setTitle('Edit Verification Message');
+  const modal=new ModalBuilder().setCustomId(customId('message-modal',channelId,verifiedId)).setTitle('Edit Verification Message');
   const input=new TextInputBuilder().setCustomId('message').setLabel('Panel message').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1500).setValue(cfg.message||'');
   modal.addComponents(new ActionRowBuilder().addComponents(input));return i.showModal(modal);
  }
  if(action==='banner'){
   const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the panel first.',ephemeral:true});
-  const modal=new ModalBuilder().setCustomId(customId('banner-modal',channelId,verifiedId,unverifiedId,logId)).setTitle('Set Verification Banner');
+  const modal=new ModalBuilder().setCustomId(customId('banner-modal',channelId,verifiedId)).setTitle('Set Verification Banner');
   const input=new TextInputBuilder().setCustomId('banner_url').setLabel('HTTPS image URL (blank clears)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(1000).setValue(cfg.banner_url||'');
   modal.addComponents(new ActionRowBuilder().addComponents(input));return i.showModal(modal);
  }
