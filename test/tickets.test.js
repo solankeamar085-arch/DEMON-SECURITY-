@@ -793,3 +793,33 @@ test('ticket command exposes a separate unassign subcommand',()=>{
  const names=ticketCommand.data.options.map(option=>option.name);
  assert.ok(names.includes('unassign'));
 });
+
+
+test('ticket departure cleanup preserves participant record when Discord permission cleanup fails',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-departure-failure-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'guild-a',channelId:'ticket-channel',openerId:'opener'});
+  svc.addMember(ticket.ticket_id,'guild-a','departed','staff');
+  const channel={guild:{id:'guild-a'},permissionOverwrites:{edit:async()=>{throw new Error('Missing Manage Roles');}}};
+  const member={id:'departed',guild:{id:'guild-a',channels:{fetch:async()=>channel}}};
+  const result=await handleTicketMemberDeparture(member,{database:db,logger:{warn(){}}});
+  assert.deepEqual(result,{participantsRemoved:0,ownershipCleared:0,permissionFailures:1});
+  assert.deepEqual(svc.listMembers(ticket.ticket_id,'guild-a'),['departed']);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ticket departure cleanup removes participant records when their ticket channel no longer exists',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-departure-missing-channel-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'guild-a',channelId:'deleted-channel',openerId:'opener'});
+  svc.addMember(ticket.ticket_id,'guild-a','departed','staff');
+  const member={id:'departed',guild:{id:'guild-a',channels:{fetch:async()=>{throw Object.assign(new Error('Unknown Channel'),{code:10003});}}}};
+  const result=await handleTicketMemberDeparture(member,{database:db,logger:{warn(){}}});
+  assert.deepEqual(result,{participantsRemoved:1,ownershipCleared:0,permissionFailures:0});
+  assert.deepEqual(svc.listMembers(ticket.ticket_id,'guild-a'),[]);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
