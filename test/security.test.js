@@ -322,3 +322,55 @@ test('security control panel toggles only its selected guild module',async()=>{
     assert.equal(service.isEnabled('40000000000000001','anti_nuke'),false);
   } finally { db.close(); rmSync(directory,{recursive:true,force:true}); }
 });
+
+test('security channel whitelist is scoped by guild and detector and supports global message-channel entries', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const channel = '60000000000000001', otherGuild = '40000000000000001';
+    assert.equal(service.addChannelWhitelist(guild, channel, 'anti_link', actor), true);
+    assert.equal(service.addChannelWhitelist(guild, channel, 'anti_link', actor), false);
+    assert.equal(service.isChannelWhitelisted(guild, channel, 'anti_link'), true);
+    assert.equal(service.isChannelWhitelisted(guild, channel, 'anti_spam'), false);
+    assert.equal(service.isChannelWhitelisted(otherGuild, channel, 'anti_link'), false);
+    assert.equal(service.addChannelWhitelist(guild, '70000000000000001', 'all', actor), true);
+    assert.equal(service.isChannelWhitelisted(guild, '70000000000000001', 'anti_spam'), true);
+    assert.equal(service.listChannelWhitelist(guild, { moduleKey: 'anti_link' }).length, 1);
+    assert.equal(service.removeChannelWhitelist(guild, channel, 'anti_link', actor), true);
+    assert.equal(service.isChannelWhitelisted(guild, channel, 'anti_link'), false);
+    assert.throws(() => service.addChannelWhitelist(guild, channel, 'anti_nuke', actor), /message-detection/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('trusted channel skips only its selected message detector', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const trustedChannel = '60000000000000001', normalChannel = '70000000000000001';
+    service.setModule(guild, 'anti_link', true, actor);
+    service.addChannelWhitelist(guild, trustedChannel, 'anti_link', actor);
+    registerSecurityListeners(client);
+    const message = channelId => ({
+      guild: { id: guild }, guildId: guild, author: { id: actor, bot: false },
+      member: null, channelId, id: '80000000000000001', content: 'https://example.com',
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    client.emit(Events.MessageCreate, message(trustedChannel));
+    client.emit(Events.MessageCreate, message(normalChannel));
+    const links = service.listIncidents(guild, { status: 'all', limit: 10 }).filter(row => row.incident_type === 'link_posted');
+    assert.equal(links.length, 1);
+    assert.equal(JSON.parse(links[0].details_json).channelId, normalChannel);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
