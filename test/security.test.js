@@ -298,6 +298,12 @@ test('each security module has its own option-free setup launcher and isolated p
       const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
       assert.ok(ids.every(id=>id.startsWith('demon:securitypanel:'+commandName+':')),commandName+' controls must stay in their own panel');
       assert.ok(ids.includes('demon:securitypanel:'+commandName+':toggle'));
+      if (['antispam','antilink','antiphishing','antieveryone','antimassmention'].includes(commandName)) {
+        assert.ok(ids.includes('demon:securitypanel:'+commandName+':add-channel'), commandName+' must expose a scoped channel whitelist selector');
+        assert.equal(panel.components.length, 5, commandName+' channel whitelist must fit within Discord component row limits');
+      } else {
+        assert.ok(!ids.includes('demon:securitypanel:'+commandName+':add-channel'), commandName+' must not expose an irrelevant channel whitelist');
+      }
     }
   } finally { db.close(); rmSync(directory,{recursive:true,force:true}); }
 });
