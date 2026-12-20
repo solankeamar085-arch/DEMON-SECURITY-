@@ -58,7 +58,7 @@ test('AutoMod still filters messages that begin with the configured command pref
  const client=new EventEmitter();client.database=db;client.logger={error(){}};
  registerAutoModListeners(client);
  const guildId='20000000000000001',userId='30000000000000001';
- const member={roles:{cache:new Map()},};
+ const member={roles:{cache:{map(){return [];}}}};
  let deleted=false;
  const message={
   guild:{id:guildId,members:{me:{permissionsIn(){return {has(flag){return flag===PermissionsBitField.Flags.ManageMessages;}};}};}},
