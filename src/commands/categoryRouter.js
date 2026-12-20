@@ -8,7 +8,7 @@ const CATEGORY_MAP = {
   roles: ['autorole', 'permissions', 'reactionrole', 'role', 'rolepanel', 'staff', 'temprole'],
   community: ['community', 'giveaway', 'invites', 'starboard'],
   security: ['security', 'scan'],
-  general: ['botinfo', 'help', 'logs', 'ping', 'setup'],
+  general: ['botinfo', 'help', 'logs', 'ping', 'logs-setup'],
   welcome: ['welcome', 'goodbye'],
   utility: ['avatar', 'channelinfo', 'servericon', 'serverinfo', 'userinfo'],
   embeds: ['embed'],
