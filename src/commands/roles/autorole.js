@@ -1,12 +1,14 @@
 import { SlashCommandBuilder, PermissionsBitField } from 'discord.js';
 import { createAutoRoleService } from '../../services/autoRoles.js';
 import { isSelfAssignableRole } from '../../services/rolePanels.js';
+import { buildAutoRoleSetupPanel } from '../../services/autoRoleSetupPanel.js';
 
 const MANAGE = PermissionsBitField.Flags.ManageRoles;
 
 export default {
   category: 'roles',
   data: new SlashCommandBuilder().setName('autorole').setDescription('Configure the automatic role for new members.')
+    .addSubcommand(s => s.setName('setup').setDescription('Open the independent AutoRole Control Center.'))
     .addSubcommand(s => s.setName('set').setDescription('Set the role for new members.')
       .addRoleOption(o => o.setName('role').setDescription('Safe role to assign').setRequired(true)))
     .addSubcommand(s => s.setName('disable').setDescription('Disable automatic role assignment.'))
