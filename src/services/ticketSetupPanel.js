@@ -168,6 +168,35 @@ export async function handleTicketSetupPanel(i, client) {
       const bot = await i.guild.members.fetchMe();
       if (!channel || channel.guild?.id !== i.guildId || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'The saved panel channel is missing or is no longer a valid text channel.', ephemeral: true });
       if (!hasTicketBotPermissions(bot) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs server-level Manage Channels and Manage Roles, plus View Channel, Send Messages and Embed Links in the selected panel channel.', ephemeral: true });
+      if (!service.beginPanelPublish(i.guildId)) return i.reply({ content: 'A ticket panel is already being published for this server. Please wait a moment and try again.', ephemeral: true });
+      let published = null;
+      let resultMessageId = current.panel_message_id;
+      try {
+        let existing = null;
+        if (current.panel_message_id) existing = await channel.messages.fetch(current.panel_message_id).catch(error => {
+          if (error?.code === 10008) return null;
+          throw error;
+        });
+        if (existing) {
+          await existing.edit(buildTicketPanel(current, i.guild.name));
+          resultMessageId = existing.id;
+        } else {
+          published = await channel.send(buildTicketPanel(current, i.guild.name));
+          resultMessageId = published.id;
+        }
+        if (!service.setPanelMessage(i.guildId, resultMessageId, i.user.id)) throw new Error('Ticket settings record was not updated.');
+      } catch (error) {
+        if (published) await published.delete('Rolling back ticket panel because its reference could not be saved').catch(() => {});
+        service.abortPanelPublish(i.guildId);
+        return i.reply({ content: 'DEMON could not publish or update the ticket panel. No duplicate panel was created; check channel permissions and try again.', ephemeral: true });
+      }
+      return i.update(panelPayload(i, client, (published ? 'Ticket panel published in ' : 'Existing ticket panel updated in ') + channel.toString() + '.'));
+    }
+    if (!current?.panel_channel_id) return i.reply({ content: 'Select a panel channel before publishing.', ephemeral: true });
+      const channel = await i.guild.channels.fetch(current.panel_channel_id).catch(() => null);
+      const bot = await i.guild.members.fetchMe();
+      if (!channel || channel.guild?.id !== i.guildId || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'The saved panel channel is missing or is no longer a valid text channel.', ephemeral: true });
+      if (!hasTicketBotPermissions(bot) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs server-level Manage Channels and Manage Roles, plus View Channel, Send Messages and Embed Links in the selected panel channel.', ephemeral: true });
       let existing = null;
       if (current.panel_message_id) existing = await channel.messages.fetch(current.panel_message_id).catch(() => null);
       if (existing) {
