@@ -18,6 +18,24 @@ export function createSecurityService(db){
    minAccountAgeHours:Number.isInteger(saved.minAccountAgeHours)&&saved.minAccountAgeHours>=0&&saved.minAccountAgeHours<=720?saved.minAccountAgeHours:DEFAULT_RAID_CONFIG.minAccountAgeHours
   };
  }
+ function getAltConfig(guildId){
+  if(!validId(guildId))throw new TypeError('Invalid guild ID.');
+  const row=db.prepare("SELECT config_json FROM guild_module_settings WHERE guild_id=? AND module_key='anti_alt'").get(guildId);
+  let saved={};
+  try{saved=JSON.parse(row?.config_json||'{}');}catch{}
+  // Preserve the legacy Anti-Alt threshold for servers upgrading from the shared Anti-Raid setting.
+  const legacy=saved.minAccountAgeHours===undefined?getRaidConfig(guildId).minAccountAgeHours:undefined;
+  const value=saved.minAccountAgeHours??legacy;
+  return {minAccountAgeHours:Number.isInteger(value)&&value>=0&&value<=720?value:DEFAULT_RAID_CONFIG.minAccountAgeHours};
+ }
+ function setAltConfig(guildId,{minAccountAgeHours},actorId){
+  if(!validId(guildId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
+  if(!Number.isInteger(minAccountAgeHours)||minAccountAgeHours<0||minAccountAgeHours>720)throw new RangeError('Minimum account age must be 0–720 hours.');
+  const config={minAccountAgeHours};
+  db.prepare("INSERT INTO guild_module_settings(guild_id,module_key,enabled,config_json,updated_by) VALUES(?,'anti_alt',0,?,?) ON CONFLICT(guild_id,module_key) DO UPDATE SET config_json=excluded.config_json,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").run(guildId,JSON.stringify(config),actorId);
+  db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.alt_config_changed',?)").run(guildId,actorId,JSON.stringify(config));
+  return config;
+ }
  function getNukeConfig(guildId){
   if(!validId(guildId))throw new TypeError('Invalid guild ID.');
   const row=db.prepare("SELECT config_json FROM guild_module_settings WHERE guild_id=? AND module_key='anti_nuke'").get(guildId);
@@ -134,5 +152,5 @@ export function createSecurityService(db){
   const incidents=listIncidents(guildId,{status:'all',limit:10});
   return {modules:MODULES.map(key=>({key,enabled:enabled.includes(key)})),incidents};
  }
- return {isEnabled,setModule,addWhitelist,removeWhitelist,isWhitelisted,listWhitelist,addChannelWhitelist,removeChannelWhitelist,isChannelWhitelisted,listChannelWhitelist,getRaidConfig,setRaidConfig,getNukeConfig,setNukeConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
+ return {isEnabled,setModule,addWhitelist,removeWhitelist,isWhitelisted,listWhitelist,addChannelWhitelist,removeChannelWhitelist,isChannelWhitelisted,listChannelWhitelist,getRaidConfig,setRaidConfig,getAltConfig,setAltConfig,getNukeConfig,setNukeConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
 }
