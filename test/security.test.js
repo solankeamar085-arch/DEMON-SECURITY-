@@ -400,6 +400,43 @@ test('anti-spam listener records one incident per five-message window and resets
   }
 });
 
+test('anti-spam respects member and channel whitelists without suppressing other users', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-spam-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const trustedUser = '50000000000000002';
+    const trustedChannel = '60000000000000002';
+    service.setModule(guild, 'anti_spam', true, actor);
+    service.addWhitelist(guild, trustedUser, 'user', 'anti_spam', actor);
+    service.addChannelWhitelist(guild, trustedChannel, 'anti_spam', actor);
+    registerSecurityListeners(client);
+    const emitFive = (userId, channelId) => {
+      for (let i = 0; i < 5; i += 1) client.emit(Events.MessageCreate, {
+        guild: { id: guild }, guildId: guild,
+        author: { id: userId, bot: false }, member: null,
+        channelId, id: '80000000000000001', content: 'ordinary message',
+        mentions: { users: { size: 0 }, roles: { size: 0 } }
+      });
+    };
+    emitFive(trustedUser, '60000000000000001');
+    emitFive(actor, trustedChannel);
+    assert.equal(service.listIncidents(guild, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'spam_pattern_detected').length, 0);
+    emitFive(actor, '60000000000000001');
+    const incidents = service.listIncidents(guild, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'spam_pattern_detected');
+    assert.equal(incidents.length, 1);
+    assert.equal(incidents[0].actor_id, actor);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('trusted channel skips only its selected message detector', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-listener-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
