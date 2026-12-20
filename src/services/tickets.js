@@ -56,7 +56,13 @@ async function createTicketChannel(i,client,settings) {
  if(!ticket){await channel.delete('Ticket limit reached while this ticket was being created').catch(()=>{});return i.reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.',ephemeral:true});}
  const controls=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:claim').setLabel('Claim').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('demon:ticket:close').setLabel('Close').setStyle(ButtonStyle.Danger));
  const intro=new EmbedBuilder().setColor(0x9f1239).setTitle('Ticket #'+ticket.ticket_id).setDescription('Hello <@'+i.user.id+'>. Describe your issue and our support team will help you.\n\nOpener: <@'+i.user.id+'>\nStatus: Open').setTimestamp();
- await channel.send({content:(supportRole?'<@&'+supportRole.id+'> ':'')+'<@'+i.user.id+'>',embeds:[intro],components:[controls],allowedMentions:{users:[i.user.id],roles:supportRole?[supportRole.id]:[]}});
+ try {
+  await channel.send({content:(supportRole?'<@&'+supportRole.id+'> ':'')+'<@'+i.user.id+'>',embeds:[intro],components:[controls],allowedMentions:{users:[i.user.id],roles:supportRole?[supportRole.id]:[]}});
+ } catch(error) {
+  service.setStatus(ticket.ticket_id,i.guildId,'closed','system');
+  await channel.delete('Ticket setup message could not be delivered; rolling back ticket creation').catch(()=>{});
+  return i.reply({content:'The ticket channel was created, but DEMON could not post its setup message. The ticket was rolled back. Check Send Messages and Embed Links permissions in the ticket category.',ephemeral:true});
+ }
  await i.reply({content:'Your ticket is ready: '+channel,ephemeral:true});
  void sendGuildLog(client,i.guildId,'tickets',{content:'🎫 Ticket #'+ticket.ticket_id+' opened by <@'+i.user.id+'> in '+channel+'.'});
 }
@@ -68,12 +74,12 @@ export async function archiveTicketTranscript(guild,settings,ticket,sourceChanne
  const bot=await guild.members.fetchMe();
  const required=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles];
  if(!archive.permissionsFor(bot)?.has(required))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.'};
- const transcript=await buildTicketTranscript(sourceChannel);
  try {
+  const transcript=await buildTicketTranscript(sourceChannel);
   await archive.send({content:'Transcript for ticket #'+ticket.ticket_id+' • requested by <@'+requestedBy+'>',files:[new AttachmentBuilder(Buffer.from(transcript,'utf8'),{name:'ticket-'+ticket.ticket_id+'.txt'})],allowedMentions:{parse:[]}});
   return {ok:true,channelId:archive.id};
  } catch(error) {
-  return {ok:false,reason:'Discord could not upload the transcript: '+(error?.message||'unknown error')};
+  return {ok:false,reason:'Transcript could not be completed or uploaded: '+(error?.message||'unknown error')};
  }
 }
 export async function handleTicketInteraction(i,client) {
@@ -92,11 +98,12 @@ export async function buildTicketTranscript(channel) {
  const collected=[];
  let before;
  for(let page=0;page<5;page++){
-  const batch=await channel.messages.fetch({limit:100,...(before?{before}:{})}).catch(()=>null);
-  if(!batch)break;
+  const batch=await channel.messages.fetch({limit:100,...(before?{before}:{})});
+  if(!batch)throw new Error('Discord returned no message page while building the transcript.');
   collected.push(...batch.values());
   if(batch.size<100)break;
   before=batch.last()?.id;
+  if(page===4)collected.push({createdTimestamp:Date.now(),author:{tag:'DEMON',id:'system'},cleanContent:'[Transcript limited to the latest 500 messages.]',attachments:new Map()});
  }
  if(!collected.length)return 'Transcript unavailable or empty.';
  return collected.sort((a,b)=>a.createdTimestamp-b.createdTimestamp).map(m=>{
