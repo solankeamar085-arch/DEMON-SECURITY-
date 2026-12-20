@@ -102,8 +102,10 @@ export default {
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' reopened by <@'+i.user.id+'>.'});
    return i.editReply({content:'Ticket #'+t.ticket_id+' reopened.'});
   }
-  const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});await i.deferReply({ephemeral:true});const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);if(!guildMember)return i.editReply({content:'Choose a member who is currently in this server.'});
+  const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});await i.deferReply({ephemeral:true});
   if(sub==='add'){
+   const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);
+   if(!guildMember)return i.editReply({content:'Choose a member who is currently in this server.'});
    if(svc.hasMember(t.ticket_id,i.guildId,user.id))return i.editReply({content:'This member is already a ticket participant.'});
    if(i.channel.permissionOverwrites.cache.has(user.id))return i.editReply({content:'This member already has a custom channel permission overwrite. Review it manually before adding them as a participant; DEMON will not overwrite existing custom permissions.'});
    try{await i.channel.permissionOverwrites.edit(user.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});}
