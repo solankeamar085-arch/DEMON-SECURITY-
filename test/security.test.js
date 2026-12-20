@@ -609,3 +609,37 @@ test('anti-bot role whitelist excludes bot joins without changing other modules'
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test('anti-nuke includes member role changes in suspicious audit activity threshold', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-member-role-update-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    const guild = { id: guildId, members: { cache: new Map([[actorId, { id: actorId, roles: { cache: new Map() } }]]) } };
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.MemberRoleUpdate, executorId: actorId,
+      targetId: '60000000000000001', changes: []
+    }, guild);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.ChannelDelete, executorId: actorId,
+      targetId: '70000000000000001'
+    }, guild);
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'suspicious_admin_activity');
+    assert.ok(incident);
+    const details = JSON.parse(incident.details_json);
+    assert.equal(details.actionsInWindow, 2);
+    assert.equal(details.detectionOnly, true);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
