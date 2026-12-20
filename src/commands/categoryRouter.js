@@ -7,7 +7,7 @@ const CATEGORY_MAP = {
   moderation: ['moderation', 'ban', 'kick', 'lockdown', 'modlog', 'purge', 'slowmode', 'timeout', 'unban', 'untimeout', 'warn', 'warnconfig', 'warnings'],
   roles: ['roles', 'autorole', 'permissions', 'reactionrole', 'role', 'rolepanel', 'staff', 'temprole'],
   community: ['community', 'giveaway', 'invites', 'starboard'],
-  security: ['security', 'scan'],
+  security: ['security'],
   general: ['botinfo', 'help', 'ping', 'logs-setup'],
   welcome: ['welcome', 'goodbye'],
   utility: ['avatar', 'channelinfo', 'servericon', 'serverinfo', 'userinfo'],
