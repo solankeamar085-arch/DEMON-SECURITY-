@@ -4,6 +4,7 @@ import {
   TextInputBuilder, TextInputStyle
 } from 'discord.js';
 import { createMemberMessageService, buildMemberMessage } from './memberMessages.js';
+import { hasGuildPermission } from './access.js';
 
 const DEFAULTS = {
   welcome: 'Welcome {user} to **{server}**! You are member #{memberCount}.',
@@ -37,8 +38,8 @@ function panelPayload(i, client, type, notice) {
   return { embeds: [embed], components: [new ActionRowBuilder().addComponents(channel), actions, extras], ephemeral: true };
 }
 
-function allowed(i) {
-  return i.inGuild() && i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild);
+function allowed(i, client) {
+  return i.inGuild() && hasGuildPermission(i.member, PermissionsBitField.Flags.ManageGuild, client.database);
 }
 
 export function buildMemberMessagePanel(i, client, type) {
@@ -49,7 +50,7 @@ export function buildMemberMessagePanel(i, client, type) {
 export async function handleMemberMessagePanel(i, client) {
   const [, , type, action] = i.customId.split(':');
   if (!['welcome', 'goodbye'].includes(type)) return;
-  if (!allowed(i)) {
+  if (!allowed(i, client)) {
     const payload = { content: 'You need Manage Server permission to use this control panel.', ephemeral: true };
     if (i.deferred || i.replied) return i.followUp(payload);
     return i.reply(payload);
