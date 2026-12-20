@@ -1,6 +1,9 @@
 import { CommandInteractionOptionResolver, PermissionsBitField } from 'discord.js';
 
 const CATEGORY_MAP = {
+  backup: ['backup'],
+  rules: ['rules'],
+  verification: ['verification'],
   moderation: ['automod', 'ban', 'kick', 'lockdown', 'modlog', 'purge', 'slowmode', 'timeout', 'unban', 'untimeout', 'warn', 'warnconfig', 'warnings'],
   roles: ['autorole', 'permissions', 'reactionrole', 'role', 'rolepanel', 'staff', 'temprole'],
   community: ['community', 'giveaway', 'invites', 'starboard'],
@@ -15,6 +18,9 @@ const CATEGORY_MAP = {
 const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed', tickets: 'ticket' };
 
 const ROOT_DESCRIPTIONS = {
+  backup: 'Create, list and restore configuration backups.',
+  rules: 'Configure and publish server rules.',
+  verification: 'Configure and manage member verification.',
   moderation: 'Moderation tools and automoderation settings.',
   roles: 'Role management, staff access and role panels.',
   community: 'Suggestions, polls, giveaways and community tools.',
