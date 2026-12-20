@@ -6,6 +6,7 @@ export function createTicketService(db) {
  function countOpenForUser(guildId,userId) { return db.prepare("SELECT COUNT(*) AS count FROM tickets WHERE guild_id=? AND opener_id=? AND status='open'").get(guildId,userId).count; }
  function getSettings(g) { return db.prepare('SELECT * FROM ticket_settings WHERE guild_id=?').get(g)||null; }
  function create(v) { const r=db.prepare("INSERT INTO tickets (guild_id,channel_id,opener_id,status) VALUES (?,?,?,'open')").run(v.guildId,v.channelId,v.openerId); return getById(Number(r.lastInsertRowid),v.guildId); }
+ function createIfBelowLimit(v,maxOpen) { if(!Number.isInteger(maxOpen)||maxOpen<1||maxOpen>5) throw new RangeError('Maximum open tickets must be between 1 and 5.'); const reserve=db.transaction(()=>{ const count=db.prepare("SELECT COUNT(*) AS count FROM tickets WHERE guild_id=? AND opener_id=? AND status='open'").get(v.guildId,v.openerId).count; if(count>=maxOpen)return null; const r=db.prepare("INSERT INTO tickets (guild_id,channel_id,opener_id,status) VALUES (?,?,?,'open')").run(v.guildId,v.channelId,v.openerId); return getById(Number(r.lastInsertRowid),v.guildId); }); return reserve(); }
  function getById(id,g) { return db.prepare('SELECT * FROM tickets WHERE ticket_id=? AND guild_id=?').get(id,g)||null; }
  function getByChannel(c,g) { return db.prepare('SELECT * FROM tickets WHERE channel_id=? AND guild_id=?').get(c,g)||null; }
  function setPriority(id,g,priority,actor) { if(!['low','normal','high','urgent'].includes(priority)) throw new TypeError('Invalid ticket priority.'); return db.prepare('UPDATE tickets SET priority=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=?').run(priority,actor,id,g).changes>0; }
@@ -16,7 +17,7 @@ export function createTicketService(db) {
  function addMember(id,g,user,actor) { db.prepare('INSERT OR IGNORE INTO ticket_members (ticket_id,guild_id,user_id,added_by) VALUES (?,?,?,?)').run(id,g,user,actor); }
  function removeMember(id,g,user) { return db.prepare('DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').run(id,g,user).changes>0; }
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
- return {configure,getSettings,setMaxOpenTickets,countOpenForUser,create,getById,getByChannel,setStatus,claim,assign,setPriority,setCategory,addMember,removeMember,list};
+ return {configure,getSettings,setMaxOpenTickets,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,claim,assign,setPriority,setCategory,addMember,removeMember,list};
 }
 export function buildTicketPanel(settings,guildName) {
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Support Center').setDescription('Need help? Press Create Ticket below. A private support channel will be created.').setFooter({text:guildName});
@@ -27,9 +28,7 @@ async function createTicketChannel(i,client,settings) {
  const service=createTicketService(client.database);
  const oldTicket=client.database.prepare("SELECT * FROM tickets WHERE guild_id=? AND opener_id=? AND status='open' ORDER BY ticket_id DESC LIMIT 1").get(i.guildId,i.user.id);
  if(oldTicket) { const old=await i.guild.channels.fetch(oldTicket.channel_id).catch(()=>null); if(old) return i.reply({content:'You already have an open ticket: '+old,ephemeral:true}); service.setStatus(oldTicket.ticket_id,i.guildId,'closed','system'); }
- const openCount=service.countOpenForUser(i.guildId,i.user.id);
  const maxOpen=settings.max_open_tickets ?? 1;
- if(openCount>=maxOpen) return i.reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.',ephemeral:true});
  const bot=await i.guild.members.fetchMe();
  if(!bot.permissions.has(PermissionsBitField.Flags.ManageChannels)) return i.reply({content:'DEMON needs Manage Channels to create tickets.',ephemeral:true});
  const overwrites=[
@@ -39,7 +38,8 @@ async function createTicketChannel(i,client,settings) {
  ];
  if(settings.support_role_id) overwrites.push({id:settings.support_role_id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory]});
  const channel=await i.guild.channels.create({name:'ticket-'+(i.user.username.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,16)||'member'),type:ChannelType.GuildText,parent:settings.category_id||undefined,permissionOverwrites:overwrites,topic:'DEMON ticket • opener:'+i.user.id,reason:'DEMON ticket opened'});
- const ticket=service.create({guildId:i.guildId,channelId:channel.id,openerId:i.user.id});
+ const ticket=service.createIfBelowLimit({guildId:i.guildId,channelId:channel.id,openerId:i.user.id},maxOpen);
+ if(!ticket){await channel.delete('Ticket limit reached while this ticket was being created').catch(()=>{});return i.reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.',ephemeral:true});}
  const controls=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:claim').setLabel('Claim').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('demon:ticket:close').setLabel('Close').setStyle(ButtonStyle.Danger));
  const intro=new EmbedBuilder().setColor(0x9f1239).setTitle('Ticket #'+ticket.ticket_id).setDescription('Hello <@'+i.user.id+'>. Describe your issue and our support team will help you.\n\nOpener: <@'+i.user.id+'>\nStatus: Open').setTimestamp();
  await channel.send({content:(settings.support_role_id?'<@&'+settings.support_role_id+'> ':'')+'<@'+i.user.id+'>',embeds:[intro],components:[controls],allowedMentions:{users:[i.user.id],roles:settings.support_role_id?[settings.support_role_id]:[]}});
