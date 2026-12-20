@@ -15,6 +15,11 @@ export function parseStarEmoji(raw){
  const unicode=raw.trim();if(!unicode||unicode.length>32||/[\s<>]/u.test(unicode))throw new TypeError('Provide one Unicode emoji or a server custom emoji.');
  return {key:unicode,display:unicode};
 }
+export function canPublishToStarboard(channel,botMember){
+ if(!channel?.isTextBased?.()||!botMember)return false;
+ const permissions=channel.permissionsFor(botMember);
+ return Boolean(permissions?.has([ 'ViewChannel','SendMessages','EmbedLinks','ReadMessageHistory' ]));
+}
 export function buildStarboardEmbed(message,count,emojiDisplay){
  const e=new EmbedBuilder().setColor(0xf5c542).setAuthor({name:message.author?.tag||message.author?.username||'Unknown user',iconURL:message.author?.displayAvatarURL?.()}).setDescription((message.content||'*No text content*').slice(0,4000)).addFields({name:'Source',value:'[Jump to message]('+message.url+')'}).setFooter({text:'⭐ '+count+' • '+message.guild.name+' • '+message.author?.id});
  const image=message.attachments?.find(a=>a.contentType?.startsWith('image/'));
@@ -30,12 +35,14 @@ async function syncStar(reaction,client){
  const count=users.filter(u=>!u.bot&&u.id!==message.author.id).size,existing=svc.entry(message.guild.id,message.id);
  const channel=await message.guild.channels.fetch(cfg.channel_id).catch(()=>null);
  if(!channel?.isTextBased())return;
+ const botMember=await message.guild.members.fetchMe().catch(()=>null);
+ if(!canPublishToStarboard(channel,botMember)){client.logger?.error('Starboard destination permissions missing',{guildId:message.guild.id,channelId:cfg.channel_id});return;}
  if(count<cfg.threshold){
-  if(existing){const old=await channel.messages.fetch(existing.starboard_message_id).catch(()=>null);if(old)await old.delete().catch(()=>{});svc.remove(message.guild.id,message.id);}
+  if(existing){const old=await channel.messages.fetch(existing.starboard_message_id).catch(()=>null);if(old){try{await old.delete();}catch(error){client.logger?.error('Starboard post removal failed',{guildId:message.guild.id,messageId:existing.starboard_message_id,error:error.message});return;}}svc.remove(message.guild.id,message.id);}
   return;
  }
  const embed=buildStarboardEmbed(message,count,cfg.emoji_display);
- if(existing){const old=await channel.messages.fetch(existing.starboard_message_id).catch(()=>null);if(old){await old.edit({content:cfg.emoji_display+' **'+count+'** | <#'+message.channelId+'>',embeds:[embed],allowedMentions:{parse:[]}}).catch(()=>{});svc.save(message.guild.id,message.id,channel.id,old.id,count);return;}svc.remove(message.guild.id,message.id);}
+ if(existing){const old=await channel.messages.fetch(existing.starboard_message_id).catch(()=>null);if(old){await old.edit({content:cfg.emoji_display+' **'+count+'** | <#'+message.channelId+'>',embeds:[embed],allowedMentions:{parse:[]}});svc.save(message.guild.id,message.id,channel.id,old.id,count);return;}svc.remove(message.guild.id,message.id);}
  const sent=await channel.send({content:cfg.emoji_display+' **'+count+'** | <#'+message.channelId+'>',embeds:[embed],allowedMentions:{parse:[]}});
  svc.save(message.guild.id,message.id,channel.id,sent.id,count);
  void sendGuildLog(client,message.guild.id,'members',{content:'⭐ Starboard featured a message from <@'+message.author.id+'> ('+count+' reactions).'});
@@ -44,5 +51,5 @@ export function registerStarboardListeners(client){
  client.on('messageReactionAdd',(reaction,user)=>{if(user.bot)return;syncStar(reaction,client).catch(e=>client.logger?.error('Starboard add failed',{error:e.message}));});
  client.on('messageReactionRemove',(reaction,user)=>{if(user.bot)return;syncStar(reaction,client).catch(e=>client.logger?.error('Starboard remove failed',{error:e.message}));});
  client.on('messageUpdate',async(_old,message)=>{try{if(message.partial)message=await message.fetch();if(!message.guild)return;const cfg=createStarboardService(client.database).get(message.guild.id);if(!cfg?.enabled)return;const target=message.reactions.cache.find(r=>(r.emoji.id||r.emoji.name)===cfg.emoji_key);if(target)await syncStar(target,client);}catch(e){client.logger?.error('Starboard message update failed',{error:e.message});}});
- client.on('messageDelete',async message=>{if(!message.guild)return;const svc=createStarboardService(client.database),row=svc.entry(message.guild.id,message.id);if(!row)return;const ch=await client.channels.fetch(row.starboard_channel_id).catch(()=>null);if(ch?.isTextBased()){const post=await ch.messages.fetch(row.starboard_message_id).catch(()=>null);if(post)await post.delete().catch(()=>{});}svc.remove(message.guild.id,message.id);});
+ client.on('messageDelete',async message=>{try{if(!message.guild)return;const svc=createStarboardService(client.database),row=svc.entry(message.guild.id,message.id);if(!row)return;const ch=await client.channels.fetch(row.starboard_channel_id).catch(()=>null);if(ch?.isTextBased()){const post=await ch.messages.fetch(row.starboard_message_id).catch(()=>null);if(post)await post.delete();}svc.remove(message.guild.id,message.id);}catch(error){client.logger?.error('Starboard source-delete cleanup failed',{error:error.message});}});
 }
