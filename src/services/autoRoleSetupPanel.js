@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, RoleSelectMenuBuilder } from 'discord.js';
 import { createAutoRoleService } from './autoRoles.js';
-import { isSelfAssignableRole } from './rolePanels.js';
+import { isSelfAssignableRole, canManageRoleTarget } from './rolePanels.js';
 
 const PREFIX = 'demon:autorolesetup:';
 const MANAGE = PermissionsBitField.Flags.ManageRoles;
@@ -39,8 +39,8 @@ export async function handleAutoRoleSetupPanel(i, client) {
   const service = createAutoRoleService(client.database);
   if (i.isRoleSelectMenu() && i.customId === PREFIX + 'select') {
     const role = await i.guild.roles.fetch(i.values[0]).catch(() => null);
-    const bot = await i.guild.members.fetchMe();
-    if (!role || role.guild.id !== i.guildId || !bot.permissions.has(MANAGE) || !isSelfAssignableRole(role, bot, client.database)) {
+    const [bot, actor] = await Promise.all([i.guild.members.fetchMe(), i.guild.members.fetch(i.user.id)]);
+    if (!role || role.guild.id !== i.guildId || !bot.permissions.has(MANAGE) || !canManageRoleTarget(role, actor) || !isSelfAssignableRole(role, bot, client.database)) {
       return i.reply({ content: 'That role is unavailable or unsafe. Check bot permissions, role hierarchy and protected-role settings.', ephemeral: true });
     }
     service.set(i.guildId, role.id, i.user.id);
