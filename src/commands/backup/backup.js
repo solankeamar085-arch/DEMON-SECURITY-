@@ -1,9 +1,11 @@
 import {SlashCommandBuilder,EmbedBuilder,PermissionsBitField} from 'discord.js';
 import {createBackupService} from '../../services/backups.js';
+import {buildBackupSetupPanel} from '../../services/backupSetupPanel.js';
 const ownerOnly=i=>i.user.id===i.guild.ownerId;
 export default {
  category:'backup',
  data:new SlashCommandBuilder().setName('backup').setDescription('Create and manage server configuration backups.')
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the Backup Control Center.'))
  .addSubcommand(s=>s.setName('create').setDescription('Save the current server configuration.'))
  .addSubcommand(s=>s.setName('list').setDescription('List saved configuration backups.'))
  .addSubcommand(s=>s.setName('restore').setDescription('Replace current configuration with a saved backup.')
@@ -15,6 +17,7 @@ export default {
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!ownerOnly(i))return i.reply({content:'Only the server owner can create, restore or delete configuration backups.',ephemeral:true});
   const svc=createBackupService(client.database),sub=i.options.getSubcommand();
+  if(sub==='setup')return i.reply(buildBackupSetupPanel(i,client));
   if(sub==='create'){
    await i.deferReply({ephemeral:true});
    try{const b=svc.create(i.guildId,i.user.id);const lines=Object.entries(b.counts).filter(([,n])=>n).map(([k,n])=>`${k}: ${n}`);return i.editReply({content:`**Configuration backup created • #${b.id}**\nSaved tables: ${Object.keys(b.counts).length}\n${lines.join('\n')||'No configuration rows found.'}\n\nThis backup is stored in DEMON's SQLite database; download an external copy through your hosting backup system for disaster recovery.`});}
