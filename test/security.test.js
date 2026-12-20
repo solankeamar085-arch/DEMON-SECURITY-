@@ -546,3 +546,66 @@ test('security message listener contains module-settings database read failures'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('anti-raid expires joins outside the configured rolling window', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-window-expiry-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  let now = 1_800_000_000_000;
+  Date.now = () => now;
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 5, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_raid', true, actorId);
+    registerSecurityListeners(client);
+    const join = index => {
+      const id = String(60000000000000001 + index);
+      client.emit(Events.GuildMemberAdd, {
+        id, guild: { id: guildId },
+        user: { id, bot: false, createdTimestamp: now - 60_000 }
+      });
+    };
+    join(0);
+    join(1);
+    now += 5_001;
+    join(2);
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 20 })
+      .filter(row => row.incident_type === 'rapid_join_pattern').length, 0);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-bot role whitelist excludes bot joins without changing other modules', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-antibot-role-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const roleId = '60000000000000001';
+    const botId = '70000000000000001';
+    service.setModule(guildId, 'anti_bot', true, actorId);
+    service.addWhitelist(guildId, roleId, 'role', 'anti_bot', actorId);
+    registerSecurityListeners(client);
+    client.emit(Events.GuildMemberAdd, {
+      id: botId, guild: { id: guildId },
+      user: { id: botId, bot: true, createdTimestamp: Date.now() },
+      roles: { cache: new Map([[roleId, {}]]) }
+    });
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 20 })
+      .filter(row => row.incident_type === 'bot_joined').length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
