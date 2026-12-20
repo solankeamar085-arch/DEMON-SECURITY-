@@ -378,6 +378,38 @@ test('trusted anti-nuke actor is excluded from suspicious activity incidents', a
   }
 });
 
+test('anti-nuke records all dangerous permissions added alongside Administrator', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-multi-permission-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const roleId = '60000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    const guild = { id: guildId, members: { cache: new Map([[actorId, { id: actorId, roles: { cache: new Map() } }]]) } };
+    const addedBits = PermissionsBitField.Flags.Administrator | PermissionsBitField.Flags.ManageRoles;
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.RoleUpdate,
+      executorId: actorId,
+      targetId: roleId,
+      changes: [{ key: 'permissions', old: '0', new: String(addedBits) }]
+    }, guild);
+    await new Promise(resolve => setImmediate(resolve));
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'dangerous_role_permission_grant');
+    assert.ok(incident);
+    assert.equal(incident.severity, 'critical');
+    assert.deepEqual(JSON.parse(incident.details_json).addedPermissions.sort(), ['Administrator', 'ManageRoles'].sort());
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-nuke reports newly granted Administrator permission on a role', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-permission-grant-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
