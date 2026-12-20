@@ -78,4 +78,6 @@ test('delegated staff permissions map real Discord permission bitfields to named
   assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageGuild, db), true);
   assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageMessages, db), true);
   assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.Administrator, db), false);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageRoles, db), false);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageChannels, db), false);
 });
