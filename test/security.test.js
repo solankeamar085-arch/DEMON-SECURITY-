@@ -9,7 +9,7 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
-import { registerSecurityListeners, pushWindow, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
+import { registerSecurityListeners, pushWindow, pushAuditWindow, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
 
 test('security modules and incidents are isolated per guild', () => {
@@ -985,4 +985,16 @@ test('security incident details remain valid JSON when oversized metadata is tru
     db.close();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('anti-nuke rolling window preserves distinct action types and latest target', () => {
+  const windows = new Map();
+  const first = pushAuditWindow(windows, 'guild:actor', 1000, 'channel_delete', 'channel-1', 5000);
+  assert.equal(first.length, 1);
+  const second = pushAuditWindow(windows, 'guild:actor', 2000, 'role_delete', 'role-2', 5000);
+  assert.deepEqual([...new Set(second.map(item => item.actionName))], ['channel_delete', 'role_delete']);
+  assert.equal(second.at(-1).targetId, 'role-2');
+  const third = pushAuditWindow(windows, 'guild:actor', 7001, 'member_ban', 'member-3', 5000);
+  assert.equal(third.length, 1);
+  assert.deepEqual(third.map(item => item.actionName), ['member_ban']);
 });
