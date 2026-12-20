@@ -331,7 +331,7 @@ export function registerSecurityListeners(client) {
           ].includes(name));
           if (dangerous.length) {
             const roleId = entry.targetId || 'unknown';
-            const key = guildId + ':' + roleId;
+            const key = guildId + ':' + roleId + ':' + actorId;
             const lastAlert = rolePermissionCooldowns.get(key);
             if (cooldownElapsed(now, lastAlert, 30_000)) {
               setBounded(rolePermissionCooldowns, key, now);
