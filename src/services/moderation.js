@@ -25,5 +25,9 @@ export function createModerationService(db) {
   function getWarnings(guildId,targetId) {
     return db.prepare("SELECT case_number,reason,moderator_id,created_at FROM moderation_cases WHERE guild_id=? AND target_id=? AND action='warn' ORDER BY case_number DESC LIMIT 25").all(guildId,targetId);
   }
-  return {addCase,getCase,listCases,getWarnings};
+  function listRecentCases(guildId,limit=10) {
+    if(!/^\\d{17,20}$/.test(String(guildId))) return [];
+    return db.prepare('SELECT case_number,action,target_id,moderator_id,reason,expires_at,status,created_at FROM moderation_cases WHERE guild_id=? ORDER BY case_number DESC LIMIT ?').all(guildId,Math.min(25,Math.max(1,Number(limit)||10)));
+  }
+  return {addCase,getCase,listCases,getWarnings,listRecentCases};
 }
