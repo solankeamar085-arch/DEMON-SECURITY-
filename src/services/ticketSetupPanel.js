@@ -239,9 +239,10 @@ export async function handleTicketSetupPanel(i, client) {
     if (!current?.panel_channel_id) return i.reply({ content: 'Select and save the panel channel first.', ephemeral: true });
     const role = await i.guild.roles.fetch(i.values[0]).catch(() => null);
     if (!role || role.id === i.guildId || role.managed || role.guild.id !== i.guildId) return i.reply({ content: 'Choose a normal, non-managed role from this server.', ephemeral: true });
+    await i.deferUpdate();
     const migration = await migrateTicketSupportRoleAccess(i.guild, service, current?.support_role_id || null, role.id, () => savePatch(service, i.guildId, current, { supportRoleId: role.id }, i.user.id));
-    if (!migration.ok) return i.reply({ content: migration.reason, ephemeral: true });
-    return i.update(panelPayload(i, client, 'Support role saved: ' + role.toString() + '. Updated access in ' + migration.changed + ' existing ticket/archive channel(s).'));
+    if (!migration.ok) return i.editReply(panelPayload(i, client, migration.reason));
+    return i.editReply(panelPayload(i, client, 'Support role saved: ' + role.toString() + '. Updated access in ' + migration.changed + ' existing ticket/archive channel(s).'));
   }
 
   if (i.isModalSubmit() && action === 'max-modal') {
