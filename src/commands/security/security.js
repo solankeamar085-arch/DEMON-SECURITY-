@@ -70,7 +70,7 @@ export default {
     }
 
     if (sub === 'whitelist-list') {
-      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to view the security whitelist.', ephemeral: true });
+      if (!canManage(i, client)) return i.reply({ content: 'Manage Server or server-owner access is required to view the security whitelist.', ephemeral: true });
       const moduleKey = i.options.getString('module') || 'all';
       const rows = service.listWhitelist(i.guildId, { moduleKey, limit: 25 });
       const description = rows.length
@@ -82,7 +82,7 @@ export default {
     }
 
     if (sub === 'nuke-config') {
-      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to change Anti-Nuke settings.', ephemeral: true });
+      if (!canManage(i, client)) return i.reply({ content: 'Manage Server or server-owner access is required to change Anti-Nuke settings.', ephemeral: true });
       const config = service.setNukeConfig(i.guildId, {
         threshold: i.options.getInteger('threshold', true),
         windowSeconds: i.options.getInteger('window_seconds', true)
@@ -97,7 +97,7 @@ export default {
     }
 
     if (sub === 'raid-config') {
-      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to change Anti-Raid settings.', ephemeral: true });
+      if (!canManage(i, client)) return i.reply({ content: 'Manage Server or server-owner access is required to change Anti-Raid settings.', ephemeral: true });
       const config = service.setRaidConfig(i.guildId, {
         threshold: i.options.getInteger('threshold', true),
         windowSeconds: i.options.getInteger('window_seconds', true),
@@ -114,7 +114,7 @@ export default {
     }
 
     if (sub === 'module') {
-      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required.', ephemeral: true });
+      if (!canManage(i, client)) return i.reply({ content: 'Manage Server or server-owner access is required.', ephemeral: true });
       const name = i.options.getString('name', true);
       const enabled = i.options.getBoolean('enabled', true);
       if (enabled && ['anti_nuke', 'anti_webhook'].includes(name) &&
@@ -129,7 +129,7 @@ export default {
     }
 
     if (sub === 'incidents') {
-      if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required to review security incidents.', ephemeral: true });
+      if (!canManage(i, client)) return i.reply({ content: 'Manage Server or server-owner access is required to review security incidents.', ephemeral: true });
       const rows = service.listIncidents(i.guildId, { status: i.options.getString('status') || 'open', limit: i.options.getInteger('limit') || 10 });
       const desc = rows.length
         ? rows.map(r => '**#' + r.id + ' • ' + r.severity.toUpperCase() + ' • ' + r.status.toUpperCase() + '**\n' +
@@ -142,7 +142,7 @@ export default {
     }
 
     if (sub === 'incident-close') {
-      if (!canManage(i)) return i.reply({ content: 'Only the server owner or a member with Manage Server can close incidents.', ephemeral: true });
+      if (!canManage(i, client)) return i.reply({ content: 'Only the server owner or a member with Manage Server can close incidents.', ephemeral: true });
       const id = i.options.getInteger('id', true);
       if (!service.closeIncident(i.guildId, id, i.user.id)) return i.reply({ content: 'Incident not found in this server, or it is already closed.', ephemeral: true });
       await sendGuildLog(client, i.guildId, 'security', {
