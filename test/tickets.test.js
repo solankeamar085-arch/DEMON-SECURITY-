@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
+import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -119,6 +119,22 @@ test('SQLite ticket reservations enforce per-member limits across rapid concurre
   assert.ok(svc.createIfBelowLimit({guildId:'g1',channelId:'after-close',openerId:'u1'},2));
   assert.equal(svc.countOpenForUser('g1','u1'),2);
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('ticket permission rollback reports incomplete restoration so transition lock can remain held',async()=>{
+ const calls=[];
+ const channel={permissionOverwrites:{edit:async(id,permissions)=>{calls.push(id);if(id==='member-b')throw new Error('Missing Manage Roles');}}};
+ const snapshots=new Map([['member-a',{ViewChannel:true,SendMessages:false,ReadMessageHistory:null}],['member-b',{ViewChannel:null,SendMessages:null,ReadMessageHistory:null}]]);
+ assert.equal(await restoreTicketAccessSnapshots(channel,snapshots),false);
+ assert.deepEqual(calls,['member-a','member-b']);
+ const good={permissionOverwrites:{edit:async()=>{}}};
+ assert.equal(await restoreTicketAccessSnapshots(good,snapshots),true);
+});
+test('close and reopen flows do not release transition lock after incomplete permission rollback',()=>{
+ const command=readFileSync(new URL('../src/commands/tickets/ticket.js',import.meta.url),'utf8');
+ assert.match(command,/const restored=await restoreTicketAccessSnapshots\(i\.channel,snapshots\);if\(restored\)svc\.abortTransition/);
+ assert.ok((command.match(/restoreTicketAccessSnapshots\(i\.channel,snapshots\)/g)||[]).length>=4);
 });
 
 test('ticket settings and tickets are isolated by guild',()=>{
