@@ -318,3 +318,24 @@ test('ticket panel move clears stale reference when old channel or message is al
  assert.equal(second.ok,true);
  assert.equal(cleared,2);
 });
+
+
+test('ticket panel publishing lock prevents duplicate concurrent publishes and releases on save',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-panel-lock-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  svc.configure({guildId:'g1',panelChannelId:'panel',actorId:'owner'});
+  assert.equal(svc.beginPanelPublish('g1'),true);
+  assert.equal(svc.beginPanelPublish('g1'),false);
+  assert.equal(svc.abortPanelPublish('g1'),true);
+  assert.equal(svc.beginPanelPublish('g1'),true);
+  assert.equal(svc.setPanelMessage('g1','message-1','owner'),true);
+  assert.equal(svc.getSettings('g1').panel_message_id,'message-1');
+  assert.equal(svc.getSettings('g1').panel_publishing,0);
+  assert.equal(svc.beginPanelPublish('g1'),true);
+  assert.equal(svc.setPanelMessage('g1',null,'owner'),true);
+  assert.equal(svc.getSettings('g1').panel_message_id,null);
+  assert.equal(svc.getSettings('g1').panel_publishing,0);
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
