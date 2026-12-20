@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, PermissionsBitField } from 'discord.js';
 import { createAutoRoleService } from '../../services/autoRoles.js';
-import { isSelfAssignableRole } from '../../services/rolePanels.js';
+import { isSelfAssignableRole, canManageRoleTarget } from '../../services/rolePanels.js';
 import { buildAutoRoleSetupPanel } from '../../services/autoRoleSetupPanel.js';
 
 const MANAGE = PermissionsBitField.Flags.ManageRoles;
@@ -23,6 +23,8 @@ export default {
       const role = i.options.getRole('role', true);
       const botMember = await i.guild.members.fetchMe();
       if (!botMember.permissions.has(MANAGE)) return i.reply({ content: 'DEMON needs Manage Roles permission before Auto Role can be enabled.', ephemeral: true });
+      const actor = await i.guild.members.fetch(i.user.id);
+      if (!canManageRoleTarget(role, actor)) return i.reply({ content: 'You cannot configure a role at or above your highest role.', ephemeral: true });
       if (!isSelfAssignableRole(role, botMember, client.database)) return i.reply({ content: 'That role is unsafe for automatic assignment or is above the bot role.', ephemeral: true });
       service.set(i.guildId, role.id, i.user.id);
       return i.reply({ content: `Auto Role enabled. New members will receive ${role}.`, ephemeral: true });
