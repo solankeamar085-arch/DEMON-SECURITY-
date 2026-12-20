@@ -18,8 +18,9 @@ export function createLogChannelService(db) {
  return {set,list,get};
 }
 export async function sendGuildLog(client,guildId,type,payload){
- const config=createLogChannelService(client.database).get(guildId,type);if(!config)return false;
  try{
+  const config=createLogChannelService(client.database).get(guildId,type);
+  if(!config)return false;
   const channel=await client.channels.fetch(config.channel_id);
   if(!channel?.isTextBased()||!channel.guild||channel.guild.id!==guildId)return false;
   const me=channel.guild.members.me;
