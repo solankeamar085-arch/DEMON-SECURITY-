@@ -699,3 +699,41 @@ test('anti-nuke counts channel creation and updates in suspicious audit activity
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test('anti-nuke role whitelist suppresses only anti-nuke role-permission alerts', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-whitelist-scope-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const roleId = '60000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    service.setModule(guildId, 'anti_webhook', true, actorId);
+    service.addWhitelist(guildId, roleId, 'role', 'anti_nuke', actorId);
+    const executor = { id: actorId, roles: { cache: new Map([[roleId, {}]]) } };
+    const guild = { id: guildId, members: { cache: new Map([[actorId, executor]]) } };
+    registerSecurityListeners(client);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.RoleUpdate,
+      executorId: actorId,
+      targetId: '70000000000000001',
+      changes: [{ key: 'permissions', old: '0', new: String(PermissionsBitField.Flags.Administrator) }]
+    }, guild);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.WebhookCreate,
+      executorId: actorId,
+      targetId: '80000000000000001'
+    }, guild);
+    await new Promise(resolve => setImmediate(resolve));
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 20 });
+    assert.equal(incidents.some(row => row.incident_type === 'dangerous_role_permission_grant'), false);
+    assert.equal(incidents.some(row => row.incident_type === 'webhook_created'), true);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
