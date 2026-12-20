@@ -130,6 +130,29 @@ test('anti-raid defaults, configuration validation and settings are guild-scoped
   }
 });
 
+test('anti-raid configuration survives a database connection restart', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-restart-'));
+  const databasePath = join(directory, 'test.sqlite');
+  const guildId = '20000000000000001';
+  const actorId = '50000000000000001';
+  let db = createDatabase(databasePath);
+  try {
+    const firstService = createSecurityService(db);
+    firstService.setRaidConfig(guildId, { threshold: 14, windowSeconds: 45, minAccountAgeHours: 96 }, actorId);
+    firstService.setModule(guildId, 'anti_raid', true, actorId);
+    db.close();
+    db = createDatabase(databasePath);
+    const restartedService = createSecurityService(db);
+    assert.deepEqual(restartedService.getRaidConfig(guildId), {
+      threshold: 14, windowSeconds: 45, minAccountAgeHours: 96
+    });
+    assert.equal(restartedService.isEnabled(guildId, 'anti_raid'), true);
+  } finally {
+    if (db.open) db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-raid listener records one configurable join-burst incident without member actions', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-raid-listener-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
