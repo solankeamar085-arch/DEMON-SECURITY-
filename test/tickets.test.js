@@ -823,3 +823,37 @@ test('ticket departure cleanup removes participant records when their ticket cha
   assert.deepEqual(svc.listMembers(ticket.ticket_id,'guild-a'),[]);
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('ticket reconciliation closes only confirmed missing-channel records and preserves uncertain or transitioning records',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-reconcile-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const missing=svc.create({guildId:'guild-a',channelId:'missing-channel',openerId:'member-a'});
+  const unavailable=svc.create({guildId:'guild-a',channelId:'unavailable-channel',openerId:'member-b'});
+  const pending=svc.create({guildId:'guild-a',channelId:'pending-channel',openerId:'member-c'});
+  const duplicateA=svc.create({guildId:'guild-a',channelId:'duplicate-a',openerId:'member-d'});
+  const duplicateB=svc.create({guildId:'guild-a',channelId:'duplicate-b',openerId:'member-d'});
+  svc.addMember(missing.ticket_id,'guild-a','participant','staff');
+  assert.equal(svc.beginTransition(pending.ticket_id,'guild-a','open'),true);
+  const guild={id:'guild-a',channels:{fetch:async id=>{
+   if(id==='missing-channel')throw Object.assign(new Error('Unknown Channel'),{code:10003});
+   if(id==='unavailable-channel')throw Object.assign(new Error('Missing Access'),{code:50001});
+   return {id,guild:{id:'guild-a'}};
+  }}};
+  const result=await reconcileTicketRecords(guild,{database:db,logger:{warn(){}}});
+  assert.deepEqual(result,{checked:4,closedMissing:1,unavailable:1,pendingTransitions:1,duplicates:1});
+  assert.equal(svc.getById(missing.ticket_id,'guild-a').status,'closed');
+  assert.deepEqual(svc.listMembers(missing.ticket_id,'guild-a'),[]);
+  assert.equal(svc.getById(unavailable.ticket_id,'guild-a').status,'open');
+  assert.equal(svc.getById(pending.ticket_id,'guild-a').transitioning,1);
+  assert.equal(svc.getById(duplicateA.ticket_id,'guild-a').status,'open');
+  assert.equal(svc.getById(duplicateB.ticket_id,'guild-a').status,'open');
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ticket command exposes manager-only reconcile subcommand',()=>{
+ const names=ticketCommand.data.options.map(option=>option.name);
+ assert.ok(names.includes('reconcile'));
+});
