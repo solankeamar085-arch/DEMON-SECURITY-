@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasGuildPermission, getStaffLevel } from '../src/services/access.js';
+import { hasGuildPermission, hasInteractionPermission, getStaffLevel } from '../src/services/access.js';
 
 function makeMember(id, roleIds = []) {
   return {
@@ -38,4 +38,18 @@ test('matching role grant resolves staff level', () => {
   const member = makeMember('30000000000000001', ['40000000000000001']);
   const db = database([{ subject_id: '40000000000000001', grant_type: 'role', access_level: 'moderator' }]);
   assert.equal(getStaffLevel(member, db), 'moderator');
+});
+
+test('interaction permission helper normalizes raw Discord member role arrays for delegated staff', () => {
+  const member = makeMember('30000000000000001');
+  const db = database([{ subject_id: '40000000000000001', grant_type: 'role', access_level: 'high' }]);
+  const interaction = {
+    user: { id: member.id },
+    guild: member.guild,
+    member: { roles: ['40000000000000001'], permissions: '0' },
+    memberPermissions: { has: () => false }
+  };
+  assert.equal(hasInteractionPermission(interaction, 'ManageGuild', db), true);
+  assert.equal(hasInteractionPermission(interaction, 'ManageMessages', db), true);
+  assert.equal(hasInteractionPermission(interaction, 'Administrator', db), false);
 });
