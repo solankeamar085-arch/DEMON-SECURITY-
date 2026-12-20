@@ -17,7 +17,7 @@ export default {
     const target = await i.guild.members.fetch(user.id).catch(() => null);
     if (target && !(await requireGuildAccess(i, { permissions: PermissionsBitField.Flags.BanMembers, target }))) return;
     if (user.id === i.user.id || user.id === i.guild.ownerId) return i.reply({ content: 'You cannot ban yourself or the server owner.', ephemeral: true });
-    if (!target && !i.memberPermissions.has(PermissionsBitField.Flags.BanMembers)) return i.reply({ content: 'You need Ban Members permission for banning a user who is not in the server.', ephemeral: true });
+    if (!target && !(await requireGuildAccess(i, { permissions: PermissionsBitField.Flags.BanMembers }))) return;
     if (target?.bannable === false) return i.reply({ content: 'DEMON cannot ban this member. Check bot permissions and role hierarchy.', ephemeral: true });
     await i.deferReply({ ephemeral: true });
     await i.guild.members.ban(user.id, { reason: `Case pending • ${reason} • Moderator: ${i.user.id}`, deleteMessageSeconds: days * 86400 });
