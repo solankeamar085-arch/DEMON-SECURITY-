@@ -7,7 +7,6 @@ const filterChoices=[['Discord invite links','invite_links'],['External links','
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('automod').setDescription('Configure DEMON automatic message filters.')
- .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
  .addSubcommand(s=>s.setName('setup').setDescription('Open the AutoMod Control Center.'))
  .addSubcommand(s=>s.setName('status').setDescription('View AutoMod status and filters.'))
  .addSubcommand(s=>s.setName('enable').setDescription('Enable configured AutoMod filters.'))
