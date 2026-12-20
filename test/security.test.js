@@ -1139,7 +1139,7 @@ test('anti-raid listener emits a fresh alert after clock rollback clears its coo
     const service = createSecurityService(db);
     const guildId = '20000000000000001';
     const actorId = '50000000000000001';
-    service.setRaidConfig(guildId, { threshold: 2, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
     service.setModule(guildId, 'anti_raid', true, actorId);
     registerSecurityListeners(client);
     let memberCounter = 0;
@@ -1154,9 +1154,11 @@ test('anti-raid listener emits a fresh alert after clock rollback clears its coo
     };
     emitJoin();
     emitJoin();
+    emitJoin();
     assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
       .filter(row => row.incident_type === 'rapid_join_pattern').length, 1);
     now = 90_000;
+    emitJoin();
     emitJoin();
     emitJoin();
     const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
