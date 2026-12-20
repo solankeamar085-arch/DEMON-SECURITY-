@@ -70,6 +70,9 @@ test('phishing URL detector evaluates hostnames and avoids matching URL paths', 
   assert.equal(isSuspiciousPhishingUrl('https://free-nitro.example/redeem'), true);
   assert.equal(isSuspiciousPhishingUrl('https://example.com/discord-gift/claim'), false);
   assert.equal(isSuspiciousPhishingUrl('https://example.com/?next=nitro-claim'), false);
+  assert.equal(isSuspiciousPhishingUrl('https://discord-gift.com.evil.example/login'), false);
+  assert.equal(isSuspiciousPhishingUrl('https://nitro-claim.example.evil.example/login'), false);
+  assert.equal(isSuspiciousPhishingUrl('https://free-nitro.example.evil.example/login'), false);
   assert.equal(isSuspiciousPhishingUrl('not a valid URL'), false);
 });
 
@@ -1531,6 +1534,8 @@ test('anti-phishing listener detects suspicious hosts but ignores matching words
     emit('Normal host https://example.com/discord-gift/claim', '80000000000000012');
     emit('Normal host https://example.com/?next=nitro-claim', '80000000000000013');
     emit('Normal host https://steamcommunity.com/login', '80000000000000014');
+    emit('Lookalike host https://discord-gift.com.evil.example/login', '80000000000000015');
+    emit('Lookalike host https://nitro-claim.example.evil.example/login', '80000000000000016');
     const incidents = service.listIncidents(guild, { status: 'all', limit: 20 })
       .filter(row => row.incident_type === 'suspected_phishing_link');
     assert.equal(incidents.length, 1, 'only the configured suspicious hostname should be detected');
