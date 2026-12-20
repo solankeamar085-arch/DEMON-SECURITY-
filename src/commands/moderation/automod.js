@@ -1,8 +1,8 @@
 import {SlashCommandBuilder,PermissionsBitField,EmbedBuilder,ChannelType} from 'discord.js';
 import {createAutoModService} from '../../services/automod.js';
 import {buildAutoModSetupPanel} from '../../services/autoModSetupPanel.js';
-import {hasGuildPermission} from '../../services/access.js';
-const canManage=(i,client)=>hasGuildPermission(i.member,PermissionsBitField.Flags.ManageGuild,client.database);
+import {hasInteractionPermission} from '../../services/access.js';
+const canManage=(i,client)=>hasInteractionPermission(i,PermissionsBitField.Flags.ManageGuild,client.database);
 const filterChoices=[['Discord invite links','invite_links'],['External links','external_links'],['Mass mentions','mass_mentions'],['Excessive caps','caps'],['Repeated messages','repeated_text']];
 export default {
  category:'moderation',
