@@ -3,6 +3,15 @@ import { createSecurityService } from './security.js';
 import { sendGuildLog } from './logChannels.js';
 
 const WINDOW_MS = 10_000;
+export const MAX_SECURITY_WINDOW_KEYS = 4096;
+
+function setBounded(map, key, value) {
+  if (!map.has(key) && map.size >= MAX_SECURITY_WINDOW_KEYS) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
 
 export function registerSecurityListeners(client) {
   const service = createSecurityService(client.database);
@@ -42,10 +51,10 @@ export function registerSecurityListeners(client) {
     return id;
   }
 
-  function pushWindow(map, key, now, windowMs = WINDOW_MS) {
+  export function pushWindow(map, key, now, windowMs = WINDOW_MS) {
     const values = (map.get(key) || []).filter(time => now - time <= windowMs);
     values.push(now);
-    map.set(key, values);
+    setBounded(map, key, values);
     return values.length;
   }
 
@@ -91,11 +100,11 @@ export function registerSecurityListeners(client) {
     if (!isWhitelisted(guildId, member.id, 'anti_raid', member) && service.isEnabled(guildId, 'anti_raid')) {
       const entries = (joinWindows.get(guildId) || []).filter(item => now - item.joinedAt <= raidConfig.windowSeconds * 1000);
       entries.push({ joinedAt: now, accountAgeHours });
-      joinWindows.set(guildId, entries);
+      setBounded(joinWindows, guildId, entries);
       const count = entries.length;
       const lastAlert = raidCooldowns.get(guildId) || 0;
       if (count >= raidConfig.threshold && now - lastAlert >= 60_000) {
-        raidCooldowns.set(guildId, now);
+        setBounded(raidCooldowns, guildId, now);
         const recentNewAccounts = entries.filter(item => item.accountAgeHours < raidConfig.minAccountAgeHours).length;
         recordIncident({
           guildId, type: 'rapid_join_pattern',
@@ -150,7 +159,7 @@ export function registerSecurityListeners(client) {
       const cooldownKey = key;
       const lastAlert = nukeCooldowns.get(cooldownKey) || 0;
       if (count >= config.threshold && now - lastAlert >= 60_000) {
-        nukeCooldowns.set(cooldownKey, now);
+        setBounded(nukeCooldowns, cooldownKey, now);
         recordIncident({
           guildId,
           type: 'suspicious_admin_activity',
@@ -190,7 +199,7 @@ export function registerSecurityListeners(client) {
             const key = guildId + ':' + roleId;
             const lastAlert = rolePermissionCooldowns.get(key) || 0;
             if (now - lastAlert >= 30_000) {
-              rolePermissionCooldowns.set(key, now);
+              setBounded(rolePermissionCooldowns, key, now);
               recordIncident({
                 guildId,
                 type: 'dangerous_role_permission_grant',
