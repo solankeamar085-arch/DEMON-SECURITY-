@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createTicketService, archiveTicketTranscript, isTicketStaff, hasTicketBotPermissions, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots } from '../../services/tickets.js';
+import { createTicketService, archiveTicketTranscript, isTicketStaff, hasTicketBotPermissions, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, reconcileTicketRecords } from '../../services/tickets.js';
 import { buildTicketSetupPanel } from '../../services/ticketSetupPanel.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageChannels;
@@ -8,6 +8,7 @@ export default {
  data:new SlashCommandBuilder().setName('ticket').setDescription('Configure and manage private support tickets.')
  .addSubcommand(s=>s.setName('setup').setDescription('Open the Ticket Control Center.'))
  .addSubcommand(s=>s.setName('status').setDescription('Show ticket configuration.'))
+ .addSubcommand(s=>s.setName('reconcile').setDescription('Check ticket channels and repair confirmed missing-channel records.'))
  .addSubcommand(s=>s.setName('list').setDescription('List recent tickets.'))
  .addSubcommand(s=>s.setName('claim').setDescription('Claim this ticket.'))
  .addSubcommand(s=>s.setName('close').setDescription('Close this ticket.'))
@@ -25,6 +26,12 @@ export default {
   if(sub==='setup'){
    if(!i.memberPermissions?.has(manage))return i.reply({content:'You need Manage Channels permission.',ephemeral:true});
    return i.reply(buildTicketSetupPanel(i,client));
+  }
+  if(sub==='reconcile'){
+   if(!i.memberPermissions?.has(manage))return i.reply({content:'You need Manage Channels permission to reconcile ticket records.',ephemeral:true});
+   await i.deferReply({ephemeral:true});
+   const result=await reconcileTicketRecords(i.guild,client);
+   return i.editReply({content:'Ticket reconciliation complete.\nOpen records checked: '+result.checked+'\nConfirmed deleted-channel records closed: '+result.closedMissing+'\nChannels needing another check: '+result.unavailable+'\nPending transitions needing manual permission review: '+result.pendingTransitions+'\nDuplicate open tickets detected: '+result.duplicates+'\nNo pending transition was automatically unlocked.'});
   }
   if(sub==='status'){
    const s=svc.getSettings(i.guildId);
