@@ -1,5 +1,5 @@
 import {SlashCommandBuilder,PermissionsBitField,ChannelType} from 'discord.js';
-import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../../services/community.js';
+import {createCommunityService,buildSuggestionEmbed,buildPollPayload,schedulePollExpiry} from '../../services/community.js';
 import {buildCommunitySetupPanel} from '../../services/communitySetupPanel.js';
 import {hasInteractionPermission} from '../../services/access.js';
 const manage=PermissionsBitField.Flags.ManageGuild;
@@ -79,6 +79,7 @@ export default {
    try{sent=await i.channel.send(buildPollPayload(row));}
    catch(error){svc.deleteUnpublishedPoll(row.poll_id,i.guildId);client.logger?.error('Poll publish failed',{guildId:i.guildId,pollId:row.poll_id,error:error.message});return i.reply({content:'Poll could not be published. No incomplete poll was saved; please try again later.',ephemeral:true});}
    client.database.prepare('UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=?').run(sent.id,row.poll_id,i.guildId);
+   if(endsAt)schedulePollExpiry(client,row.poll_id,i.guildId,endsAt);
    return i.reply({content:'Poll #'+row.poll_id+' published here.',ephemeral:true});
   }
   if(sub==='poll-list'){
