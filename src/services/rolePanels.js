@@ -47,10 +47,24 @@ export function createRolePanelService(db) {
     return db.prepare('UPDATE role_panels SET title=?,description=? WHERE panel_id=? AND guild_id=?')
       .run(title.slice(0, 100), description.slice(0, 1000), panelId, guildId).changes > 0;
   }
+  function updateRoles(panelId, guildId, roles) {
+    if (!Array.isArray(roles) || roles.length < 1 || roles.length > 5) throw new TypeError('A panel needs 1–5 roles.');
+    const unique = new Set(roles.map(item => item.roleId));
+    if (unique.size !== roles.length || roles.some(item => !item?.roleId || typeof item.label !== 'string')) throw new TypeError('Role entries must be unique and valid.');
+    const tx = db.transaction(() => {
+      const exists = db.prepare('SELECT 1 FROM role_panels WHERE panel_id=? AND guild_id=?').get(panelId, guildId);
+      if (!exists) return false;
+      db.prepare('DELETE FROM role_panel_roles WHERE panel_id=? AND guild_id=?').run(panelId, guildId);
+      const insert = db.prepare('INSERT INTO role_panel_roles (panel_id,guild_id,role_id,label) VALUES (?,?,?,?)');
+      for (const item of roles) insert.run(panelId, guildId, item.roleId, item.label.slice(0, 80));
+      return true;
+    });
+    return tx();
+  }
   function remove(panelId, guildId) {
     return db.prepare('DELETE FROM role_panels WHERE panel_id=? AND guild_id=?').run(panelId, guildId).changes > 0;
   }
-  return { create, get, list, setPublished, updateDetails, remove };
+  return { create, get, list, setPublished, updateDetails, updateRoles, remove };
 }
 
 export function buildRolePanelMessage(panel, guild, botMember, db = null) {
