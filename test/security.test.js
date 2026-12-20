@@ -1058,6 +1058,35 @@ test('anti-raid expires joins outside the configured rolling window', () => {
   }
 });
 
+test('anti-bot suppresses duplicate join events per bot but tracks different bots', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-antibot-cooldown-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setModule(guildId, 'anti_bot', true, actorId);
+    registerSecurityListeners(client);
+    const emitBotJoin = id => client.emit(Events.GuildMemberAdd, {
+      id, guild: { id: guildId },
+      user: { id, bot: true, createdTimestamp: Date.now() },
+      roles: { cache: new Map() }
+    });
+    emitBotJoin('70000000000000001');
+    emitBotJoin('70000000000000001');
+    emitBotJoin('70000000000000002');
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'bot_joined');
+    assert.equal(incidents.length, 2);
+    assert.ok(incidents.every(row => JSON.parse(row.details_json).cooldownSeconds === 10));
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-bot role whitelist excludes bot joins without changing other modules', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-antibot-role-whitelist-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
