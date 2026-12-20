@@ -18,8 +18,9 @@ export function getStaffLevel(member, db) {
 }
 
 export function hasGuildPermission(member, permissions, db = null) {
-  if (!member?.guild || !member.permissions) return false;
+  if (!member?.guild) return false;
   if (isGuildOwner(member)) return true;
+  if (!member.permissions?.has) return false;
   const required = Array.isArray(permissions) ? permissions : [permissions];
   if (member.permissions.has(required)) return true;
   const level = getStaffLevel(member, db);
