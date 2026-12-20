@@ -12,6 +12,7 @@ import { registerBasicLogListeners } from './services/logChannels.js';
 import { registerReactionRoleListeners } from './services/reactionRoles.js';
 import { registerMemberMessageListeners } from './services/memberMessages.js';
 import { handleTicketInteraction } from './services/tickets.js';
+import { handleTicketSetupPanel } from './services/ticketSetupPanel.js';
 import { handleRulesVerificationButton } from './services/rulesVerification.js';
 import { handlePollButton } from './services/community.js';
 import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
@@ -62,6 +63,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:ticketpanel:')) {
+    try { await handleTicketSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Ticket setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Ticket setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:memberpanel:')) {
     try { await handleMemberMessagePanel(interaction, client); }
     catch (error) {
