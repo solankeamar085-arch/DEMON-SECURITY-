@@ -70,6 +70,21 @@ test('ticket panel recovery retains its lock when Discord state cannot be verifi
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
 
+
+test('ticket status can identify transition locks that require manual permission review',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-transition-review-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  service.configure({guildId:'g1',panelChannelId:'c1',actorId:'u1'});
+  const ticket=service.create({guildId:'g1',channelId:'tc1',openerId:'u1'});
+  assert.deepEqual(service.listTransitioning('g1'),[]);
+  assert.equal(service.beginTransition(ticket.ticket_id,'g1','open'),true);
+  assert.deepEqual(service.listTransitioning('g1'),[{ticket_id:ticket.ticket_id,channel_id:'tc1',opener_id:'u1',status:'open'}]);
+  assert.deepEqual(service.listTransitioning('g2'),[]);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
 test('ticket settings and tickets are isolated by guild',()=>{
  const s=createTicketService(fakeDb());s.configure({guildId:'g1',panelChannelId:'p1',actorId:'u1'});s.configure({guildId:'g2',panelChannelId:'p2',actorId:'u2'});
  assert.equal(s.getSettings('g1').panel_channel_id,'p1');assert.equal(s.getSettings('g2').panel_channel_id,'p2');
