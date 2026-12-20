@@ -1,5 +1,5 @@
-import { SlashCommandBuilder, PermissionsBitField, ChannelType, AttachmentBuilder } from 'discord.js';
-import { createTicketService, buildTicketPanel, buildTicketTranscript, archiveTicketTranscript } from '../../services/tickets.js';
+import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
+import { createTicketService, buildTicketPanel, archiveTicketTranscript } from '../../services/tickets.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageChannels;
 export default {
