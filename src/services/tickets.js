@@ -97,12 +97,37 @@ export function createTicketService(db) {
  function addMember(id,g,user,actor) { return db.prepare("INSERT OR IGNORE INTO ticket_members (ticket_id,guild_id,user_id,added_by) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM tickets WHERE ticket_id=? AND guild_id=? AND status='open' AND transitioning=0)").run(id,g,user,actor,id,g).changes>0; }
  function hasMember(id,g,user) { return Boolean(db.prepare('SELECT 1 FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').get(id,g,user)); }
  function listMembers(id,g) { return db.prepare('SELECT user_id FROM ticket_members WHERE ticket_id=? AND guild_id=?').all(id,g).map(row=>row.user_id); }
+ function listMemberTickets(g,user) { return db.prepare('SELECT t.ticket_id,t.channel_id FROM tickets t JOIN ticket_members m ON m.ticket_id=t.ticket_id AND m.guild_id=t.guild_id WHERE t.guild_id=? AND m.user_id=?').all(g,user); }
+ function removeMemberAfterDeparture(id,g,user) { return db.prepare('DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').run(id,g,user).changes>0; }
+ function clearDepartedStaff(g,user) { return db.prepare("UPDATE tickets SET assigned_to=CASE WHEN assigned_to=? THEN NULL ELSE assigned_to END,claimed_by=CASE WHEN claimed_by=? THEN NULL ELSE claimed_by END,updated_by='system',updated_at=CURRENT_TIMESTAMP WHERE guild_id=? AND status='open' AND (assigned_to=? OR claimed_by=?)").run(user,user,g,user,user).changes; }
  function removeMember(id,g,user) { return db.prepare("DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=? AND EXISTS (SELECT 1 FROM tickets WHERE ticket_id=? AND guild_id=? AND status='open' AND transitioning=0)").run(id,g,user,id,g).changes>0; }
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
  function listAll(g) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC').all(g); }
  function listTransitioning(g) { return db.prepare('SELECT ticket_id,channel_id,opener_id,status FROM tickets WHERE guild_id=? AND transitioning=1 ORDER BY ticket_id').all(g); }
- return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,assign,setPriority,setCategory,addMember,hasMember,listMembers,removeMember,list,listAll,listTransitioning};
+ return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,assign,setPriority,setCategory,addMember,hasMember,listMembers,listMemberTickets,removeMember,removeMemberAfterDeparture,clearDepartedStaff,list,listAll,listTransitioning};
 }
+export async function handleTicketMemberDeparture(member, client) {
+ const guildId=member?.guild?.id,userId=member?.id;
+ if(!guildId||!userId||!client?.database)return {participantsRemoved:0,ownershipCleared:0,permissionFailures:0};
+ const service=createTicketService(client.database);
+ const participantTickets=service.listMemberTickets(guildId,userId);
+ let permissionFailures=0,participantsRemoved=0;
+ for(const ticket of participantTickets){
+  const channel=await member.guild.channels.fetch(ticket.channel_id).catch(error=>{
+   if(error?.code!==10003)permissionFailures++;
+   return null;
+  });
+  if(channel&&channel.guild?.id===guildId){
+   const cleared=await clearTicketParticipantAccess(channel,userId);
+   if(!cleared)permissionFailures++;
+  }
+  if(service.removeMemberAfterDeparture(ticket.ticket_id,guildId,userId))participantsRemoved++;
+ }
+ const ownershipCleared=service.clearDepartedStaff(guildId,userId);
+ if(permissionFailures)client.logger?.warn?.('Ticket departure cleanup needs permission review',{guildId,userId,permissionFailures});
+ return {participantsRemoved,ownershipCleared,permissionFailures};
+}
+
 export async function cleanupTicketChannel(channel,reason) {
  try { await channel.delete(reason); return true; } catch { return false; }
 }
