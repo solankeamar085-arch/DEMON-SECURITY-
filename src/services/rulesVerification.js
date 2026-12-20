@@ -70,12 +70,13 @@ export async function handleRulesVerificationButton(i,client) {
   if(member.roles.cache.has(cfg.verified_role_id)){await i.editReply('You are already verified.');return true;}
   const role=await i.guild.roles.fetch(cfg.verified_role_id).catch(()=>null);
   const bot=await i.guild.members.fetchMe();
-  if(!role||role.managed||role.id===i.guild.id||createRoleService(client.database).isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
+  const roleService=createRoleService(client.database);
+  if(!role||role.managed||role.id===i.guild.id||roleService.isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
   try{
     await member.roles.add(role,'DEMON server verification');
     if(cfg.unverified_role_id&&cfg.unverified_role_id!==role.id){
       const pending=await i.guild.roles.fetch(cfg.unverified_role_id).catch(()=>null);
-      if(pending&&!pending.managed&&pending.position<bot.roles.highest.position)await member.roles.remove(pending,'DEMON verification completed');
+      if(pending&&!pending.managed&&pending.position<bot.roles.highest.position&&!roleService.isRoleProtected(i.guildId,pending.id))await member.roles.remove(pending,'DEMON verification completed');
     }
     svc.recordVerified(i.guildId,i.user.id);
     await i.editReply('Verification complete. Welcome to the server!');
