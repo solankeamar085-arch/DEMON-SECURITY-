@@ -943,6 +943,59 @@ test('anti-everyone and anti-phishing listeners record detections without taking
   }
 });
 
+test('message security detectors rate-limit repeat alerts per user and channel without cross-module suppression', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-message-alert-cooldowns-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  let now = 1_800_000_000_000;
+  Date.now = () => now;
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    for (const moduleKey of ['anti_everyone', 'anti_link', 'anti_phishing']) {
+      service.setModule(guild, moduleKey, true, actor);
+    }
+    registerSecurityListeners(client);
+    let messageNumber = 0;
+    const emit = channelId => {
+      messageNumber += 1;
+      client.emit(Events.MessageCreate, {
+        guild: { id: guild }, guildId: guild,
+        author: { id: actor, bot: false }, member: null,
+        channelId, id: String(70000000000000000n + BigInt(messageNumber)),
+        content: '@everyone https://discord-gift.com/claim',
+        mentions: { everyone: true, users: new Map(), roles: new Map() }
+      });
+    };
+    emit('60000000000000001');
+    emit('60000000000000001');
+    emit('60000000000000001');
+    let incidents = service.listIncidents(guild, { status: 'all', limit: 20 });
+    for (const type of ['mass_ping_attempt', 'link_posted', 'suspected_phishing_link']) {
+      assert.equal(incidents.filter(row => row.incident_type === type).length, 1, type + ' should be cooled down independently');
+    }
+    emit('60000000000000002');
+    incidents = service.listIncidents(guild, { status: 'all', limit: 20 });
+    for (const type of ['mass_ping_attempt', 'link_posted', 'suspected_phishing_link']) {
+      assert.equal(incidents.filter(row => row.incident_type === type).length, 2, type + ' should alert in a different channel');
+    }
+    now += 10_001;
+    emit('60000000000000001');
+    incidents = service.listIncidents(guild, { status: 'all', limit: 20 });
+    for (const type of ['mass_ping_attempt', 'link_posted', 'suspected_phishing_link']) {
+      const matches = incidents.filter(row => row.incident_type === type);
+      assert.equal(matches.length, 3, type + ' should alert again after cooldown');
+      assert.equal(JSON.parse(matches.at(-1).details_json).cooldownSeconds, 10);
+    }
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('trusted channel skips only its selected message detector', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-listener-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
