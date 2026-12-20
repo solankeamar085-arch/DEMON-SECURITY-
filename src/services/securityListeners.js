@@ -42,8 +42,9 @@ export function registerSecurityListeners(client) {
       recordIncident({ guildId, type: 'mass_ping_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
 
-    if (!isWhitelisted(guildId, memberId, 'anti_mass_mention', message.member) && service.isEnabled(guildId, 'anti_mass_mention') && message.mentions.users.size >= 5) {
-      recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, count: message.mentions.users.size } });
+    const mentionCount = (message.mentions.users?.size || 0) + (message.mentions.roles?.size || 0);
+    if (!isWhitelisted(guildId, memberId, 'anti_mass_mention', message.member) && service.isEnabled(guildId, 'anti_mass_mention') && mentionCount >= 5) {
+      recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, userMentions: message.mentions.users?.size || 0, roleMentions: message.mentions.roles?.size || 0, count: mentionCount } });
     }
 
     if (!isWhitelisted(guildId, memberId, 'anti_spam', message.member) && service.isEnabled(guildId, 'anti_spam')) {
