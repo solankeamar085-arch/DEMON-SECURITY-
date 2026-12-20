@@ -1127,6 +1127,50 @@ test('security rolling windows discard future-dated entries after a clock rollba
   ]);
 });
 
+test('anti-raid listener emits a fresh alert after clock rollback clears its cooldown', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-clock-rollback-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 100_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 2, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_raid', true, actorId);
+    registerSecurityListeners(client);
+    let memberCounter = 0;
+    const emitJoin = () => {
+      memberCounter += 1;
+      const memberId = String(60000000000000000 + memberCounter);
+      client.emit(Events.GuildMemberAdd, {
+        id: memberId,
+        guild: { id: guildId },
+        user: { id: memberId, bot: false, createdTimestamp: now - 60_000 }
+      });
+    };
+    emitJoin();
+    emitJoin();
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'rapid_join_pattern').length, 1);
+    now = 90_000;
+    emitJoin();
+    emitJoin();
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'rapid_join_pattern');
+    assert.equal(incidents.length, 2);
+    assert.equal(JSON.parse(incidents[0].details_json).joinsInWindow, 2);
+    assert.equal(JSON.parse(incidents[1].details_json).joinsInWindow, 2);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-nuke listener emits a fresh alert after clock rollback clears its cooldown', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-clock-rollback-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
