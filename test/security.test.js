@@ -7,6 +7,7 @@ import { EventEmitter } from 'node:events';
 import { Events, AuditLogEvent, PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
+import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
 import { registerSecurityListeners } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
@@ -420,6 +421,46 @@ test('trusted role skips its scoped security detector for all members with that 
       mentions: { users: { size: 0 }, roles: { size: 0 } }
     });
     assert.equal(service.listIncidents(guild, { status: 'all', limit: 10 }).filter(row => row.incident_type === 'link_posted').length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('delegated HIGH role can open security panel while support role cannot', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-security-staff-panel-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '20000000000000001', ownerId = '30000000000000001';
+  const highRole = '40000000000000001', supportRole = '50000000000000001';
+  const highUser = '60000000000000001', supportUser = '70000000000000001';
+  const guild = { id: guildId, ownerId, name: 'Test Server' };
+  const client = { database: db };
+  try {
+    const roles = createRoleService(db);
+    roles.grantStaff({ guildId, subjectId: highRole, grantType: 'role', level: 'high', actorId: ownerId });
+    roles.grantStaff({ guildId, subjectId: supportRole, grantType: 'role', level: 'support', actorId: ownerId });
+    const makeInteraction = (userId, roleId) => ({
+      customId: 'demon:securitypanel:antispam:refresh',
+      user: { id: userId }, guild, guildId,
+      member: { roles: [roleId], permissions: '0' },
+      memberPermissions: { has: () => false },
+      inGuild: () => true,
+      isUserSelectMenu: () => false, isRoleSelectMenu: () => false,
+      isChannelSelectMenu: () => false, isStringSelectMenu: () => false,
+      isModalSubmit: () => false, isButton: () => true,
+      update: async payload => { return payload; },
+      reply: async payload => { return payload; }
+    });
+    let highUpdated = false;
+    const high = makeInteraction(highUser, highRole);
+    high.update = async payload => { highUpdated = payload.embeds[0].data.title.includes('Anti-Spam'); };
+    await handleSecuritySetupPanel(high, client);
+    assert.equal(highUpdated, true);
+    let supportDenied = false;
+    const support = makeInteraction(supportUser, supportRole);
+    support.reply = async payload => { supportDenied = /Manage Server/.test(payload.content); };
+    await handleSecuritySetupPanel(support, client);
+    assert.equal(supportDenied, true);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
