@@ -33,9 +33,12 @@ function configDescription(service, guildId, module) {
     const cfg = service.getNukeConfig(guildId);
     return cfg.threshold + ' sensitive audit actions / ' + cfg.windowSeconds + ' seconds';
   }
-  if (module.config === 'raid' || module.config === 'age') {
+  if (module.config === 'raid') {
     const cfg = service.getRaidConfig(guildId);
     return cfg.threshold + ' joins / ' + cfg.windowSeconds + ' seconds • new-account threshold ' + cfg.minAccountAgeHours + ' hours';
+  }
+  if (module.config === 'age') {
+    return 'Flag accounts younger than ' + service.getRaidConfig(guildId).minAccountAgeHours + ' hours';
   }
   return 'Detector uses its current built-in thresholds.';
 }
@@ -114,6 +117,9 @@ function makeConfigModal(command, module, service, guildId) {
       { id: 'threshold', label: 'Sensitive audit actions (2–15)', value: String(cfg.threshold), max: 2 },
       { id: 'window', label: 'Detection window seconds (5–60)', value: String(cfg.windowSeconds), max: 2 }
     );
+  } else if (module.config === 'age') {
+    const cfg = service.getRaidConfig(guildId);
+    fields.push({ id: 'age', label: 'Minimum account age hours (0–720)', value: String(cfg.minAccountAgeHours), max: 3 });
   } else {
     const cfg = service.getRaidConfig(guildId);
     fields.push(
@@ -193,7 +199,12 @@ export async function handleSecuritySetupPanel(i, client) {
     const windowSeconds = Number(i.fields.getTextInputValue('window'));
     try {
       if (module.config === 'nuke') service.setNukeConfig(i.guildId, { threshold, windowSeconds }, i.user.id);
-      else service.setRaidConfig(i.guildId, { threshold, windowSeconds, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
+      else if (module.config === 'age') {
+        const current = service.getRaidConfig(i.guildId);
+        service.setRaidConfig(i.guildId, { ...current, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
+      } else {
+        service.setRaidConfig(i.guildId, { threshold, windowSeconds, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
+      }
     } catch (error) {
       return i.reply({ content: error.message, ephemeral: true });
     }
