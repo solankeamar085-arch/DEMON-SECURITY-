@@ -4,6 +4,7 @@ import {
 } from 'discord.js';
 import { createModerationToolsService } from './moderationTools.js';
 import { createModerationService } from './moderation.js';
+import { hasGuildPermission } from './access.js';
 
 const PREFIX='demon:moderationpanel:';
 const MANAGE=PermissionsBitField.Flags.ManageGuild;
@@ -39,14 +40,14 @@ export function createModerationSetupCommand(){
    .addSubcommand(s=>s.setName('setup').setDescription('Open the Moderation Control Center.')),
   async execute(i,client){
    if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
-   if(!i.memberPermissions?.has(MANAGE))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
+   if(!hasGuildPermission(i.member,MANAGE,client.database))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
    return i.reply(buildModerationSetupPanel(i,client));
   }
  };
 }
 
 export async function handleModerationSetupPanel(i,client){
- if(!i.inGuild()||!i.memberPermissions?.has(MANAGE)){
+ if(!i.inGuild()||!hasGuildPermission(i.member,MANAGE,client.database)){
   const payload={content:'You need Manage Server permission to use the Moderation Control Center.',ephemeral:true};
   if(i.deferred||i.replied)return i.followUp(payload);
   return i.reply(payload);
