@@ -32,8 +32,10 @@ export default {
   const member=await i.guild.members.fetch(user.id).catch(()=>null);
   if(!member)return i.reply({content:'That member is not currently in this server.',ephemeral:true});
   if(sub==='remove'){
-   const count=svc.cancel(i.guildId,member.id,role.id);
+   // Remove the Discord role first. If Discord rejects the operation, keep the
+   // database assignment active so the expiry worker can retry safely.
    if(member.roles.cache.has(role.id))await member.roles.remove(role,'Temporary role manually removed by '+i.user.tag);
+   const count=svc.cancel(i.guildId,member.id,role.id);
    scheduleTemporaryRoleExpiry(client);
    if(count)await (await import('../../services/logChannels.js')).sendGuildLog(client,i.guildId,'roles',{content:'⏱️ Temporary role <@&'+role.id+'> cancelled for <@'+member.id+'> by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
    return i.reply({content:count?'Temporary role cancelled and removed.':'No active temporary assignment found; role removed if it was present.',ephemeral:true});
