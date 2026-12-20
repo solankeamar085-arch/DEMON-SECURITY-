@@ -131,6 +131,16 @@ test('ticket permission rollback reports incomplete restoration so transition lo
  const good={permissionOverwrites:{edit:async()=>{}}};
  assert.equal(await restoreTicketAccessSnapshots(good,snapshots),true);
 });
+test('ticket participant removal does not require the participant to remain in the guild',()=>{
+ const command=readFileSync(new URL('../src/commands/tickets/ticket.js',import.meta.url),'utf8');
+ const access=command.slice(command.indexOf("const user=i.options.getUser"),command.indexOf("return i.editReply({content:'Removed <@'"));
+ const addBranch=access.slice(access.indexOf("if(sub==='add')"),access.indexOf("if(user.id===t.opener_id)"));
+ const removeBranch=access.slice(access.indexOf("if(user.id===t.opener_id)"));
+ assert.match(addBranch,/i\.guild\.members\.fetch\(user\.id\)/);
+ assert.doesNotMatch(removeBranch,/guild\.members\.fetch/);
+ assert.match(removeBranch,/clearTicketParticipantAccess\(i\.channel,user\.id\)/);
+});
+
 test('ticket close and reopen preflight bot permissions before acquiring transition locks',()=>{
  const service=readFileSync(new URL('../src/services/tickets.js',import.meta.url),'utf8');
  const command=readFileSync(new URL('../src/commands/tickets/ticket.js',import.meta.url),'utf8');
