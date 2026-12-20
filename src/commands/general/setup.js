@@ -80,7 +80,10 @@ export default {
         // Never rewrite permissions on an existing channel. Reuse only a destination
         // that is already private to @everyone; otherwise create a new private channel.
         const everyoneCanView = channel.permissionsFor(i.guild.roles.everyone)?.has(PermissionsBitField.Flags.ViewChannel) ?? true;
-        if (everyoneCanView) {
+        const allowedViewers = new Set([i.guild.roles.everyone.id, i.user.id, bot.id]);
+        const unexpectedViewer = [...category.permissionOverwrites.cache.values(), ...channel.permissionOverwrites.cache.values()]
+          .some(overwrite => overwrite.allow.has(PermissionsBitField.Flags.ViewChannel) && !allowedViewers.has(overwrite.id));
+        if (everyoneCanView || unexpectedViewer) {
           channel = await i.guild.channels.create({
             name: channelName,
             type: ChannelType.GuildText,
