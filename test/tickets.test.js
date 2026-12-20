@@ -223,6 +223,25 @@ test('ticket transcript exports messages in chronological order with attachment 
 });
 
 
+test('ticket transcript stays within UTF-8 byte limit and marks oversized exports',async()=>{
+ const large='🙂'.repeat(80000);
+ const message={id:'large',createdTimestamp:1000,author:{tag:'Member',id:'u1'},cleanContent:large,attachments:new Map()};
+ let fetched=false;
+ const channel={messages:{fetch:async()=>{if(fetched)return new Map();fetched=true;return new Map([['large',message]]);}}};
+ const transcript=await buildTicketTranscript(channel);
+ assert.ok(Buffer.byteLength(transcript,'utf8')<=180000);
+ assert.match(transcript,/Transcript truncated to stay within the 180,000-byte export limit/);
+ assert.ok(!/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/u.test(transcript),'transcript must not end with a broken Unicode surrogate');
+});
+
+test('ticket transcript handles missing author and attachment metadata safely',async()=>{
+ const message={id:'m1',createdTimestamp:1000,cleanContent:'Hello'};
+ let fetched=false;
+ const channel={messages:{fetch:async()=>{if(fetched)return new Map();fetched=true;return new Map([['m1',message]]);}}};
+ const transcript=await buildTicketTranscript(channel);
+ assert.match(transcript,/Unknown user \\(unknown\\): Hello/);
+});
+
 test('ticket claim is exclusive and cannot be overwritten by another staff member',()=>{
  const s=createTicketService(fakeDb()),t=s.create({guildId:'g1',channelId:'c1',openerId:'u1'});
  assert.equal(s.claim(t.ticket_id,'g1','staff1'),true);
