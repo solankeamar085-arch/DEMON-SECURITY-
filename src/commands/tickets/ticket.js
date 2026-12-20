@@ -9,7 +9,7 @@ export default {
  .addSubcommand(s=>s.setName('setup').setDescription('Open the Ticket Control Center.'))
  .addSubcommand(s=>s.setName('status').setDescription('Show ticket configuration.'))
  .addSubcommand(s=>s.setName('reconcile').setDescription('Check ticket channels and repair confirmed missing-channel records.'))
- .addSubcommand(s=>s.setName('list').setDescription('List recent tickets.'))
+ .addSubcommand(s=>s.setName('list').setDescription('List tickets with pagination.').addIntegerOption(o=>o.setName('page').setDescription('Page number (10 tickets per page)').setMinValue(1).setMaxValue(100000).setRequired(false)))
  .addSubcommand(s=>s.setName('claim').setDescription('Claim this ticket.'))
  .addSubcommand(s=>s.setName('close').setDescription('Close this ticket.'))
  .addSubcommand(s=>s.setName('reopen').setDescription('Reopen this ticket.'))
@@ -31,7 +31,7 @@ export default {
    if(!i.memberPermissions?.has(manage))return i.reply({content:'You need Manage Channels permission to reconcile ticket records.',ephemeral:true});
    await i.deferReply({ephemeral:true});
    const result=await reconcileTicketRecords(i.guild,client);
-   return i.editReply({content:'Ticket reconciliation complete.\nOpen records checked: '+result.checked+'\nConfirmed deleted-channel records closed: '+result.closedMissing+'\nChannels needing another check: '+result.unavailable+'\nPending transitions needing manual permission review: '+result.pendingTransitions+'\nDuplicate open tickets detected: '+result.duplicates+'\nNo pending transition was automatically unlocked.'});
+   return i.editReply({content:'Ticket reconciliation complete.\nOpen records checked: '+result.checked+'\nConfirmed deleted-channel records closed: '+result.closedMissing+'\nChannels needing another check: '+result.unavailable+'\nPending transitions needing manual permission review: '+result.pendingTransitions+'\nDuplicate open tickets detected: '+result.duplicates+'\nOrphan ticket channels detected: '+result.orphanCandidates.length+(result.orphanCandidates.length?'\nCandidates: '+result.orphanCandidates.slice(0,10).map(item=>'<#'+item.channelId+'> (opener '+item.openerId+')').join(', '):'')+'\nOrphan channel scan: '+(result.orphanScanUnavailable?'incomplete (retry later)':'complete')+'\nNo orphan channel was deleted; no pending transition was automatically unlocked.'});
   }
   if(sub==='status'){
    const s=svc.getSettings(i.guildId);
@@ -43,8 +43,11 @@ export default {
   if(sub==='list'){
    const settings=svc.getSettings(i.guildId);
    if(!isTicketStaff(i,settings?.support_role_id))return i.reply({content:'Only configured support staff or server administrators can list tickets.',ephemeral:true});
-   const rows=svc.list(i.guildId,15);
-   return i.reply({content:rows.length?rows.map(t=>'#'+t.ticket_id+' • '+t.status+' • '+(t.priority||'normal').toUpperCase()+' • '+(t.category_key||'general')+' • <#'+t.channel_id+'> • opener <@'+t.opener_id+'>'+(t.assigned_to?' • assigned <@'+t.assigned_to+'>':'')+(t.claimed_by?' • claimed <@'+t.claimed_by+'>':'')).join('\n'):'No tickets found.',ephemeral:true});
+   const total=svc.count(i.guildId),pageCount=Math.max(1,Math.ceil(total/10));
+   const requestedPage=i.options.getInteger('page')??1,page=Math.min(requestedPage,pageCount);
+   const rows=svc.list(i.guildId,10,(page-1)*10);
+   const lines=rows.map(t=>'#'+t.ticket_id+' • '+t.status+' • '+(t.priority||'normal').toUpperCase()+' • '+(t.category_key||'general')+' • <#'+t.channel_id+'> • opener <@'+t.opener_id+'>'+(t.assigned_to?' • assigned <@'+t.assigned_to+'>':'')+(t.claimed_by?' • claimed <@'+t.claimed_by+'>':''));
+   return i.reply({content:'**Tickets • Page '+page+'/'+pageCount+' • '+total+' total**\n'+(lines.length?lines.join('\n'):'No tickets found.'),ephemeral:true});
   }
   const t=svc.getByChannel(i.channelId,i.guildId);
   if(!t)return i.reply({content:'This channel is not a registered DEMON ticket.',ephemeral:true});
