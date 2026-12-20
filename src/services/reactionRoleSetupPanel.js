@@ -38,8 +38,8 @@ export async function handleReactionRoleSetupPanel(i,client){
  }
  if(i.isButton()&&i.customId===PREFIX+'refresh')return i.update(build(i,client));
  if(i.isButton()&&i.customId.startsWith(PREFIX+'remove:')){
-  const index=Number(i.customId.slice((PREFIX+'remove:').length)),rows=service.list(i.guildId);
-  if(!Number.isInteger(index)||index<0||index>=rows.length)return i.reply({content:'Mapping not found. Refresh the panel.',ephemeral:true});
+  const parts=i.customId.slice((PREFIX+'remove:').length).split(':'),index=Number(parts[0]),rows=service.list(i.guildId);
+  if(!Number.isInteger(index)||index<0||index>=rows.length||parts[1]!==fingerprint(rows[index]))return i.reply({content:'Mapping changed since selection. Refresh the panel and select it again.',ephemeral:true});
   const row=rows[index],removed=service.remove(i.guildId,row.message_id,row.emoji_key);
   return i.update(build(i,client,removed?'Reaction-role mapping removed. Existing member roles were left unchanged.':'Mapping no longer exists.'));
  }
