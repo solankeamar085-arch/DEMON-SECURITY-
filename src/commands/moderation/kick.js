@@ -6,7 +6,6 @@ import { sendGuildLog } from '../../services/logChannels.js';
 export default {
   category: 'moderation',
   data: new SlashCommandBuilder().setName('kick').setDescription('Kick a member from this server.')
-    .setDefaultMemberPermissions(PermissionsBitField.Flags.KickMembers)
     .addUserOption(o => o.setName('member').setDescription('Member to kick').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('Reason for the kick').setMaxLength(500)),
   async execute(i, client) {
@@ -20,7 +19,7 @@ export default {
     await i.deferReply({ ephemeral: true });
     await target.kick(`Case pending • ${reason} • Moderator: ${i.user.id}`);
     const caseNumber = createModerationService(client.database).addCase({ guildId: i.guildId, action: 'kick', targetId: user.id, moderatorId: i.user.id, reason });
-    await sendGuildLog(client, i.guildId, 'moderation', { content: `**KICK • Case #${caseNumber}**\\nMember: <@${user.id}>\\nModerator: <@${i.user.id}>\\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
+    await sendGuildLog(client, i.guildId, 'moderation', { content: `**KICK • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
     await i.editReply(`**Kick successful** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}`);
   }
 };

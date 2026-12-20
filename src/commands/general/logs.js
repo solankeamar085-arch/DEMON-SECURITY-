@@ -1,5 +1,7 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createLogChannelService, LOG_TYPES } from '../../services/logChannels.js';
+import { buildLogsSetupPanel } from '../../services/logSetupPanel.js';
+import { hasInteractionPermission } from '../../services/access.js';
 
 const descriptions = {
   security: 'Security incidents and detection events',
@@ -15,6 +17,7 @@ const descriptions = {
 export default {
   category: 'general',
   data: new SlashCommandBuilder().setName('logs').setDescription('Configure this server log channels.')
+    .addSubcommand(s => s.setName('setup').setDescription('Open the Logs Control Center.'))
     .addSubcommand(s => s.setName('set').setDescription('Set a log channel for a category.')
       .addStringOption(o => o.setName('type').setDescription('Log category').setRequired(true)
         .addChoices(...LOG_TYPES.map(type => ({ name: type[0].toUpperCase() + type.slice(1), value: type }))))
@@ -22,8 +25,9 @@ export default {
     .addSubcommand(s => s.setName('status').setDescription('View all configured log channels.')),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
-    if (!i.memberPermissions.has(PermissionsBitField.Flags.ManageGuild) && i.user.id !== i.guild.ownerId) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
+    if (!hasInteractionPermission(i, PermissionsBitField.Flags.ManageGuild, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
     const service = createLogChannelService(client.database);
+    if (i.options.getSubcommand() === 'setup') return i.reply(buildLogsSetupPanel(i, client));
     if (i.options.getSubcommand() === 'set') {
       const type = i.options.getString('type', true);
       const channel = i.options.getChannel('channel', true);

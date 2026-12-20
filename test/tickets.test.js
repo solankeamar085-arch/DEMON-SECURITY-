@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole } from '../src/services/tickets.js';
+import { createDatabase } from '../src/database/index.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import ticketCommand from '../src/commands/tickets/ticket.js';
+import { buildTicketSetupPanel } from '../src/services/ticketSetupPanel.js';
 function fakeDb(){
  const rows={settings:new Map(),tickets:[],members:[]};
  return {prepare(sql){return {
   run(...a){
-   if(sql.includes('INSERT INTO ticket_settings')){rows.settings.set(a[0],{guild_id:a[0],category_id:a[1],panel_channel_id:a[2],support_role_id:a[3],transcript_channel_id:a[4],updated_by:a[5]});return {changes:1};}
+   if(sql.includes('INSERT INTO ticket_settings')){rows.settings.set(a[0],{guild_id:a[0],category_id:a[1],panel_channel_id:a[2],support_role_id:a[3],transcript_channel_id:a[4],max_open_tickets:a[5]??1,updated_by:a[6]??a[5]});return {changes:1};}
    if(sql.includes('INSERT INTO tickets')){const id=rows.tickets.length+1;rows.tickets.push({ticket_id:id,guild_id:a[0],channel_id:a[1],opener_id:a[2],status:'open',claimed_by:null,priority:'normal',assigned_to:null,category_key:'general'});return {lastInsertRowid:id,changes:1};}
    if(sql.includes('SET priority=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(x)x.priority=a[0];return {changes:x?1:0};}
    if(sql.includes('SET assigned_to=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open');if(x)x.assigned_to=a[0];return {changes:x?1:0};}
@@ -15,9 +21,9 @@ function fakeDb(){
    if(sql.includes('INSERT OR IGNORE INTO ticket_members')){rows.members.push(a);return {changes:1};}
    return {changes:0};
   },
-  get(...a){if(sql.includes('FROM ticket_settings'))return rows.settings.get(a[0]);if(sql.includes('WHERE ticket_id=?'))return rows.tickets.find(x=>x.ticket_id===a[0]&&x.guild_id===a[1]);if(sql.includes('WHERE channel_id=?'))return rows.tickets.find(x=>x.channel_id===a[0]&&x.guild_id===a[1]);},
+  get(...a){if(sql.includes('COUNT(*) AS count FROM tickets'))return {count:rows.tickets.filter(x=>x.guild_id===a[0]&&x.opener_id===a[1]&&x.status==='open').length};if(sql.includes('FROM ticket_settings'))return rows.settings.get(a[0]);if(sql.includes('WHERE ticket_id=?'))return rows.tickets.find(x=>x.ticket_id===a[0]&&x.guild_id===a[1]);if(sql.includes('WHERE channel_id=?'))return rows.tickets.find(x=>x.channel_id===a[0]&&x.guild_id===a[1]);},
   all(...a){return rows.tickets.filter(x=>x.guild_id===a[0]).slice(0,a[1]);}
- }}};
+ }},transaction(fn){return (...args)=>fn(...args)}};
 }
 test('ticket settings and tickets are isolated by guild',()=>{
  const s=createTicketService(fakeDb());s.configure({guildId:'g1',panelChannelId:'p1',actorId:'u1'});s.configure({guildId:'g2',panelChannelId:'p2',actorId:'u2'});
@@ -39,4 +45,49 @@ test('ticket priority, assignment and category are guild-scoped and validated',(
  assert.equal(s.setPriority(t.ticket_id,'g2','low','staff'),false);
  assert.throws(()=>s.setPriority(t.ticket_id,'g1','critical','staff'),/Invalid ticket priority/);
  assert.throws(()=>s.setCategory(t.ticket_id,'g1','Invalid Category','staff'),/Invalid ticket category/);
+});
+
+
+test('ticket open limit is checked atomically when reserving a ticket',()=>{
+ const db=fakeDb(),s=createTicketService(db);
+ s.configure({guildId:'g1',panelChannelId:'p1',maxOpenTickets:1,actorId:'owner'});
+ const first=s.createIfBelowLimit({guildId:'g1',channelId:'c1',openerId:'u1'},1);
+ assert.ok(first);
+ const second=s.createIfBelowLimit({guildId:'g1',channelId:'c2',openerId:'u1'},1);
+ assert.equal(second,null);
+ assert.equal(s.countOpenForUser('g1','u1'),1);
+ assert.ok(s.createIfBelowLimit({guildId:'g1',channelId:'c3',openerId:'u2'},1));
+ s.setStatus(first.ticket_id,'g1','closed','u1');
+ assert.ok(s.createIfBelowLimit({guildId:'g1',channelId:'c4',openerId:'u1'},1));
+});
+
+test('atomic ticket reservation rejects invalid limits',()=>{
+ const s=createTicketService(fakeDb());
+ assert.throws(()=>s.createIfBelowLimit({guildId:'g1',channelId:'c1',openerId:'u1'},0),/between 1 and 5/);
+});
+
+test('ticket setup has no slash options and opens an independent panel',()=>{
+ const setup=ticketCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);
+ assert.deepEqual(setup.options||[],[]);
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-panel-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const panel=buildTicketSetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].toJSON().title,'DEMON • Ticket Control Center');
+  const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+  assert.ok(ids.includes('demon:ticketpanel:panel-channel'));
+  assert.ok(ids.includes('demon:ticketpanel:support-role'));
+  assert.ok(ids.includes('demon:ticketpanel:publish'));
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('ticket support-role checks handle both raw Discord interaction members and cached GuildMembers',()=>{
+ const roleId='60000000000000001';
+ assert.equal(hasTicketSupportRole({member:{roles:[roleId]}},roleId),true);
+ assert.equal(hasTicketSupportRole({member:{roles:['70000000000000001']}},roleId),false);
+ assert.equal(hasTicketSupportRole({member:{roles:{cache:new Map([[roleId,{}]])}}},roleId),true);
+ assert.equal(hasTicketSupportRole({member:{roles:{cache:new Map()}}},roleId),false);
+ assert.equal(hasTicketSupportRole({member:{roles:[roleId]}},null),false);
 });

@@ -4,7 +4,6 @@ import {createModerationService} from '../../services/moderation.js';
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('modlog').setDescription('View a case or a member moderation history.')
- .setDefaultMemberPermissions(PermissionsBitField.Flags.ModerateMembers)
  .addIntegerOption(o=>o.setName('case').setDescription('Case number').setMinValue(1))
  .addUserOption(o=>o.setName('member').setDescription('Member whose history to view')),
  async execute(i,client){

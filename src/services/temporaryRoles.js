@@ -57,13 +57,19 @@ async function expireDue(client) {
   }
 }
 
+export function temporaryRoleExpiryDelay(next, now=Date.now()) {
+  if(next===null)return null;
+  return next<=now?60_000:Math.max(1000,Math.min(2147483000,next-now));
+}
+
 export function scheduleTemporaryRoleExpiry(client) {
   const previous=timers.get(client);
   if(previous)clearTimeout(previous);
   const svc=createTemporaryRoleService(client.database);
   const next=svc.nextExpiry();
   if(next===null)return;
-  const delay=Math.max(1000,Math.min(2147483000,next-Date.now()));
+  // Keep overdue assignments on a bounded retry interval when a guild, member, or permission is unavailable.
+  const delay=temporaryRoleExpiryDelay(next);
   const timer=setTimeout(async()=>{
     await expireDue(client);
     scheduleTemporaryRoleExpiry(client);

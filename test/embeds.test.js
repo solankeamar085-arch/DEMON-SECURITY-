@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmbedService, parseFields, parseSelectOptions, buildCustomEmbed, buildEmbedComponents, getEmbedSelectResponse } from '../src/services/embeds.js';
+import { createDatabase } from '../src/database/index.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import embedCommand from '../src/commands/embeds/embed.js';
+import { buildEmbedSetupPanel } from '../src/services/embedSetupPanel.js';
 
 function fakeDb() {
   const rows=[];
@@ -73,4 +79,21 @@ test('embed builder creates an embed with link button and dropdown rows',()=>{
   assert.equal(rows.length,2);
   assert.equal(rows[0].components[0].data.url,'https://example.com');
   assert.equal(rows[1].components[0].data.custom_id,'demon:embed:select:12345678901234567:7');
+});
+
+test('embed setup opens an independent builder without slash options',()=>{
+ const setup=embedCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);
+ assert.deepEqual(setup.options||[],[]);
+ const dir=mkdtempSync(join(tmpdir(),'demon-embed-panel-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const panel=buildEmbedSetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].toJSON().title,'DEMON • Embed Builder Control Center');
+  const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+  assert.ok(ids.some(id=>id.startsWith('demon:embedpanel:template:')));
+  assert.ok(ids.some(id=>id.startsWith('demon:embedpanel:channel:')));
+  assert.ok(ids.includes('demon:embedpanel:create:0:none'));
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
 });

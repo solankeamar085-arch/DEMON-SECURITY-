@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { Events, AuditLogEvent, PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
+import { createRoleService } from '../src/services/roles.js';
+import scanCommand from '../src/commands/security/scan.js';
 import { registerSecurityListeners } from '../src/services/securityListeners.js';
+import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
 
 test('security modules and incidents are isolated per guild', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-security-'));
@@ -247,6 +250,217 @@ test('anti-nuke reports newly granted Administrator permission on a role', async
     assert.equal(details.roleId, roleId);
     assert.deepEqual(details.addedPermissions, ['Administrator']);
     assert.equal(details.detectionOnly, true);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-mass-mention counts both user and role mentions', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-mass-mention-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setModule(guildId, 'anti_mass_mention', true, actorId);
+    registerSecurityListeners(client);
+    client.emit(Events.MessageCreate, {
+      guild: { id: guildId }, guildId, author: { id: actorId, bot: false },
+      member: null, channelId: '60000000000000001', id: '70000000000000001', content: 'hello',
+      mentions: { users: { size: 2 }, roles: { size: 3 } }
+    });
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'mass_mention_attempt');
+    assert.ok(incident);
+    const details = JSON.parse(incident.details_json);
+    assert.equal(details.userMentions, 2);
+    assert.equal(details.roleMentions, 3);
+    assert.equal(details.count, 5);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('each security module has its own option-free setup launcher and isolated panel',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'demon-security-panels-'));
+  const db=createDatabase(join(directory,'test.sqlite'));
+  const commands=['antinuke','antiraid','antibot','antispam','antilink','antiphishing','antiwebhook','antieveryone','antimassmention','antialt'];
+  try {
+    for(const commandName of commands){
+      const command=createSecuritySetupCommand(commandName);
+      const setup=command.data.toJSON().options.find(option=>option.name==='setup');
+      assert.ok(setup);
+      assert.deepEqual(setup.options||[],[]);
+      const panel=buildSecuritySetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db},commandName);
+      assert.equal(panel.ephemeral,true);
+      const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+      assert.ok(ids.every(id=>id.startsWith('demon:securitypanel:'+commandName+':')),commandName+' controls must stay in their own panel');
+      assert.ok(ids.includes('demon:securitypanel:'+commandName+':toggle'));
+      if (['antispam','antilink','antiphishing','antieveryone','antimassmention'].includes(commandName)) {
+        assert.ok(ids.includes('demon:securitypanel:'+commandName+':add-channel'), commandName+' must expose a scoped channel whitelist selector');
+        assert.equal(panel.components.length, 5, commandName+' channel whitelist must fit within Discord component row limits');
+      } else {
+        assert.ok(!ids.includes('demon:securitypanel:'+commandName+':add-channel'), commandName+' must not expose an irrelevant channel whitelist');
+      }
+    }
+  } finally { db.close(); rmSync(directory,{recursive:true,force:true}); }
+});
+
+test('security control panel toggles only its selected guild module',async()=>{
+  const directory=mkdtempSync(join(tmpdir(),'demon-security-panel-toggle-'));
+  const db=createDatabase(join(directory,'test.sqlite'));
+  const guildId='20000000000000001',actorId='50000000000000001';
+  const client={database:db};
+  const service=createSecurityService(db);
+  const interaction={
+    customId:'demon:securitypanel:antinuke:toggle',
+    guildId,guild:{id:guildId,ownerId:actorId,name:'Test Server'},
+    user:{id:actorId},memberPermissions:{has:()=>true},inGuild:()=>true,
+    isButton:()=>true,isUserSelectMenu:()=>false,isRoleSelectMenu:()=>false,isChannelSelectMenu:()=>false,isStringSelectMenu:()=>false,isModalSubmit:()=>false,
+    update:async()=>{},reply:async payload=>{throw new Error(payload.content);}
+  };
+  try {
+    assert.equal(service.isEnabled(guildId,'anti_nuke'),false);
+    await handleSecuritySetupPanel(interaction,client);
+    assert.equal(service.isEnabled(guildId,'anti_nuke'),true);
+    assert.equal(service.isEnabled('40000000000000001','anti_nuke'),false);
+  } finally { db.close(); rmSync(directory,{recursive:true,force:true}); }
+});
+
+test('security channel whitelist is scoped by guild and detector and supports global message-channel entries', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const channel = '60000000000000001', otherGuild = '40000000000000001';
+    assert.equal(service.addChannelWhitelist(guild, channel, 'anti_link', actor), true);
+    assert.equal(service.addChannelWhitelist(guild, channel, 'anti_link', actor), false);
+    assert.equal(service.isChannelWhitelisted(guild, channel, 'anti_link'), true);
+    assert.equal(service.isChannelWhitelisted(guild, channel, 'anti_spam'), false);
+    assert.equal(service.isChannelWhitelisted(otherGuild, channel, 'anti_link'), false);
+    assert.equal(service.addChannelWhitelist(guild, '70000000000000001', 'all', actor), true);
+    assert.equal(service.isChannelWhitelisted(guild, '70000000000000001', 'anti_spam'), true);
+    assert.equal(service.listChannelWhitelist(guild, { moduleKey: 'anti_link' }).length, 2);
+    assert.equal(service.removeChannelWhitelist(guild, channel, 'anti_link', actor), true);
+    assert.equal(service.isChannelWhitelisted(guild, channel, 'anti_link'), false);
+    assert.throws(() => service.addChannelWhitelist(guild, channel, 'anti_nuke', actor), /message-detection/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('trusted channel skips only its selected message detector', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const trustedChannel = '60000000000000001', normalChannel = '70000000000000001';
+    service.setModule(guild, 'anti_link', true, actor);
+    service.addChannelWhitelist(guild, trustedChannel, 'anti_link', actor);
+    registerSecurityListeners(client);
+    const message = channelId => ({
+      guild: { id: guild }, guildId: guild, author: { id: actor, bot: false },
+      member: null, channelId, id: '80000000000000001', content: 'https://example.com',
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    client.emit(Events.MessageCreate, message(trustedChannel));
+    client.emit(Events.MessageCreate, message(normalChannel));
+    const links = service.listIncidents(guild, { status: 'all', limit: 10 }).filter(row => row.incident_type === 'link_posted');
+    assert.equal(links.length, 1);
+    assert.equal(JSON.parse(links[0].details_json).channelId, normalChannel);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('server scan enforces Manage Server at runtime', async () => {
+  let response = null;
+  const interaction = {
+    inGuild: () => true,
+    guild: { ownerId: '40000000000000001' },
+    user: { id: '50000000000000001' },
+    memberPermissions: { has: () => false },
+    reply: async payload => { response = payload; }
+  };
+  await scanCommand.execute(interaction, {});
+  assert.match(response.content, /Manage Server/);
+});
+
+test('security channel whitelist selector is routed by the main interaction handler', () => {
+  const source = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(source, /interaction\.isChannelSelectMenu\(\).*demon:securitypanel:/);
+});
+
+test('trusted role skips its scoped security detector for all members with that role', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-role-whitelist-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const role = '60000000000000001', channel = '70000000000000001';
+    service.setModule(guild, 'anti_link', true, actor);
+    service.addWhitelist(guild, role, 'role', 'anti_link', actor);
+    registerSecurityListeners(client);
+    client.emit(Events.MessageCreate, {
+      guild: { id: guild }, guildId: guild, author: { id: '80000000000000001', bot: false },
+      member: { roles: { cache: new Map([[role, {}]]) } },
+      channelId: channel, id: '90000000000000001', content: 'https://example.com',
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    assert.equal(service.listIncidents(guild, { status: 'all', limit: 10 }).filter(row => row.incident_type === 'link_posted').length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('delegated HIGH role can open security panel while support role cannot', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-security-staff-panel-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '20000000000000001', ownerId = '30000000000000001';
+  const highRole = '40000000000000001', supportRole = '50000000000000001';
+  const highUser = '60000000000000001', supportUser = '70000000000000001';
+  const guild = { id: guildId, ownerId, name: 'Test Server' };
+  const client = { database: db };
+  try {
+    const roles = createRoleService(db);
+    roles.grantStaff({ guildId, subjectId: highRole, grantType: 'role', level: 'high', actorId: ownerId });
+    roles.grantStaff({ guildId, subjectId: supportRole, grantType: 'role', level: 'support', actorId: ownerId });
+    const makeInteraction = (userId, roleId) => ({
+      customId: 'demon:securitypanel:antispam:refresh',
+      user: { id: userId }, guild, guildId,
+      member: { roles: [roleId], permissions: '0' },
+      memberPermissions: { has: () => false },
+      inGuild: () => true,
+      isUserSelectMenu: () => false, isRoleSelectMenu: () => false,
+      isChannelSelectMenu: () => false, isStringSelectMenu: () => false,
+      isModalSubmit: () => false, isButton: () => true,
+      update: async payload => { return payload; },
+      reply: async payload => { return payload; }
+    });
+    let highUpdated = false;
+    const high = makeInteraction(highUser, highRole);
+    high.update = async payload => { highUpdated = payload.embeds[0].data.title.includes('Anti-Spam'); };
+    await handleSecuritySetupPanel(high, client);
+    assert.equal(highUpdated, true);
+    let supportDenied = false;
+    const support = makeInteraction(supportUser, supportRole);
+    support.reply = async payload => { supportDenied = /Manage Server/.test(payload.content); };
+    await handleSecuritySetupPanel(support, client);
+    assert.equal(supportDenied, true);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });

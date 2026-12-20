@@ -12,6 +12,7 @@ import { registerBasicLogListeners } from './services/logChannels.js';
 import { registerReactionRoleListeners } from './services/reactionRoles.js';
 import { registerMemberMessageListeners } from './services/memberMessages.js';
 import { handleTicketInteraction } from './services/tickets.js';
+import { handleTicketSetupPanel } from './services/ticketSetupPanel.js';
 import { handleRulesVerificationButton } from './services/rulesVerification.js';
 import { handlePollButton } from './services/community.js';
 import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
@@ -19,6 +20,24 @@ import { registerStarboardListeners } from './services/starboard.js';
 import { registerInviteTracking, initializeInviteTracking } from './services/inviteTracking.js';
 import { resumeTemporaryRoles, scheduleTemporaryRoleExpiry } from './services/temporaryRoles.js';
 import { createEmbedService, getEmbedSelectResponse } from './services/embeds.js';
+import { handleSetupInteraction } from './commands/setup/setup.js';
+import { handleMemberMessagePanel } from './services/memberMessagePanel.js';
+import { handleEmbedSetupPanel } from './services/embedSetupPanel.js';
+import { handleSecuritySetupPanel } from './services/securitySetupPanel.js';
+import { handleAutoModSetupPanel } from './services/autoModSetupPanel.js';
+import { handleModerationSetupPanel } from './services/moderationSetupPanel.js';
+import { handleVerificationSetupPanel } from './services/verificationSetupPanel.js';
+import { handleLogsSetupPanel } from './services/logSetupPanel.js';
+import { handleBackupSetupPanel } from './services/backupSetupPanel.js';
+import { handleCommunitySetupPanel } from './services/communitySetupPanel.js';
+import { handleRolesSetupPanel } from './services/rolesSetupPanel.js';
+import { handleAutoRoleSetupPanel } from './services/autoRoleSetupPanel.js';
+import { handleRolePanelSetupPanel } from './services/rolePanelSetupPanel.js';
+import { handleReactionRoleSetupPanel } from './services/reactionRoleSetupPanel.js';
+import { handleTemporaryRoleSetupPanel } from './services/temporaryRoleSetupPanel.js';
+import { handleStaffSetupPanel } from './services/staffSetupPanel.js';
+import { handleProtectedRoleSetupPanel } from './services/protectedRoleSetupPanel.js';
+import { handleFixInteraction } from './commands/security/fix.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -60,6 +79,196 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton() && interaction.customId.startsWith('demon:fix:')) {
+    try { await handleFixInteraction(interaction, client); }
+    catch (error) {
+      logger.error('Safe fix interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'The safe repair could not be completed. No further action was taken.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isRoleSelectMenu() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:protectedrolesetup:')) {
+    try { await handleProtectedRoleSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('ProtectedRole setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'ProtectedRole setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isRoleSelectMenu() || interaction.isUserSelectMenu() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:staffsetup:')) {
+    try { await handleStaffSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Staff setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Staff setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:temprolesetup:')) {
+    try { await handleTemporaryRoleSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('TemporaryRole setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'TemporaryRole setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:reactionrolesetup:')) {
+    try { await handleReactionRoleSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('ReactionRole setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'ReactionRole setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:rolepanelsetup:')) {
+    try { await handleRolePanelSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Role Panel setup interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Role Panel setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isRoleSelectMenu()) && interaction.customId.startsWith('demon:autorolesetup:')) {
+    try { await handleAutoRoleSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('AutoRole setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'AutoRole setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isRoleSelectMenu() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:rolespanel:')) {
+    try { await handleRolesSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Roles setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Roles setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:communitysetup:')) {
+    try { await handleCommunitySetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Community setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Community setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:backuppanel:')) {
+    try { await handleBackupSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Backup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Backup panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu()) && interaction.customId.startsWith('demon:logspanel:')) {
+    try { await handleLogsSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Logs setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Logs setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:verifysetup:')) {
+    try { await handleVerificationSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Verification setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Verification setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isUserSelectMenu() || interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:automodpanel:')) {
+    try { await handleAutoModSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('AutoMod panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'AutoMod panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:moderationpanel:')) {
+    try { await handleModerationSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Moderation panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Moderation panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isUserSelectMenu() || interaction.isRoleSelectMenu() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:securitypanel:')) {
+    try { await handleSecuritySetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Security protection panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Security panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:embedpanel:')) {
+    try { await handleEmbedSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Embed builder panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Embed builder action failed. Please check the selected template and try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:ticketpanel:')) {
+    try { await handleTicketSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Ticket setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Ticket setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:memberpanel:')) {
+    try { await handleMemberMessagePanel(interaction, client); }
+    catch (error) {
+      logger.error('Member message panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'This panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:setup:')) {
+    try { await handleSetupInteraction(interaction, client); }
+    catch (error) {
+      logger.error('Setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('demon:embed:select:')) {
     try {
       const [, , , guildId, rawTemplateId] = interaction.customId.split(':');

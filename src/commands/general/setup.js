@@ -14,7 +14,7 @@ const LOGS = [
 
 export default {
   category: 'general',
-  data: new SlashCommandBuilder().setName('setup').setDescription('Run DEMON guided server setup.')
+  data: new SlashCommandBuilder().setName('logs-setup').setDescription('Create and check DEMON private log channels.')
     .addSubcommand(s => s.setName('start').setDescription('Create and configure private DEMON log channels.'))
     .addSubcommand(s => s.setName('status').setDescription('Check DEMON setup and log channel readiness.')),
   async execute(i, client) {
@@ -54,14 +54,6 @@ export default {
           reason: 'DEMON initial private log setup'
         });
       }
-      const privateOverwrites = [
-        { id: i.guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
-        { id: i.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory] },
-        { id: bot.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks, PermissionsBitField.Flags.ReadMessageHistory] }
-      ];
-      await category.permissionOverwrites.edit(i.guild.roles.everyone, { ViewChannel: false });
-      await category.permissionOverwrites.edit(i.user.id, { ViewChannel: true, ReadMessageHistory: true });
-      await category.permissionOverwrites.edit(bot.id, { ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true });
       const created = [];
       const reused = [];
       for (const [type, channelName, topic] of LOGS) {
@@ -84,12 +76,33 @@ export default {
             reason: 'DEMON initial private log setup'
           });
           created.push(channelName);
-        } else {
+        }
+        // Never rewrite permissions on an existing channel. Reuse only a destination
+        // that is already private to @everyone; otherwise create a new private channel.
+        const everyoneCanView = channel.permissionsFor(i.guild.roles.everyone)?.has(PermissionsBitField.Flags.ViewChannel) ?? true;
+        const allowedViewers = new Set([i.guild.roles.everyone.id, i.user.id, bot.id]);
+        const unexpectedViewer = [...category.permissionOverwrites.cache.values(), ...channel.permissionOverwrites.cache.values()]
+          .some(overwrite => overwrite.allow.has(PermissionsBitField.Flags.ViewChannel) && !allowedViewers.has(overwrite.id));
+        if (everyoneCanView || unexpectedViewer) {
+          channel = await i.guild.channels.create({
+            name: channelName,
+            type: ChannelType.GuildText,
+            parent: category.id,
+            topic: topic + ' • Managed by DEMON',
+            permissionOverwrites: [
+              { id: i.guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
+              { id: i.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.ReadMessageHistory] },
+              { id: bot.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks, PermissionsBitField.Flags.ReadMessageHistory] }
+            ],
+            reason: 'DEMON initial private log setup'
+          });
+          created.push(channelName);
+        } else if (!created.includes(channelName)) {
           reused.push(channelName);
         }
-        await channel.permissionOverwrites.edit(i.guild.roles.everyone, { ViewChannel: false });
-        await channel.permissionOverwrites.edit(i.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true });
-        await channel.permissionOverwrites.edit(bot.id, { ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true });
+        if (!channel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks])) {
+          throw new Error('DEMON lacks access to the log destination ' + channelName);
+        }
         service.set(i.guildId, type, channel.id, i.user.id);
       }
       const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Auto Setup Complete')
@@ -98,11 +111,11 @@ export default {
           { name: 'Log category', value: category.toString() },
           { name: 'Created', value: created.join(', ') || 'No new channels needed' },
           { name: 'Reused', value: reused.join(', ') || 'None' },
-          { name: 'Next', value: 'Use `/setup status` to verify. Configure other modules from their own setup commands as they become available.' }
+          { name: 'Next', value: 'Open `/setup` and select Logs to verify. You can also run `/general logs-setup status`.' }
         ).setTimestamp();
       await i.editReply({ embeds: [embed] });
     } catch (error) {
-      await i.editReply('Auto Setup stopped because Discord rejected a channel operation. Check Manage Channels permission and category/channel limits, then run `/setup start` again. Existing saved settings are kept.');
+      await i.editReply('Auto Setup stopped because Discord rejected a channel operation. Check Manage Channels permission and category/channel limits, then run `/general logs-setup start` again. Existing saved settings are kept.');
       client.logger.error('Auto setup failed', { guildId: i.guildId, error: error.message });
     }
   }

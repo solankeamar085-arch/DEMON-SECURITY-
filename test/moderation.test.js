@@ -23,3 +23,14 @@ test('moderation service validates IDs and actions and sanitizes reasons',()=>{
  const n=s.addCase({...base,action:'warn',reason:'hello\nworld'});assert.equal(s.getCase(base.guildId,n).reason,'hello world');
  db.close();rmSync(dir,{recursive:true,force:true});
 });
+
+test('recent moderation cases are listed in reverse case order and guild-scoped',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-recent-cases-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const service=createModerationService(db),guild='20000000000000001',other='40000000000000001',user='30000000000000001',actor='50000000000000001';
+  service.addCase({guildId:guild,action:'warn',targetId:user,moderatorId:actor,reason:'First'});
+  service.addCase({guildId:guild,action:'timeout',targetId:user,moderatorId:actor,reason:'Second'});
+  assert.deepEqual(service.listRecentCases(guild,10).map(row=>row.case_number),[2,1]);
+  assert.equal(service.listRecentCases(other,10).length,0);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});

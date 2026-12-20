@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasGuildPermission, getStaffLevel } from '../src/services/access.js';
+import { PermissionsBitField } from 'discord.js';
+import { hasGuildPermission, hasInteractionPermission, getStaffLevel } from '../src/services/access.js';
+import kickCommand from '../src/commands/moderation/kick.js';
+import modlogCommand from '../src/commands/moderation/modlog.js';
+import purgeCommand from '../src/commands/moderation/purge.js';
+import timeoutCommand from '../src/commands/moderation/timeout.js';
+import unbanCommand from '../src/commands/moderation/unban.js';
+import untimeoutCommand from '../src/commands/moderation/untimeout.js';
+import warnconfigCommand from '../src/commands/moderation/warnconfig.js';
+import warningsCommand from '../src/commands/moderation/warnings.js';
+import autoModCommand from '../src/commands/moderation/automod.js';
+import scanCommand from '../src/commands/security/scan.js';
 
 function makeMember(id, roleIds = []) {
   return {
@@ -38,4 +49,35 @@ test('matching role grant resolves staff level', () => {
   const member = makeMember('30000000000000001', ['40000000000000001']);
   const db = database([{ subject_id: '40000000000000001', grant_type: 'role', access_level: 'moderator' }]);
   assert.equal(getStaffLevel(member, db), 'moderator');
+});
+
+test('interaction permission helper normalizes raw Discord member role arrays for delegated staff', () => {
+  const member = makeMember('30000000000000001');
+  const db = database([{ subject_id: '40000000000000001', grant_type: 'role', access_level: 'high' }]);
+  const interaction = {
+    user: { id: member.id },
+    guild: member.guild,
+    member: { roles: ['40000000000000001'], permissions: '0' },
+    memberPermissions: { has: () => false }
+  };
+  assert.equal(hasInteractionPermission(interaction, 'ManageGuild', db), true);
+  assert.equal(hasInteractionPermission(interaction, 'ManageMessages', db), true);
+  assert.equal(hasInteractionPermission(interaction, 'Administrator', db), false);
+});
+
+test('commands using delegated staff permissions remain visible and enforce access at runtime', () => {
+  const delegatedCommands = [kickCommand, modlogCommand, purgeCommand, timeoutCommand, unbanCommand, untimeoutCommand, warnconfigCommand, warningsCommand, autoModCommand, scanCommand];
+  for (const command of delegatedCommands) {
+    assert.ok(!command.data.toJSON().default_member_permissions, command.data.name + ' should not hide itself from delegated DEMON staff');
+  }
+});
+
+test('delegated staff permissions map real Discord permission bitfields to named access levels', () => {
+  const member = makeMember('30000000000000001', ['40000000000000001']);
+  const db = database([{ subject_id: '40000000000000001', grant_type: 'role', access_level: 'high' }]);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageGuild, db), true);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageMessages, db), true);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.Administrator, db), false);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageRoles, db), false);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageChannels, db), false);
 });

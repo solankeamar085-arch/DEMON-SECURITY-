@@ -1,3 +1,4 @@
+import { PermissionsBitField } from 'discord.js';
 import { createRoleService } from './roles.js';
 
 export function isGuildOwner(member) {
@@ -18,13 +19,18 @@ export function getStaffLevel(member, db) {
 }
 
 export function hasGuildPermission(member, permissions, db = null) {
-  if (!member?.guild || !member.permissions) return false;
+  if (!member?.guild) return false;
   if (isGuildOwner(member)) return true;
+  if (!member.permissions?.has) return false;
   const required = Array.isArray(permissions) ? permissions : [permissions];
   if (member.permissions.has(required)) return true;
   const level = getStaffLevel(member, db);
   const allowed = STAFF_PERMISSION_LEVELS[level];
-  return Boolean(allowed && required.length && required.every(permission => allowed.has(permission)));
+  const names = required.map(permission => {
+    if (typeof permission === 'string') return permission;
+    return Object.entries(PermissionsBitField.Flags).find(([, flag]) => flag === permission)?.[0] || null;
+  });
+  return Boolean(allowed && names.length && names.every(name => name && allowed.has(name)));
 }
 
 export function canManageTarget(actor, target) {
@@ -38,7 +44,7 @@ export function canManageTarget(actor, target) {
 export function getAccessFailure({ member, permissions, target, botMember, db } = {}) {
   if (!member?.guild) return 'This action can only be used inside a server.';
   if (permissions && !hasGuildPermission(member, permissions, db)) {
-    return 'You need the required Discord permission or an eligible DEMON staff access level.';
+    return 'You need the required server permission (Discord permission) or an eligible DEMON staff access level.';
   }
   if (target && !canManageTarget(member, target)) {
     return 'You cannot manage this member because of server ownership or role hierarchy.';
@@ -50,8 +56,11 @@ export function getAccessFailure({ member, permissions, target, botMember, db } 
 }
 
 export async function requireGuildAccess(interaction, options = {}) {
+  const member = interaction.member?.permissions?.has
+    ? interaction.member
+    : await interaction.guild?.members?.fetch(interaction.user.id).catch(() => null);
   const failure = getAccessFailure({
-    member: interaction.member,
+    member,
     permissions: options.permissions,
     target: options.target,
     botMember: interaction.guild?.members?.me,
@@ -62,4 +71,15 @@ export async function requireGuildAccess(interaction, options = {}) {
   if (interaction.deferred || interaction.replied) await interaction.followUp(payload);
   else await interaction.reply(payload);
   return false;
+}
+
+export function hasInteractionPermission(interaction, permissions, db = null) {
+  const raw = interaction?.member;
+  const member = raw?.permissions?.has ? raw : {
+    id: interaction?.user?.id,
+    guild: interaction?.guild,
+    permissions: interaction?.memberPermissions,
+    roles: { cache: new Map((Array.isArray(raw?.roles) ? raw.roles : []).map(roleId => [roleId, {}])) }
+  };
+  return hasGuildPermission(member, permissions, db);
 }

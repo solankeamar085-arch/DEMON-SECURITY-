@@ -4,7 +4,6 @@ import {sendGuildLog} from '../../services/logChannels.js';
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('purge').setDescription('Bulk delete recent messages in this channel.')
-  .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageMessages)
   .addIntegerOption(o=>o.setName('amount').setDescription('Number of recent messages (1–100)').setRequired(true).setMinValue(1).setMaxValue(100)),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});

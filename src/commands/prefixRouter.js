@@ -66,8 +66,8 @@ export async function handlePrefixMessage(message,client,prefix){
     client.database.prepare('INSERT INTO guild_settings (guild_id,prefix) VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET prefix=excluded.prefix,updated_at=CURRENT_TIMESTAMP').run(message.guild.id,next);
     return message.reply('Prefix updated to '+next+'.');
   }
-  let action=args.shift()?.toLowerCase();
-  if(['backup','rules','verification'].includes(category))action=category;
+  const standaloneCategory = ['backup','rules','verification'].includes(category);
+  let action = standaloneCategory ? category : args.shift()?.toLowerCase();
   if(!action)return message.reply('Choose an action under '+category+'.');
   let commandName=action,nested=null;
   if(category==='community'||category==='security'){commandName=category;nested=action;}

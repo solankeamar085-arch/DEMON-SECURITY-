@@ -1,9 +1,12 @@
 import {SlashCommandBuilder,PermissionsBitField,ChannelType} from 'discord.js';
 import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../../services/community.js';
+import {buildCommunitySetupPanel} from '../../services/communitySetupPanel.js';
+import {hasInteractionPermission} from '../../services/access.js';
 const manage=PermissionsBitField.Flags.ManageGuild;
 export default {
  category:'community',
  data:new SlashCommandBuilder().setName('community').setDescription('Suggestions and community polls.')
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the Community Control Center.'))
  .addSubcommand(s=>s.setName('suggestion-setup').setDescription('Set the public suggestion channel.')
   .addChannelOption(o=>o.setName('channel').setDescription('Suggestion channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
  .addSubcommand(s=>s.setName('suggest').setDescription('Submit a server suggestion.')
@@ -23,6 +26,10 @@ export default {
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   const svc=createCommunityService(client.database),sub=i.options.getSubcommand();
+  if(sub==='setup'){
+   if(!hasInteractionPermission(i,manage,client.database))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
+   return i.reply(buildCommunitySetupPanel(i,client));
+  }
   if(sub==='suggestion-setup'){
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
    const channel=i.options.getChannel('channel',true);svc.setSuggestionChannel(i.guildId,channel.id,i.user.id);
@@ -69,7 +76,7 @@ export default {
   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission to end a poll.',ephemeral:true});
   const id=i.options.getInteger('id',true),poll=svc.getPoll(id,i.guildId);
   if(!poll)return i.reply({content:'Poll not found in this server.',ephemeral:true});
-  if(!svc.closePoll(id,i.guildId,i.user.id))return i.reply({content:'This poll is already closed.',ephemeral:true});
+  // Expired polls are marked closed by the vote handler; still allow staff to publish their final results.
   if(poll.status==='open')svc.closePoll(id,i.guildId,i.user.id);
   const updated=svc.getPoll(id,i.guildId),counts=svc.pollCounts(updated),channel=await i.guild.channels.fetch(updated.channel_id).catch(()=>null),msg=channel?.isTextBased()&&updated.message_id?await channel.messages.fetch(updated.message_id).catch(()=>null):null;
   if(msg)await msg.edit(buildPollPayload(updated,true,counts));

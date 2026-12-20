@@ -5,7 +5,6 @@ import {sendGuildLog} from '../../services/logChannels.js';
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('unban').setDescription('Remove a ban using a Discord user ID.')
- .setDefaultMemberPermissions(PermissionsBitField.Flags.BanMembers)
  .addStringOption(o=>o.setName('user_id').setDescription('17–20 digit Discord user ID').setRequired(true))
  .addStringOption(o=>o.setName('reason').setDescription('Reason for unban').setMaxLength(500)),
  async execute(i,client){

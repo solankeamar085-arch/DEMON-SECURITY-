@@ -5,10 +5,14 @@ import { createRoleService } from './roles.js';
 export function createRulesVerificationService(db) {
   const getRules = guildId => db.prepare('SELECT * FROM rules_panels WHERE guild_id=?').get(guildId) || null;
   const saveRules = v => {
+    const previous = getRules(v.guildId);
     db.prepare(`INSERT INTO rules_panels (guild_id,channel_id,title,description,banner_url,updated_by)
       VALUES (?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,title=excluded.title,
       description=excluded.description,banner_url=excluded.banner_url,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
       .run(v.guildId,v.channelId,v.title,v.description,v.bannerUrl||null,v.actorId);
+    if (previous && (previous.title !== v.title || previous.description !== v.description)) {
+      db.prepare('DELETE FROM rules_acceptances WHERE guild_id=?').run(v.guildId);
+    }
     return getRules(v.guildId);
   };
   const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
@@ -58,20 +62,21 @@ export async function handleRulesVerificationButton(i,client) {
   }
   const cfg=svc.getVerification(i.guildId);
   if(!cfg||!cfg.enabled||cfg.channel_id!==i.channelId){await i.reply({content:'Verification is not active in this channel.',ephemeral:true});return true;}
-  if(svc.isVerified(i.guildId,i.user.id)){await i.reply({content:'You are already verified.',ephemeral:true});return true;}
   const rules=svc.getRules(i.guildId);
   if(rules&&!svc.hasAcceptedRules(i.guildId,i.user.id)){await i.reply({content:'Please read and accept the server rules first.',ephemeral:true});return true;}
   await i.deferReply({ephemeral:true});
   const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
   if(!member){await i.editReply('Could not find your server membership.');return true;}
+  if(member.roles.cache.has(cfg.verified_role_id)){await i.editReply('You are already verified.');return true;}
   const role=await i.guild.roles.fetch(cfg.verified_role_id).catch(()=>null);
   const bot=await i.guild.members.fetchMe();
-  if(!role||role.managed||role.id===i.guild.id||createRoleService(client.database).isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
+  const roleService=createRoleService(client.database);
+  if(!role||role.managed||role.id===i.guild.id||roleService.isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
   try{
     await member.roles.add(role,'DEMON server verification');
     if(cfg.unverified_role_id&&cfg.unverified_role_id!==role.id){
       const pending=await i.guild.roles.fetch(cfg.unverified_role_id).catch(()=>null);
-      if(pending&&!pending.managed&&pending.position<bot.roles.highest.position)await member.roles.remove(pending,'DEMON verification completed');
+      if(pending&&!pending.managed&&pending.position<bot.roles.highest.position&&!roleService.isRoleProtected(i.guildId,pending.id))await member.roles.remove(pending,'DEMON verification completed');
     }
     svc.recordVerified(i.guildId,i.user.id);
     await i.editReply('Verification complete. Welcome to the server!');

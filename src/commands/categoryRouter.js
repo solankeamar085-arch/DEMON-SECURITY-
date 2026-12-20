@@ -1,18 +1,26 @@
 import { CommandInteractionOptionResolver, PermissionsBitField } from 'discord.js';
 
 const CATEGORY_MAP = {
-  moderation: ['automod', 'ban', 'kick', 'lockdown', 'modlog', 'purge', 'slowmode', 'timeout', 'unban', 'untimeout', 'warn', 'warnconfig', 'warnings'],
-  roles: ['autorole', 'permissions', 'reactionrole', 'role', 'rolepanel', 'staff', 'temprole'],
+  backup: ['backup'],
+  rules: ['rules'],
+  verification: ['verification'],
+  moderation: ['moderation', 'ban', 'kick', 'lockdown', 'modlog', 'purge', 'slowmode', 'timeout', 'unban', 'untimeout', 'warn', 'warnconfig', 'warnings'],
+  roles: ['roles', 'autorole', 'permissions', 'reactionrole', 'role', 'rolepanel', 'staff', 'temprole'],
   community: ['community', 'giveaway', 'invites', 'starboard'],
-  security: ['security', 'scan'],
-  general: ['botinfo', 'help', 'logs', 'ping', 'setup'],
+  security: ['security'],
+  general: ['botinfo', 'help', 'ping', 'logs-setup'],
   welcome: ['welcome', 'goodbye'],
   utility: ['avatar', 'channelinfo', 'servericon', 'serverinfo', 'userinfo'],
   embeds: ['embed'],
-  tickets: ['ticket']
+  ticket: ['ticket']
 };
 
+const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
+
 const ROOT_DESCRIPTIONS = {
+  backup: 'Create, list and restore configuration backups.',
+  rules: 'Configure and publish server rules.',
+  verification: 'Configure and manage member verification.',
   moderation: 'Moderation tools and automoderation settings.',
   roles: 'Role management, staff access and role panels.',
   community: 'Suggestions, polls, giveaways and community tools.',
@@ -21,7 +29,7 @@ const ROOT_DESCRIPTIONS = {
   welcome: 'Welcome and goodbye message configuration.',
   utility: 'Server, member, avatar and channel information.',
   embeds: 'Create and manage custom embeds.',
-  tickets: 'Ticket system setup and management.'
+  ticket: 'Ticket system setup and management.'
 };
 
 const SUB_COMMAND = 1;
@@ -102,6 +110,7 @@ export function buildCategoryCommands(client) {
     const rootOptions = [];
     const directRoot = legacyCommands.get(category);
     let directRootJson = null;
+    let directRootCommandName = category;
 
     for (const name of commandNames) {
       const command = legacyCommands.get(name);
@@ -109,8 +118,9 @@ export function buildCategoryCommands(client) {
       const json = command.data.toJSON();
       claimed.add(name);
 
-      if (name === category && isSubcommandCommand(json)) {
+      if ((name === category || FLATTENED_CATEGORY_ALIASES[category] === name) && isSubcommandCommand(json)) {
         directRootJson = json;
+        directRootCommandName = name;
         rootOptions.push(...(json.options || []));
       } else {
         rootOptions.push(actionOption(name, json));
@@ -131,7 +141,7 @@ export function buildCategoryCommands(client) {
         const group = interaction.options.getSubcommandGroup(false);
         const selected = interaction.options.getSubcommand(false);
         const directRootAction = Boolean(directRootJson?.options?.some(option => option.type === SUB_COMMAND && option.name === selected));
-        const legacyName = group || (directRootAction ? category : selected);
+        const legacyName = group || (directRootAction ? directRootCommandName : selected);
         const legacy = legacyCommands.get(legacyName);
         if (!legacy) {
           return interaction.reply({ content: 'This category action is not available.', ephemeral: true });

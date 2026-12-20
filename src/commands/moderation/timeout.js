@@ -6,7 +6,6 @@ import { sendGuildLog } from '../../services/logChannels.js';
 export default {
   category: 'moderation',
   data: new SlashCommandBuilder().setName('timeout').setDescription('Timeout a member for a specified number of minutes.')
-    .setDefaultMemberPermissions(PermissionsBitField.Flags.ModerateMembers)
     .addUserOption(o => o.setName('member').setDescription('Member to timeout').setRequired(true))
     .addIntegerOption(o => o.setName('minutes').setDescription('Duration in minutes (1–40320)').setRequired(true).setMinValue(1).setMaxValue(40320))
     .addStringOption(o => o.setName('reason').setDescription('Reason for timeout').setMaxLength(500)),
@@ -23,7 +22,7 @@ export default {
     await i.deferReply({ ephemeral: true });
     await target.timeout(minutes * 60000, `Case pending • ${reason} • Moderator: ${i.user.id}`);
     const caseNumber = createModerationService(client.database).addCase({ guildId: i.guildId, action: 'timeout', targetId: user.id, moderatorId: i.user.id, reason, expiresAt });
-    await sendGuildLog(client, i.guildId, 'moderation', { content: `**TIMEOUT • Case #${caseNumber}**\\nMember: <@${user.id}>\\nModerator: <@${i.user.id}>\\nDuration: ${minutes} minute(s)\\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
+    await sendGuildLog(client, i.guildId, 'moderation', { content: `**TIMEOUT • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
     await i.editReply(`**Timeout applied** • Case #${caseNumber}\nMember: <@${user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`);
   }
 };

@@ -15,7 +15,7 @@ export function registerAutoModListeners(client){
   const text=message.content||'',filters=settings.filters;let reason=null;
   if(filters.invite_links&&/(?:discord\.gg|discord(?:app)?\.com\/invite)\/[a-z0-9-]+/i.test(text))reason='invite_links';
   else if(filters.external_links&&/https?:\/\/[^\s<>]+/i.test(text))reason='external_links';
-  else if(filters.mass_mentions&&(/@(everyone|here)\b/i.test(text)||message.mentions.users.size>=5))reason='mass_mentions';
+  else if(filters.mass_mentions&&(/@(everyone|here)\b/i.test(text)||(message.mentions.users?.size||0)+(message.mentions.roles?.size||0)>=5))reason='mass_mentions';
   else if(filters.caps){
    const letters=text.match(/[a-z]/gi)||[];
    const upper=letters.filter(char=>char===char.toUpperCase()).length;

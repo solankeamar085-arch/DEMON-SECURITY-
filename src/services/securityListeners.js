@@ -37,25 +37,27 @@ export function registerSecurityListeners(client) {
     const memberId = message.author.id;
     const now = Date.now();
     const content = message.content || '';
+    const channelTrusted = moduleKey => service.isChannelWhitelisted(guildId, message.channelId, moduleKey);
 
-    if (!isWhitelisted(guildId, memberId, 'anti_everyone', message.member) && service.isEnabled(guildId, 'anti_everyone') && /@(everyone|here)\b/i.test(content)) {
+    if (!channelTrusted('anti_everyone') && !isWhitelisted(guildId, memberId, 'anti_everyone', message.member) && service.isEnabled(guildId, 'anti_everyone') && /@(everyone|here)\b/i.test(content)) {
       recordIncident({ guildId, type: 'mass_ping_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
 
-    if (!isWhitelisted(guildId, memberId, 'anti_mass_mention', message.member) && service.isEnabled(guildId, 'anti_mass_mention') && message.mentions.users.size >= 5) {
-      recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, count: message.mentions.users.size } });
+    const mentionCount = (message.mentions.users?.size || 0) + (message.mentions.roles?.size || 0);
+    if (!channelTrusted('anti_mass_mention') && !isWhitelisted(guildId, memberId, 'anti_mass_mention', message.member) && service.isEnabled(guildId, 'anti_mass_mention') && mentionCount >= 5) {
+      recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, userMentions: message.mentions.users?.size || 0, roleMentions: message.mentions.roles?.size || 0, count: mentionCount } });
     }
 
-    if (!isWhitelisted(guildId, memberId, 'anti_spam', message.member) && service.isEnabled(guildId, 'anti_spam')) {
+    if (!channelTrusted('anti_spam') && !isWhitelisted(guildId, memberId, 'anti_spam', message.member) && service.isEnabled(guildId, 'anti_spam')) {
       const count = pushWindow(messageWindows, `${guildId}:${memberId}`, now, 6000);
       if (count === 5) recordIncident({ guildId, type: 'spam_pattern_detected', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messagesInWindow: count, windowMs: 6000 } });
     }
 
     const urls = content.match(/https?:\/\/[^\s<>]+/gi) || [];
-    if (urls.length && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
+    if (urls.length && !channelTrusted('anti_link') && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
       recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length } });
     }
-    if (!isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(url => /(?:discord[-.]gift|nitro[-.]claim|steamcommunit\w*\.(?:com|net)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
+    if (!channelTrusted('anti_phishing') && !isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(url => /(?:discord[-.]gift|nitro[-.]claim|steamcommunit\w*\.(?:com|net)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
       recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
   });
@@ -119,7 +121,10 @@ export function registerSecurityListeners(client) {
     const actionName = actionNames.get(entry.action);
     if (!actionName) return;
 
-    const executorMember = guild.members?.cache?.get(actorId) || await guild.members?.fetch(actorId).catch(() => null);
+    let executorMember = guild.members?.cache?.get(actorId) || null;
+    if (!executorMember && guild.members?.fetch) {
+      try { executorMember = await guild.members.fetch(actorId); } catch { executorMember = null; }
+    }
     if (!isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) && service.isEnabled(guildId, 'anti_nuke')) {
       const config = service.getNukeConfig(guildId);
       const key = guildId + ':' + actorId;

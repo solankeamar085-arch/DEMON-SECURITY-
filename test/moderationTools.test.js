@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {createDatabase} from '../src/database/index.js';
 import {createModerationToolsService} from '../src/services/moderationTools.js';
 import {createModerationService} from '../src/services/moderation.js';
+import moderationCommand from '../src/commands/moderation/moderation.js';
+import {buildModerationSetupPanel} from '../src/services/moderationSetupPanel.js';
 test('warning thresholds are guild-scoped, bounded and count recorded warnings',()=>{
  const dir=mkdtempSync(join(tmpdir(),'demon-mod-tools-')),db=createDatabase(join(dir,'test.sqlite'));
  const tools=createModerationToolsService(db),mod=createModerationService(db);
@@ -25,8 +27,22 @@ test('channel lockdown state is guild-scoped and can be cleared',()=>{
  const tools=createModerationToolsService(db),g='20000000000000001',other='40000000000000001',channel='30000000000000001',everyone='60000000000000001',actor='50000000000000001';
  tools.saveLockdown({guildId:g,channelId:channel,everyoneRoleId:everyone,previousState:-1,actorId:actor});
  assert.equal(tools.getLockdown(g,channel).previous_send_messages,-1);
+ assert.equal(tools.listLockdowns(g).length,1);
+ assert.equal(tools.listLockdowns(other).length,0);
  assert.equal(tools.getLockdown(other,channel),null);
  assert.equal(tools.clearLockdown(g,channel,actor).previous_send_messages,-1);
  assert.equal(tools.getLockdown(g,channel),null);
  db.close();rmSync(dir,{recursive:true,force:true});
+});
+
+test('moderation setup opens a dedicated control center',()=>{
+ const setup=moderationCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);assert.deepEqual(setup.options||[],[]);
+ const dir=mkdtempSync(join(tmpdir(),'demon-moderation-panel-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const panel=buildModerationSetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].toJSON().title,'DEMON • Moderation Control Center');
+  assert.ok(panel.components[0].components.some(component=>component.data.custom_id==='demon:moderationpanel:warning'));
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });

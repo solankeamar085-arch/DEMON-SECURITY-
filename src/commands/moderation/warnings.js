@@ -5,7 +5,6 @@ import { createModerationService } from '../../services/moderation.js';
 export default {
   category: 'moderation',
   data: new SlashCommandBuilder().setName('warnings').setDescription('View recent warnings for a member.')
-    .setDefaultMemberPermissions(PermissionsBitField.Flags.ModerateMembers)
     .addUserOption(o => o.setName('member').setDescription('Member whose warnings to view').setRequired(true)),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });

@@ -40,5 +40,9 @@ export function createModerationToolsService(db){
   recordAuditEvent(db,{guildId,actorId,eventType:'moderation.channel_unlocked',details:{channelId,restoredState:row.previous_send_messages}});
   return row;
  }
- return {getWarningThreshold,setWarningThreshold,countWarnings,saveLockdown,recordLockdownApplied,discardLockdown,getLockdown,clearLockdown};
+ function listLockdowns(guildId){
+  if(!ID.test(String(guildId)))return [];
+  return db.prepare('SELECT channel_id,everyone_role_id,previous_send_messages,locked_by FROM channel_lockdowns WHERE guild_id=? ORDER BY channel_id').all(guildId);
+ }
+ return {getWarningThreshold,setWarningThreshold,countWarnings,saveLockdown,recordLockdownApplied,discardLockdown,getLockdown,clearLockdown,listLockdowns};
 }

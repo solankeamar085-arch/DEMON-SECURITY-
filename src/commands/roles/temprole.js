@@ -1,10 +1,12 @@
 import {SlashCommandBuilder,PermissionsBitField} from 'discord.js';
 import {createTemporaryRoleService,scheduleTemporaryRoleExpiry} from '../../services/temporaryRoles.js';
 import {isSelfAssignableRole} from '../../services/rolePanels.js';
+import {buildTemporaryRoleSetupPanel} from '../../services/temporaryRoleSetupPanel.js';
 const manage=PermissionsBitField.Flags.ManageRoles;
 export default {
  category:'roles',
  data:new SlashCommandBuilder().setName('temprole').setDescription('Assign roles that automatically expire.')
+  .addSubcommand(s=>s.setName('setup').setDescription('Open the independent TemporaryRole Control Center.'))
   .addSubcommand(s=>s.setName('add').setDescription('Give a member a role for a limited time.')
    .addUserOption(o=>o.setName('member').setDescription('Member receiving the role').setRequired(true))
    .addRoleOption(o=>o.setName('role').setDescription('Temporary role').setRequired(true))
@@ -19,7 +21,9 @@ export default {
   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Roles permission.',ephemeral:true});
   const bot=await i.guild.members.fetchMe();
   if(!bot.permissions.has(manage))return i.reply({content:'DEMON needs Manage Roles permission.',ephemeral:true});
-  const svc=createTemporaryRoleService(client.database),sub=i.options.getSubcommand();
+  const sub=i.options.getSubcommand();
+  if(sub==='setup')return i.reply(buildTemporaryRoleSetupPanel(i,client));
+  const svc=createTemporaryRoleService(client.database);
   if(sub==='list'){
    const rows=svc.list(i.guildId);
    return i.reply({content:rows.length?rows.map(x=>'<@'+x.user_id+'> • <@&'+x.role_id+'> • expires <t:'+Math.floor(x.expires_at/1000)+':R>').join('\n'):'No active temporary roles.',ephemeral:true,allowedMentions:{parse:[]}});
@@ -32,8 +36,10 @@ export default {
   const member=await i.guild.members.fetch(user.id).catch(()=>null);
   if(!member)return i.reply({content:'That member is not currently in this server.',ephemeral:true});
   if(sub==='remove'){
-   const count=svc.cancel(i.guildId,member.id,role.id);
+   // Remove the Discord role first. If Discord rejects the operation, keep the
+   // database assignment active so the expiry worker can retry safely.
    if(member.roles.cache.has(role.id))await member.roles.remove(role,'Temporary role manually removed by '+i.user.tag);
+   const count=svc.cancel(i.guildId,member.id,role.id);
    scheduleTemporaryRoleExpiry(client);
    if(count)await (await import('../../services/logChannels.js')).sendGuildLog(client,i.guildId,'roles',{content:'⏱️ Temporary role <@&'+role.id+'> cancelled for <@'+member.id+'> by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
    return i.reply({content:count?'Temporary role cancelled and removed.':'No active temporary assignment found; role removed if it was present.',ephemeral:true});
