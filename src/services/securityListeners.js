@@ -80,6 +80,9 @@ export function registerSecurityListeners(client) {
   const nukeCooldowns = new Map();
   const rolePermissionCooldowns = new Map();
   const mentionCooldowns = new Map();
+  const everyoneCooldowns = new Map();
+  const linkCooldowns = new Map();
+  const phishingCooldowns = new Map();
   const botJoinCooldowns = new Map();
   const webhookCooldowns = new Map();
   const spamCooldowns = new Map();
@@ -123,7 +126,12 @@ export function registerSecurityListeners(client) {
     const channelTrusted = moduleKey => service.isChannelWhitelisted(guildId, message.channelId, moduleKey);
 
     if (!channelTrusted('anti_everyone') && !isWhitelisted(guildId, memberId, 'anti_everyone', message.member) && service.isEnabled(guildId, 'anti_everyone') && message.mentions.everyone === true) {
-      recordIncident({ guildId, type: 'mass_ping_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
+      const cooldownKey = [guildId, memberId, message.channelId].join(':');
+      const lastAlert = everyoneCooldowns.get(cooldownKey);
+      if (cooldownElapsed(now, lastAlert, 10_000)) {
+        setBounded(everyoneCooldowns, cooldownKey, now);
+        recordIncident({ guildId, type: 'mass_ping_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messageId: message.id, cooldownSeconds: 10 } });
+      }
     }
 
     const mentionCount = (message.mentions.users?.size || 0) + (message.mentions.roles?.size || 0);
@@ -148,10 +156,20 @@ export function registerSecurityListeners(client) {
 
     const urls = extractWebUrls(content);
     if (urls.length && !channelTrusted('anti_link') && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
-      recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length } });
+      const cooldownKey = [guildId, memberId, message.channelId].join(':');
+      const lastAlert = linkCooldowns.get(cooldownKey);
+      if (cooldownElapsed(now, lastAlert, 10_000)) {
+        setBounded(linkCooldowns, cooldownKey, now);
+        recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length, cooldownSeconds: 10 } });
+      }
     }
     if (!channelTrusted('anti_phishing') && !isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(isSuspiciousPhishingUrl) && service.isEnabled(guildId, 'anti_phishing')) {
-      recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
+      const cooldownKey = [guildId, memberId, message.channelId].join(':');
+      const lastAlert = phishingCooldowns.get(cooldownKey);
+      if (cooldownElapsed(now, lastAlert, 10_000)) {
+        setBounded(phishingCooldowns, cooldownKey, now);
+        recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id, cooldownSeconds: 10 } });
+      }
     }
     } catch (error) {
       client.logger?.error?.('Security message listener failed', { error: error.message, guildId: message.guild?.id || null });
