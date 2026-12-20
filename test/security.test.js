@@ -507,3 +507,42 @@ test('security event windows bound retained keys to prevent unbounded memory gro
  assert.equal(windows.has('guild-user-99'),false);
  assert.equal(windows.has('guild-user-100'),true);
 });
+
+
+test('security message listener contains module-settings database read failures', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'demon-security-read-failure-'));
+  const realDb = createDatabase(join(dir, 'test.sqlite'));
+  const errors = [];
+  const guildId = '20000000000000001';
+  const actorId = '50000000000000001';
+  const wrappedDb = {
+    prepare(sql) {
+      if (sql.startsWith('SELECT enabled FROM guild_module_settings')) {
+        throw new Error('database read unavailable');
+      }
+      return realDb.prepare(sql);
+    }
+  };
+  const client = new EventEmitter();
+  client.database = wrappedDb;
+  client.logger = { error(message, meta) { errors.push({ message, meta }); } };
+  try {
+    createSecurityService(realDb).setModule(guildId, 'anti_everyone', true, actorId);
+    registerSecurityListeners(client);
+    assert.doesNotThrow(() => client.emit(Events.MessageCreate, {
+      guild: { id: guildId }, guildId,
+      author: { id: actorId, bot: false },
+      member: null,
+      channelId: '60000000000000001',
+      id: '70000000000000001',
+      content: '@everyone please read',
+      mentions: { users: new Map(), roles: new Map() }
+    }));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /Security message listener failed/);
+    assert.match(errors[0].meta.error, /database read unavailable/);
+  } finally {
+    realDb.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
