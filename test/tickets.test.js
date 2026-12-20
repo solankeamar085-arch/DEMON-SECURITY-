@@ -102,6 +102,25 @@ test('obsolete ticket buttons receive an ephemeral acknowledgement',async()=>{
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
 
+
+test('SQLite ticket reservations enforce per-member limits across rapid concurrent-style requests',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-real-limit-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  svc.configure({guildId:'g1',panelChannelId:'p1',maxOpenTickets:2,actorId:'owner'});
+  const reservations=Array.from({length:8},(_,n)=>svc.createIfBelowLimit({guildId:'g1',channelId:'c'+n,openerId:'u1'},2));
+  assert.equal(reservations.filter(Boolean).length,2);
+  assert.equal(svc.countOpenForUser('g1','u1'),2);
+  assert.ok(svc.createIfBelowLimit({guildId:'g1',channelId:'other-user',openerId:'u2'},2));
+  assert.ok(svc.createIfBelowLimit({guildId:'g2',channelId:'other-guild',openerId:'u1'},2));
+  const first=reservations.find(Boolean);
+  assert.equal(svc.setStatus(first.ticket_id,'g1','closed','staff','open'),true);
+  assert.ok(svc.createIfBelowLimit({guildId:'g1',channelId:'after-close',openerId:'u1'},2));
+  assert.equal(svc.countOpenForUser('g1','u1'),2);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
 test('ticket settings and tickets are isolated by guild',()=>{
  const s=createTicketService(fakeDb());s.configure({guildId:'g1',panelChannelId:'p1',actorId:'u1'});s.configure({guildId:'g2',panelChannelId:'p2',actorId:'u2'});
  assert.equal(s.getSettings('g1').panel_channel_id,'p1');assert.equal(s.getSettings('g2').panel_channel_id,'p2');
