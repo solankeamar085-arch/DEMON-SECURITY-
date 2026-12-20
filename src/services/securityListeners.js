@@ -78,6 +78,7 @@ export function registerSecurityListeners(client) {
   const nukeCooldowns = new Map();
   const rolePermissionCooldowns = new Map();
   const mentionCooldowns = new Map();
+  const botJoinCooldowns = new Map();
   const webhookCooldowns = new Map();
   const spamCooldowns = new Map();
 
@@ -160,7 +161,15 @@ export function registerSecurityListeners(client) {
     const guildId = member.guild.id;
     const now = Date.now();
     if (member.user.bot && !isWhitelisted(guildId, member.id, 'anti_bot', member) && service.isEnabled(guildId, 'anti_bot')) {
-      recordIncident({ guildId, type: 'bot_joined', severity: 'medium', actorId: member.id, details: { bot: true } });
+      const botKey = guildId + ':' + member.id;
+      const lastAlert = botJoinCooldowns.get(botKey);
+      if (cooldownElapsed(now, lastAlert, 10_000)) {
+        setBounded(botJoinCooldowns, botKey, now);
+        recordIncident({
+          guildId, type: 'bot_joined', severity: 'medium', actorId: member.id,
+          details: { bot: true, detectionOnly: true, cooldownSeconds: 10 }
+        });
+      }
     }
     const raidConfig = service.getRaidConfig(guildId);
     const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
@@ -328,5 +337,5 @@ export function registerSecurityListeners(client) {
     }
   });
 
-  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns, mentionCooldowns, webhookCooldowns };
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns, mentionCooldowns, botJoinCooldowns, webhookCooldowns };
 }
