@@ -141,6 +141,7 @@ test('AutoRole has an independent setup command and private control panel', asyn
       guildId: '20000000000000001',
       guild: { name: 'Test Guild', roles: { cache: new Map() } },
       memberPermissions: { has: () => true },
+      options: { getSubcommand: () => 'setup' },
       reply: async value => { response = value; }
     };
     await autoRoleCommand.execute(interaction, { database: ctx.db });
