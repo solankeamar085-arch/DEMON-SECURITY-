@@ -19,7 +19,8 @@ export default {
  .addSubcommand(s=>s.setName('channel-exempt-add').setDescription('Exempt a channel from AutoMod.')
   .addChannelOption(o=>o.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
  .addSubcommand(s=>s.setName('channel-exempt-remove').setDescription('Remove a channel exemption.')
-  .addChannelOption(o=>o.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText).setRequired(true))),
+  .addChannelOption(o=>o.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
+ .addSubcommand(s=>s.setName('channel-exempt-list').setDescription('List channels exempt from AutoMod.')),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!canManage(i))return i.reply({content:'Server owner or Manage Server permission required.',ephemeral:true});
@@ -46,6 +47,11 @@ export default {
    const changed=sub==='exempt-add'?svc.addExemption(i.guildId,type,target.id,i.user.id):svc.removeExemption(i.guildId,type,target.id,i.user.id);
    const mention=type==='role'?'<@&'+target.id+'>':'<@'+target.id+'>';
    return i.reply({content:changed?'Exemption updated for '+mention+'.':'No change was needed.',ephemeral:true,allowedMentions:{parse:[]}});
+  }
+  if(sub==='channel-exempt-list'){
+   const channels=svc.listExemptions(i.guildId).filter(row=>row.subject_type==='channel');
+   const content=channels.length?'**AutoMod channel exemptions**\\n'+channels.map(row=>'<#'+row.subject_id+'>').join('\\n'):'No channels are exempt from AutoMod.';
+   return i.reply({content,ephemeral:true});
   }
   const channel=i.options.getChannel('channel',true);
   const changed=sub==='channel-exempt-add'?svc.addExemption(i.guildId,'channel',channel.id,i.user.id):svc.removeExemption(i.guildId,'channel',channel.id,i.user.id);
