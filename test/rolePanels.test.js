@@ -46,6 +46,21 @@ test('role panels persist per guild and published message metadata', () => {
   ctx.close();
 });
 
+test('role panel configured roles can be replaced without crossing guild boundaries', () => {
+  const ctx = setup();
+  try {
+    const service = createRolePanelService(ctx.db);
+    const guildId = '20000000000000001';
+    const id = service.create({ guildId, title: 'Choose roles', description: 'Pick', creatorId: '30000000000000001', roles: [{ roleId: '40000000000000001', label: 'Member' }] });
+    assert.equal(service.updateRoles(id, '50000000000000001', [{ roleId: '40000000000000002', label: 'Wrong guild' }]), false);
+    assert.deepEqual(service.get(id, guildId).roles, [{ role_id: '40000000000000001', label: 'Member' }]);
+    assert.equal(service.updateRoles(id, guildId, [{ roleId: '40000000000000002', label: 'Verified' }, { roleId: '40000000000000003', label: 'Events' }]), true);
+    assert.deepEqual(service.get(id, guildId).roles, [{ role_id: '40000000000000002', label: 'Verified' }, { role_id: '40000000000000003', label: 'Events' }]);
+    assert.throws(() => service.updateRoles(id, guildId, []), /1–5 roles/);
+    assert.throws(() => service.updateRoles(id, guildId, [{ roleId: '40000000000000002', label: 'One' }, { roleId: '40000000000000002', label: 'Duplicate' }]), /unique and valid/);
+  } finally { ctx.close(); }
+});
+
 test('role panel builder updates only the matching guild panel text', () => {
   const ctx = setup();
   try {
