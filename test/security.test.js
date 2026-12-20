@@ -958,3 +958,31 @@ test('security incident persistence retains actor, target details, severity and 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('security incident details remain valid JSON when oversized metadata is truncated', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-incident-details-size-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const incidentId = service.recordIncident({
+      guildId,
+      type: 'oversized_audit_metadata',
+      severity: 'high',
+      actorId,
+      details: { payload: 'x'.repeat(20_000) }
+    });
+    const row = service.listIncidents(guildId, { status: 'all', limit: 5 })
+      .find(item => item.id === incidentId);
+    assert.ok(row);
+    assert.ok(Buffer.byteLength(row.details_json, 'utf8') <= 6000);
+    const details = JSON.parse(row.details_json);
+    assert.equal(details.truncated, true);
+    assert.equal(details.originalLength, 20_014);
+    assert.ok(details.preview.length > 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
