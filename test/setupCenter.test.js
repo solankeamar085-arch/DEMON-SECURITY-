@@ -10,6 +10,7 @@ import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import { createAutoRoleService } from '../src/services/autoRoles.js';
 import { createMemberMessageService } from '../src/services/memberMessages.js';
+import { createTicketService } from '../src/services/tickets.js';
 
 test('setup center exposes distinct feature categories in one interactive menu', async () => {
   const keys = SETUP_CATEGORIES.map(item => item.key);
@@ -272,5 +273,59 @@ test('Anti-Nuke and Anti-Raid setup modals save validated guild thresholds', asy
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('ticket setup center saves panel, category, support role and transcript destinations', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-ticket-setup-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '30000000000000001';
+  const ownerId = '20000000000000001';
+  const panelId = '40000000000000001';
+  const categoryId = '40000000000000002';
+  const archiveId = '40000000000000003';
+  const supportRoleId = '40000000000000004';
+  const allowed = { has: () => true };
+  const channels = new Map([
+    [panelId, { id:panelId, type:ChannelType.GuildText, permissionsFor:()=>allowed }],
+    [categoryId, { id:categoryId, type:ChannelType.GuildCategory }],
+    [archiveId, { id:archiveId, type:ChannelType.GuildText, permissionsFor:()=>allowed }]
+  ]);
+  const role = { id:supportRoleId, managed:false };
+  const guild = {
+    id:guildId, ownerId, name:'Ticket Test Server',
+    channels:{ fetch:async id=>channels.get(id)||null },
+    roles:{ fetch:async id=>id===supportRoleId?role:null },
+    members:{ fetchMe:async()=>({}) }
+  };
+  const client = { database:db };
+  const base = {
+    user:{id:ownerId}, guild, guildId, memberPermissions:{has:()=>false}, inGuild:()=>true,
+    isButton:()=>false, isStringSelectMenu:()=>false, isRoleSelectMenu:()=>false,
+    isChannelSelectMenu:()=>true, isModalSubmit:()=>false,
+    reply:async payload=>{throw new Error(payload.content);},
+    update:async()=>{}
+  };
+  try {
+    const panelSelect={...base,customId:'demon:setup:ticket-channel-select:panel',values:[panelId]};
+    await handleSetupInteraction(panelSelect,client);
+    assert.equal(createTicketService(db).getSettings(guildId).panel_channel_id,panelId);
+
+    const categorySelect={...base,customId:'demon:setup:ticket-channel-select:category',values:[categoryId]};
+    await handleSetupInteraction(categorySelect,client);
+    assert.equal(createTicketService(db).getSettings(guildId).category_id,categoryId);
+
+    const archiveSelect={...base,customId:'demon:setup:ticket-channel-select:transcript',values:[archiveId]};
+    await handleSetupInteraction(archiveSelect,client);
+    assert.equal(createTicketService(db).getSettings(guildId).transcript_channel_id,archiveId);
+
+    const supportSelect={...base,customId:'demon:setup:ticket-role-select',values:[supportRoleId],isChannelSelectMenu:()=>false,isRoleSelectMenu:()=>true};
+    await handleSetupInteraction(supportSelect,client);
+    assert.equal(createTicketService(db).getSettings(guildId).support_role_id,supportRoleId);
+    assert.equal(createTicketService(db).getSettings('40000000000000005'),null);
+  } finally {
+    db.close();
+    rmSync(directory,{recursive:true,force:true});
   }
 });
