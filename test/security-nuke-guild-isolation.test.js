@@ -33,7 +33,7 @@ test('anti-nuke activity windows and cooldowns are isolated between guilds', () 
       targetId: '90000000000000001'
     }, { id: guildA });
     client.emit(Events.GuildAuditLogEntryCreate, {
-      id: '80000000000000002',
+      id: '80000000000000001',
       action: AuditLogEvent.ChannelDelete,
       executorId: actorId,
       targetId: '90000000000000002'
