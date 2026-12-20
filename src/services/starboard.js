@@ -38,11 +38,23 @@ async function syncStar(reaction,client){
  const botMember=await message.guild.members.fetchMe().catch(()=>null);
  if(!canPublishToStarboard(channel,botMember,message.guild.id)){client.logger?.error('Starboard destination permissions missing',{guildId:message.guild.id,channelId:cfg.channel_id});return;}
  if(count<cfg.threshold){
-  if(existing){const old=await channel.messages.fetch(existing.starboard_message_id).catch(()=>null);if(old){try{await old.delete();}catch(error){client.logger?.error('Starboard post removal failed',{guildId:message.guild.id,messageId:existing.starboard_message_id,error:error.message});return;}}svc.remove(message.guild.id,message.id);}
+  if(existing){
+   let old;
+   try{old=await channel.messages.fetch(existing.starboard_message_id);}
+   catch(error){if(error.code===10008){svc.remove(message.guild.id,message.id);return;}client.logger?.error('Starboard post fetch failed during threshold cleanup; tracking retained',{guildId:message.guild.id,messageId:existing.starboard_message_id,error:error.message});return;}
+   try{await old.delete();}
+   catch(error){if(error.code===10008){svc.remove(message.guild.id,message.id);return;}client.logger?.error('Starboard post removal failed',{guildId:message.guild.id,messageId:existing.starboard_message_id,error:error.message});return;}
+   svc.remove(message.guild.id,message.id);
+  }
   return;
  }
  const embed=buildStarboardEmbed(message,count,cfg.emoji_display);
- if(existing){const old=await channel.messages.fetch(existing.starboard_message_id).catch(()=>null);if(old){await old.edit({content:cfg.emoji_display+' **'+count+'** | <#'+message.channelId+'>',embeds:[embed],allowedMentions:{parse:[]}});svc.save(message.guild.id,message.id,channel.id,old.id,count);return;}svc.remove(message.guild.id,message.id);}
+ if(existing){
+  let old;
+  try{old=await channel.messages.fetch(existing.starboard_message_id);}
+  catch(error){if(error.code===10008){svc.remove(message.guild.id,message.id);}else{client.logger?.error('Starboard post fetch failed during update; tracking retained',{guildId:message.guild.id,messageId:existing.starboard_message_id,error:error.message});return;}}
+  if(old){await old.edit({content:cfg.emoji_display+' **'+count+'** | <#'+message.channelId+'>',embeds:[embed],allowedMentions:{parse:[]}});svc.save(message.guild.id,message.id,channel.id,old.id,count);return;}
+ }
  const sent=await channel.send({content:cfg.emoji_display+' **'+count+'** | <#'+message.channelId+'>',embeds:[embed],allowedMentions:{parse:[]}});
  svc.save(message.guild.id,message.id,channel.id,sent.id,count);
  void sendGuildLog(client,message.guild.id,'members',{content:'⭐ Starboard featured a message from <@'+message.author.id+'> ('+count+' reactions).'});
