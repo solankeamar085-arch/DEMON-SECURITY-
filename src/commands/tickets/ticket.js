@@ -26,7 +26,9 @@ export default {
    return i.reply(buildTicketSetupPanel(i,client));
   }
   if(sub==='status'){
-   const s=svc.getSettings(i.guildId),pending=svc.listTransitioning(i.guildId);
+   const s=svc.getSettings(i.guildId);
+   if(!i.memberPermissions?.has(manage)&&!isTicketStaff(i,s?.support_role_id))return i.reply({content:'Only server managers, configured support staff or server administrators can view ticket system status.',ephemeral:true});
+   const pending=svc.listTransitioning(i.guildId);
    const details=s?'Ticket setup\nPanel: <#'+s.panel_channel_id+'>\nSupport role: '+(s.support_role_id?'<@&'+s.support_role_id+'>':'Not set')+'\nCategory: '+(s.category_id?'<#'+s.category_id+'>':'Default')+'\nTranscript archive: '+(s.transcript_channel_id?'<#'+s.transcript_channel_id+'>':'Not set')+'\nMaximum open tickets per member: '+(s.max_open_tickets??1)+'\nTickets needing manual permission review: '+pending.length+(pending.length?'\n'+pending.map(t=>'#'+t.ticket_id+' • <#'+t.channel_id+'> • database state: '+t.status).join('\n'):''):'Tickets are not configured. Run /ticket setup.';
    return i.reply({content:details,ephemeral:true});
   }
