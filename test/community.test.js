@@ -41,10 +41,10 @@ test('unpublished polls can be safely rolled back without touching published row
 test('active poll recovery only returns open polls with a deadline',()=>{const s=createCommunityService(fakeDb());const timed=s.createPoll({guildId:'g1',creatorId:'u',question:'Timed',options:['A','B'],endsAt:new Date(Date.now()+60000).toISOString()});s.createPoll({guildId:'g1',creatorId:'u',question:'No deadline',options:['A','B']});assert.deepEqual(s.activePolls().map(x=>x.poll_id),[timed.poll_id]);});
 
 test('poll button rejects a poll opened from another channel',async()=>{
- const s=createCommunityService(fakeDb()),p=s.createPoll({guildId:'g1',channelId:'c1',creatorId:'u',question:'Pick',options:['A','B']});
+ const db=fakeDb(),s=createCommunityService(db),p=s.createPoll({guildId:'g1',channelId:'c1',creatorId:'u',question:'Pick',options:['A','B']});
  let reply;
  const interaction={isButton:()=>true,customId:'demon:poll:'+p.poll_id+':0',inGuild:()=>true,guildId:'g1',channelId:'c2',user:{id:'v'},reply:async value=>{reply=value;}};
- assert.equal(await handlePollButton(interaction,{database:fakeDb()}),true);
+ assert.equal(await handlePollButton(interaction,{database:db}),true);
  assert.match(reply.content,/unavailable/i);
 });
 test('poll button records a vote only in the configured channel',async()=>{
