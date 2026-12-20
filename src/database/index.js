@@ -56,6 +56,17 @@ export function createDatabase(databasePath) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE (guild_id, subject_id, subject_type, module_key)
     );
+    CREATE TABLE IF NOT EXISTS security_channel_whitelist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      module_key TEXT NOT NULL,
+      added_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (guild_id, channel_id, module_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_security_channel_whitelist_guild
+      ON security_channel_whitelist(guild_id, module_key);
     CREATE TABLE IF NOT EXISTS moderation_cases (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       guild_id TEXT NOT NULL,
