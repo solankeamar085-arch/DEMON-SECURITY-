@@ -6,8 +6,10 @@ import {buildCommunitySetupPanel} from '../src/services/communitySetupPanel.js';
 function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return {prepare(sql){return {run(...a){
  if(sql.startsWith('INSERT INTO suggestion_settings')){this.settings??=new Map();this.settings.set(a[0],{guild_id:a[0],channel_id:a[1]});return {changes:1};}
  if(sql.startsWith('INSERT INTO suggestions')){suggestions.push({suggestion_id:++sid,guild_id:a[0],channel_id:a[1],message_id:a[2],author_id:a[3],content:a[4],status:'pending'});return {lastInsertRowid:sid};}
+ if(sql.startsWith('DELETE FROM suggestions')){const i=suggestions.findIndex(x=>x.suggestion_id===a[0]&&x.guild_id===a[1]&&x.status==='pending'&&x.message_id===null);if(i<0)return {changes:0};suggestions.splice(i,1);return {changes:1};}
  if(sql.startsWith('UPDATE suggestions SET status')){const r=suggestions.find(x=>x.suggestion_id===a[2]&&x.guild_id===a[3]&&x.status==='pending');if(r)r.status=a[0];return {changes:r?1:0};}
  if(sql.startsWith('INSERT INTO community_polls')){polls.push({poll_id:++pid,guild_id:a[0],channel_id:a[1],message_id:a[2],creator_id:a[3],question:a[4],options_json:a[5],ends_at:a[6],status:'open'});return {lastInsertRowid:pid};}
+ if(sql.startsWith('DELETE FROM community_polls')){const i=polls.findIndex(x=>x.poll_id===a[0]&&x.guild_id===a[1]&&x.status==='open'&&x.message_id===null);if(i<0)return {changes:0};polls.splice(i,1);return {changes:1};}
  if(sql.startsWith('INSERT INTO poll_votes')){const old=votes.find(x=>x.poll_id===a[0]&&x.user_id===a[2]);if(old)old.option_index=a[3];else votes.push({poll_id:a[0],guild_id:a[1],user_id:a[2],option_index:a[3]});return {changes:1};}
  if(sql.startsWith('UPDATE community_polls SET status')){const p=polls.find(x=>x.poll_id===a[1]&&x.guild_id===a[2]&&x.status==='open');if(p)p.status='closed';return {changes:p?1:0};}
  return {changes:0};},
@@ -32,3 +34,6 @@ test('community setup opens its own suggestion and poll control panel',()=>{
  assert.ok(ids.includes('demon:communitysetup:poll-channel:none'));
  assert.ok(ids.includes('demon:communitysetup:create-poll:none'));
 });
+
+test('unpublished suggestions can be safely rolled back without touching published rows',()=>{const s=createCommunityService(fakeDb());const row=s.createSuggestion({guildId:'g1',authorId:'u',content:'Pending'});assert.equal(s.deleteUnpublishedSuggestion(row.suggestion_id,'g1'),true);assert.equal(s.getSuggestion(row.suggestion_id,'g1'),null);assert.equal(s.deleteUnpublishedSuggestion(row.suggestion_id,'g1'),false);});
+test('unpublished polls can be safely rolled back without touching published rows',()=>{const s=createCommunityService(fakeDb());const row=s.createPoll({guildId:'g1',creatorId:'u',question:'Q?',options:['A','B']});assert.equal(s.deleteUnpublishedPoll(row.poll_id,'g1'),true);assert.equal(s.getPoll(row.poll_id,'g1'),null);assert.equal(s.deleteUnpublishedPoll(row.poll_id,'g1'),false);});
