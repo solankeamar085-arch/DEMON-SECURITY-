@@ -81,8 +81,21 @@ export default {
    return i.reply({content:'Interactive dropdown saved. Each choice displays its configured response privately to the member.',ephemeral:true});
   }
   if(sub==='select-clear'){svc.setComponents(id,i.guildId,{...row.components,select:null});return i.reply({content:'Dropdown cleared.',ephemeral:true});}
-  if(sub==='preview')return i.reply({embeds:[buildCustomEmbed(row)],components:buildEmbedComponents(row),ephemeral:true});
-  if(sub==='publish'){const channel=i.options.getChannel('channel')||i.channel;if(!channel?.isTextBased()||!channel.guild||channel.guild.id!==i.guildId)return i.reply({content:'Choose a text channel in this server.',ephemeral:true});const sent=await channel.send({embeds:[buildCustomEmbed(row)],components:buildEmbedComponents(row)});svc.markPublished(id,i.guildId,channel.id,sent.id);return i.reply({content:'Embed published in <#'+channel.id+'>.',ephemeral:true});}
+  if(sub==='preview'){
+   try{return i.reply({embeds:[buildCustomEmbed(row)],components:buildEmbedComponents(row),ephemeral:true});}
+   catch(error){return i.reply({content:'This template cannot be previewed. Check that it has valid embed content and component settings.',ephemeral:true});}
+  }
+  if(sub==='publish'){
+   const channel=i.options.getChannel('channel')||i.channel;
+   if(!channel?.isTextBased()||!channel.guild||channel.guild.id!==i.guildId)return i.reply({content:'Choose a text channel in this server.',ephemeral:true});
+   const bot=await i.guild.members.fetchMe(),perms=channel.permissionsFor(bot);
+   if(!perms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in the target channel.',ephemeral:true});
+   try{
+    const sent=await channel.send({embeds:[buildCustomEmbed(row)],components:buildEmbedComponents(row),allowedMentions:{parse:[]}});
+    svc.markPublished(id,i.guildId,channel.id,sent.id);
+    return i.reply({content:'Embed published in <#'+channel.id+'>.',ephemeral:true});
+   }catch(error){return i.reply({content:'Could not publish this embed. Check channel permissions and template content, then try again.',ephemeral:true});}
+  }
   if(sub==='delete'){svc.remove(id,i.guildId);return i.reply({content:'Embed template deleted. Previously published messages are not deleted.',ephemeral:true});}
   const patch={};if(i.options.getBoolean('clear_title'))patch.title=null;if(i.options.getBoolean('clear_description'))patch.description=null;if(i.options.getBoolean('clear_thumbnail'))patch.thumbnail_url=null;if(i.options.getBoolean('clear_image'))patch.image_url=null;for(const [key,option] of [['name','name'],['title','title'],['description','description'],['color','color'],['author','author'],['footer','footer']]){const value=i.options.getString(option);if(value!==null)patch[key]=value;}
   if(patch.color&&!/^[0-9a-fA-F]{6}$/.test(patch.color))return i.reply({content:'Color must be six hexadecimal characters, without #.',ephemeral:true});
