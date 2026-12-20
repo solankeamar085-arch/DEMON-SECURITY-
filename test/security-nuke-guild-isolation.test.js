@@ -21,7 +21,7 @@ test('anti-nuke activity windows and cooldowns are isolated between guilds', () 
     const actorId = '50000000000000001';
 
     for (const guildId of [guildA, guildB]) {
-      service.setNukeConfig(guildId, { threshold: 1, windowSeconds: 30 }, actorId);
+      service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 30 }, actorId);
       service.setModule(guildId, 'anti_nuke', true, actorId);
     }
     registerSecurityListeners(client);
@@ -37,6 +37,19 @@ test('anti-nuke activity windows and cooldowns are isolated between guilds', () 
       action: AuditLogEvent.ChannelDelete,
       executorId: actorId,
       targetId: '90000000000000002'
+    }, { id: guildB });
+
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      id: '80000000000000003',
+      action: AuditLogEvent.ChannelDelete,
+      executorId: actorId,
+      targetId: '90000000000000003'
+    }, { id: guildA });
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      id: '80000000000000004',
+      action: AuditLogEvent.ChannelDelete,
+      executorId: actorId,
+      targetId: '90000000000000004'
     }, { id: guildB });
 
     const incidentsA = service.listIncidents(guildA, { status: 'all', limit: 10 })
