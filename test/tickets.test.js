@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, captureTicketAccessOverwrite, restoreTicketAccessOverwrite } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -194,4 +194,22 @@ test('new ticket channels explicitly deny everyone and grant the bot embed permi
  assert.ok(rows[2].allow.includes(embed));
  assert.ok(rows[2].allow.includes(history));
  assert.deepEqual(rows[3].allow,[view,send,history]);
+});
+
+
+test('ticket close/reopen rollback snapshots and restores exact permission states',async()=>{
+ const view=PermissionsBitField.Flags.ViewChannel,send=PermissionsBitField.Flags.SendMessages,history=PermissionsBitField.Flags.ReadMessageHistory;
+ const overwrite={allow:{has:p=>p===view},deny:{has:p=>p===send}};
+ const channel={permissionOverwrites:{cache:new Map([['member',overwrite]]),edit:async(id,permissions)=>{calls.push({id,permissions});}}};
+ const calls=[];
+ const snapshot=captureTicketAccessOverwrite(channel,'member');
+ assert.deepEqual(snapshot,{ViewChannel:true,SendMessages:false,ReadMessageHistory:null});
+ assert.equal(await restoreTicketAccessOverwrite(channel,'member',snapshot),true);
+ assert.deepEqual(calls,[{id:'member',permissions:{ViewChannel:true,SendMessages:false,ReadMessageHistory:null}}]);
+ const missing=captureTicketAccessOverwrite(channel,'missing');
+ assert.deepEqual(missing,{ViewChannel:null,SendMessages:null,ReadMessageHistory:null});
+});
+test('ticket permission restore reports Discord overwrite failures',async()=>{
+ const channel={permissionOverwrites:{edit:async()=>{throw new Error('Missing Manage Roles');}}};
+ assert.equal(await restoreTicketAccessOverwrite(channel,'member',{ViewChannel:true,SendMessages:false,ReadMessageHistory:null}),false);
 });
