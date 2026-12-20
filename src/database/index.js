@@ -359,6 +359,7 @@ export function createDatabase(databasePath) {
   if (!ticketSettingColumns.has('panel_message_id')) db.exec('ALTER TABLE ticket_settings ADD COLUMN panel_message_id TEXT');
   const ticketColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map(column => column.name));
   if (!ticketColumns.has('assigned_to')) db.exec('ALTER TABLE tickets ADD COLUMN assigned_to TEXT');
+  if (!ticketColumns.has('transitioning')) db.exec('ALTER TABLE tickets ADD COLUMN transitioning INTEGER NOT NULL DEFAULT 0 CHECK (transitioning IN (0,1))');
   if (!ticketColumns.has('priority')) db.exec("ALTER TABLE tickets ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'");
   if (!ticketColumns.has('category_key')) db.exec("ALTER TABLE tickets ADD COLUMN category_key TEXT NOT NULL DEFAULT 'general'");
   const embedColumns = new Set(db.prepare('PRAGMA table_info(embed_templates)').all().map(column => column.name));
