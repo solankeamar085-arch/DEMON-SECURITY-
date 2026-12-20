@@ -131,6 +131,20 @@ test('ticket permission rollback reports incomplete restoration so transition lo
  const good={permissionOverwrites:{edit:async()=>{}}};
  assert.equal(await restoreTicketAccessSnapshots(good,snapshots),true);
 });
+test('ticket close and reopen preflight bot permissions before acquiring transition locks',()=>{
+ const service=readFileSync(new URL('../src/services/tickets.js',import.meta.url),'utf8');
+ const command=readFileSync(new URL('../src/commands/tickets/ticket.js',import.meta.url),'utf8');
+ const buttonClose=service.slice(service.indexOf("if(action==='close')"),service.indexOf("await i.reply({content:'This ticket button is no longer available"));
+ assert.match(buttonClose,/hasTicketBotPermissions\(bot\)/);
+ assert.ok(buttonClose.indexOf('hasTicketBotPermissions(bot)')<buttonClose.indexOf('beginTransition'));
+ const slashClose=command.slice(command.indexOf("if(sub==='close')"),command.indexOf("if(sub==='reopen')"));
+ const slashReopen=command.slice(command.indexOf("if(sub==='reopen')"),command.indexOf("const user=i.options.getUser"));
+ assert.match(slashClose,/hasTicketBotPermissions\(bot\)/);
+ assert.match(slashReopen,/hasTicketBotPermissions\(bot\)/);
+ assert.ok(slashClose.indexOf('hasTicketBotPermissions(bot)')<slashClose.indexOf('beginTransition'));
+ assert.ok(slashReopen.indexOf('hasTicketBotPermissions(bot)')<slashReopen.indexOf('beginTransition'));
+});
+
 test('ticket close button only aborts transition after verified permission restoration',()=>{
  const service=readFileSync(new URL('../src/services/tickets.js',import.meta.url),'utf8');
  const buttonClose=service.slice(service.indexOf("if(action==='close')"),service.indexOf("await i.reply({content:'This ticket button is no longer available"));
