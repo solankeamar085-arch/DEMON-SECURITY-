@@ -1093,7 +1093,7 @@ test('message security detectors rate-limit repeat alerts per user and channel w
     for (const type of ['mass_ping_attempt', 'link_posted', 'suspected_phishing_link']) {
       assert.equal(incidents.filter(row => row.incident_type === type).length, 2, type + ' should alert in a different channel');
     }
-    now += 10_001;
+    now += 10_000;
     emit('60000000000000001');
     incidents = service.listIncidents(guild, { status: 'all', limit: 20 });
     for (const type of ['mass_ping_attempt', 'link_posted', 'suspected_phishing_link']) {
