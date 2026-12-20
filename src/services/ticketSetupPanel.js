@@ -87,16 +87,21 @@ export async function migrateTicketSupportRoleAccess(guild, service, oldRoleId, 
       }
     }
     plans.push({ channel, snapshots: new Map([
-      ...(oldRoleId ? [[oldRoleId, captureTicketAccessOverwrite(channel, oldRoleId)]] : []),
-      ...(newRoleId && newRoleId !== oldRoleId ? [[newRoleId, captureTicketAccessOverwrite(channel, newRoleId)]] : [])
+      ...(oldRoleId ? [[oldRoleId, { values: captureTicketAccessOverwrite(channel, oldRoleId), exists: overwrites?.has(oldRoleId) || false }]] : []),
+      ...(newRoleId && newRoleId !== oldRoleId ? [[newRoleId, { values: captureTicketAccessOverwrite(channel, newRoleId), exists: overwrites?.has(newRoleId) || false }]] : [])
     ]) });
   }
   const changed = [];
   const rollback = async () => {
     let ok = true;
     for (const plan of [...changed].reverse()) {
-      for (const [roleId, snapshot] of plan.snapshots) {
-        if (!await restoreTicketAccessOverwrite(plan.channel, roleId, snapshot)) ok = false;
+      for (const [roleId, state] of plan.snapshots) {
+        if (state.exists) {
+          if (!await restoreTicketAccessOverwrite(plan.channel, roleId, state.values)) ok = false;
+        } else {
+          try { await plan.channel.permissionOverwrites.delete(roleId); }
+          catch { if (plan.channel.permissionOverwrites.cache?.has(roleId)) ok = false; }
+        }
       }
     }
     return ok;
@@ -104,7 +109,7 @@ export async function migrateTicketSupportRoleAccess(guild, service, oldRoleId, 
   for (const plan of plans) {
     changed.push(plan);
     try {
-      if (oldRoleId) await plan.channel.permissionOverwrites.edit(oldRoleId, SUPPORT_ACCESS_CLEAR);
+      if (oldRoleId && plan.snapshots.get(oldRoleId)?.exists) await plan.channel.permissionOverwrites.edit(oldRoleId, SUPPORT_ACCESS_CLEAR);
       if (newRoleId) await plan.channel.permissionOverwrites.edit(newRoleId, SUPPORT_ACCESS_FLAGS);
     } catch {
       const restored = await rollback();
