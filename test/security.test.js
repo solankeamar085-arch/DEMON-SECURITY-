@@ -9,8 +9,16 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
-import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, isSuspiciousPhishingUrl, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
+import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, extractWebUrls, isSuspiciousPhishingUrl, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
+
+test('web URL extraction includes www links and trims trailing punctuation', () => {
+  assert.deepEqual(extractWebUrls('Visit https://example.com/path, then www.example.org!'), [
+    'https://example.com/path',
+    'https://www.example.org'
+  ]);
+  assert.deepEqual(extractWebUrls('No links here'), []);
+});
 
 test('phishing URL detector evaluates hostnames and avoids matching URL paths', () => {
   assert.equal(isSuspiciousPhishingUrl('https://discord-gift.com/claim'), true);
