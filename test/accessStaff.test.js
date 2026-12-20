@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PermissionsBitField } from 'discord.js';
 import { hasGuildPermission, hasInteractionPermission, getStaffLevel } from '../src/services/access.js';
 import kickCommand from '../src/commands/moderation/kick.js';
 import modlogCommand from '../src/commands/moderation/modlog.js';
@@ -69,4 +70,12 @@ test('commands using delegated staff permissions remain visible and enforce acce
   for (const command of delegatedCommands) {
     assert.ok(!command.data.toJSON().default_member_permissions, command.data.name + ' should not hide itself from delegated DEMON staff');
   }
+});
+
+test('delegated staff permissions map real Discord permission bitfields to named access levels', () => {
+  const member = makeMember('30000000000000001', ['40000000000000001']);
+  const db = database([{ subject_id: '40000000000000001', grant_type: 'role', access_level: 'high' }]);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageGuild, db), true);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.ManageMessages, db), true);
+  assert.equal(hasGuildPermission(member, PermissionsBitField.Flags.Administrator, db), false);
 });
