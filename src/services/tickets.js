@@ -11,6 +11,7 @@ export function hasTicketSupportRole(interaction, roleId) {
 export function createTicketService(db) {
  function configure(v) { const max=getSettings(v.guildId)?.max_open_tickets ?? 1; db.prepare("INSERT INTO ticket_settings (guild_id,category_id,panel_channel_id,support_role_id,transcript_channel_id,max_open_tickets,updated_by) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET category_id=excluded.category_id,panel_channel_id=excluded.panel_channel_id,support_role_id=excluded.support_role_id,transcript_channel_id=excluded.transcript_channel_id,max_open_tickets=excluded.max_open_tickets,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").run(v.guildId,v.categoryId||null,v.panelChannelId,v.supportRoleId||null,v.transcriptChannelId||null,v.maxOpenTickets ?? max,v.actorId); }
  function setMaxOpenTickets(guildId,value,actorId) { if(!Number.isInteger(value)||value<1||value>5) throw new RangeError('Maximum open tickets must be between 1 and 5.'); return db.prepare('UPDATE ticket_settings SET max_open_tickets=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(value,actorId,guildId).changes>0; }
+ function setPanelMessage(guildId,messageId,actorId) { return db.prepare('UPDATE ticket_settings SET panel_message_id=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(messageId,actorId,guildId).changes>0; }
  function countOpenForUser(guildId,userId) { return db.prepare("SELECT COUNT(*) AS count FROM tickets WHERE guild_id=? AND opener_id=? AND status='open'").get(guildId,userId).count; }
  function getSettings(g) { return db.prepare('SELECT * FROM ticket_settings WHERE guild_id=?').get(g)||null; }
  function create(v) { const r=db.prepare("INSERT INTO tickets (guild_id,channel_id,opener_id,status) VALUES (?,?,?,'open')").run(v.guildId,v.channelId,v.openerId); return getById(Number(r.lastInsertRowid),v.guildId); }
@@ -25,7 +26,7 @@ export function createTicketService(db) {
  function addMember(id,g,user,actor) { db.prepare('INSERT OR IGNORE INTO ticket_members (ticket_id,guild_id,user_id,added_by) VALUES (?,?,?,?)').run(id,g,user,actor); }
  function removeMember(id,g,user) { return db.prepare('DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').run(id,g,user).changes>0; }
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
- return {configure,getSettings,setMaxOpenTickets,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,claim,assign,setPriority,setCategory,addMember,removeMember,list};
+ return {configure,getSettings,setMaxOpenTickets,setPanelMessage,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,claim,assign,setPriority,setCategory,addMember,removeMember,list};
 }
 export function buildTicketPanel(settings,guildName) {
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Support Center').setDescription('Need help? Press Create Ticket below. A private support channel will be created.').setFooter({text:guildName});
