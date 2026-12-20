@@ -1,0 +1,110 @@
+import { PermissionsBitField } from 'discord.js';
+
+const LOG_TYPES = ['security','moderation','members','messages','roles','channels','voice','tickets'];
+const MODULES = ['anti_nuke','anti_raid','anti_bot','anti_spam','anti_link','anti_phishing','anti_webhook','anti_mass_mention','anti_everyone','anti_alt'];
+
+function add(checks, severity, area, message, repair = 'Open the matching feature setup panel and review its configuration.') {
+  checks.push({ severity, area, message, repair });
+}
+function hasBotPermissions(channel, botMember, required) {
+  return Boolean(channel && botMember && channel.permissionsFor(botMember)?.has(required));
+}
+function getRow(db, sql, guildId) {
+  return db.prepare(sql).get(guildId) || null;
+}
+function getRows(db, sql, guildId) {
+  return db.prepare(sql).all(guildId);
+}
+
+/**
+ * Audits stored configuration references and the bot's current Discord access.
+ * This is a configuration audit, not a full content/member scan or security guarantee.
+ */
+export async function runServerAudit(guild, client) {
+  if (!guild?.id || !client?.database) throw new TypeError('A guild and database-backed client are required.');
+  await guild.channels.fetch().catch(() => null);
+  await guild.roles.fetch().catch(() => null);
+  const db = client.database;
+  const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
+  const checks = [];
+  const enabledModules = getRows(db, 'SELECT module_key FROM guild_module_settings WHERE guild_id=? AND enabled=1', guild.id)
+    .map(row => row.module_key);
+  const knownEnabled = enabledModules.filter(key => MODULES.includes(key));
+  if (!knownEnabled.length) add(checks, 'high', 'Security', 'No DEMON detection modules are enabled.', 'Open the individual /anti… setup panels and enable only the detections your server needs.');
+  else add(checks, 'ok', 'Security', knownEnabled.length + ' of ' + MODULES.length + ' detection modules enabled.');
+  const unknownModules = enabledModules.filter(key => !MODULES.includes(key));
+  if (unknownModules.length) add(checks, 'medium', 'Security', 'Unknown enabled module keys found: ' + unknownModules.join(', '), 'Review stored module configuration before changing it.');
+
+  const logRows = getRows(db, 'SELECT log_type,channel_id FROM log_channels WHERE guild_id=?', guild.id);
+  const logMap = new Map(logRows.map(row => [row.log_type, row.channel_id]));
+  for (const type of LOG_TYPES) {
+    const channelId = logMap.get(type);
+    if (!channelId) {
+      add(checks, 'medium', 'Logs', 'The ' + type + ' log destination is not configured.', 'Open /logs setup and select a destination channel.');
+      continue;
+    }
+    const channel = guild.channels.cache.get(channelId);
+    if (!channel) {
+      add(checks, 'high', 'Logs', 'The saved ' + type + ' log channel no longer exists or is inaccessible.', 'Review /logs setup and select a valid text channel.');
+      continue;
+    }
+    if (!hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks])) {
+      add(checks, 'high', 'Logs', 'DEMON lacks View Channel, Send Messages or Embed Links in the ' + type + ' destination.', 'Adjust the channel permissions manually; DEMON will not overwrite existing permission rules.');
+    } else add(checks, 'ok', 'Logs', type + ' logs → #' + channel.name + ' (bot access verified).');
+  }
+
+  for (const kind of ['welcome','goodbye']) {
+    const row = getRow(db, 'SELECT channel_id,enabled FROM member_messages WHERE guild_id=? AND message_type=?', guild.id);
+    // The parameterized lookup above is intentionally repeated with the kind-specific query below.
+    const config = db.prepare('SELECT channel_id,enabled FROM member_messages WHERE guild_id=? AND message_type=?').get(guild.id, kind);
+    if (!config) { add(checks, 'medium', kind, 'No ' + kind + ' message configuration is saved.', 'Open /' + kind + ' setup to configure this feature.'); continue; }
+    const channel = guild.channels.cache.get(config.channel_id);
+    if (!channel) add(checks, 'high', kind, 'The configured ' + kind + ' channel is missing.', 'Choose a new channel in /' + kind + ' setup.');
+    else if (!hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'high', kind, 'DEMON cannot send ' + kind + ' messages in the configured channel.', 'Review channel permissions manually.');
+    else add(checks, 'ok', kind, (config.enabled ? 'Enabled' : 'Disabled') + ' · #' + channel.name);
+  }
+
+  const ticket = getRow(db, 'SELECT panel_channel_id,category_id,support_role_id,transcript_channel_id FROM ticket_settings WHERE guild_id=?', guild.id);
+  if (!ticket) add(checks, 'medium', 'Tickets', 'Ticket system is not configured.', 'Open /ticket setup to configure its independent control panel.');
+  else {
+    const panel = guild.channels.cache.get(ticket.panel_channel_id);
+    if (!panel) add(checks, 'high', 'Tickets', 'The configured ticket panel channel is missing.', 'Select a valid panel channel in /ticket setup.');
+    else if (!hasBotPermissions(panel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'high', 'Tickets', 'DEMON lacks permission to publish the ticket panel.', 'Review the panel channel permissions manually.');
+    else add(checks, 'ok', 'Tickets', 'Ticket panel destination exists and bot access is valid.');
+    if (ticket.category_id && !guild.channels.cache.has(ticket.category_id)) add(checks, 'medium', 'Tickets', 'The saved ticket category is missing.', 'Choose a new category in /ticket setup or clear the optional category.');
+    if (ticket.support_role_id && !guild.roles.cache.has(ticket.support_role_id)) add(checks, 'medium', 'Tickets', 'The saved support role is missing.', 'Choose a valid support role in /ticket setup.');
+    if (ticket.transcript_channel_id && !guild.channels.cache.has(ticket.transcript_channel_id)) add(checks, 'medium', 'Tickets', 'The transcript archive channel is missing.', 'Choose a valid transcript channel in /ticket setup.');
+  }
+
+  const verification = getRow(db, 'SELECT channel_id,verified_role_id,unverified_role_id,log_channel_id,enabled FROM verification_settings WHERE guild_id=?', guild.id);
+  if (!verification) add(checks, 'medium', 'Verification', 'Verification is not configured.', 'Open /verification setup to configure the verification panel.');
+  else {
+    if (!guild.channels.cache.has(verification.channel_id)) add(checks, 'high', 'Verification', 'The verification channel is missing.', 'Select a valid channel in /verification setup.');
+    if (!guild.roles.cache.has(verification.verified_role_id)) add(checks, 'high', 'Verification', 'The verified role is missing.', 'Select a valid verified role in /verification setup.');
+    if (verification.unverified_role_id && !guild.roles.cache.has(verification.unverified_role_id)) add(checks, 'medium', 'Verification', 'The unverified role is missing.', 'Review the optional unverified role in /verification setup.');
+    if (verification.log_channel_id && !guild.channels.cache.has(verification.log_channel_id)) add(checks, 'medium', 'Verification', 'The verification log channel is missing.', 'Choose a valid log channel in /verification setup.');
+    add(checks, 'ok', 'Verification', 'Verification config exists (' + (verification.enabled ? 'enabled' : 'disabled') + ').');
+  }
+
+  const rules = getRow(db, 'SELECT channel_id FROM rules_panels WHERE guild_id=?', guild.id);
+  if (rules && !guild.channels.cache.has(rules.channel_id)) add(checks, 'medium', 'Rules', 'The saved rules channel is missing.', 'Open /rules setup and select a valid channel.');
+  else if (rules) add(checks, 'ok', 'Rules', 'Rules destination exists.');
+
+  const autoRole = getRow(db, 'SELECT role_id,enabled FROM auto_roles WHERE guild_id=?', guild.id);
+  if (autoRole?.enabled && !guild.roles.cache.has(autoRole.role_id)) add(checks, 'high', 'Roles', 'The enabled AutoRole points to a deleted role.', 'Open /roles setup and select a valid AutoRole or disable it.');
+
+  const rolePanels = getRows(db, 'SELECT panel_id,channel_id FROM role_panels WHERE guild_id=?', guild.id);
+  for (const panel of rolePanels) if (panel.channel_id && !guild.channels.cache.has(panel.channel_id))
+    add(checks, 'medium', 'Roles', 'Role panel ' + panel.panel_id + ' points to a missing channel.', 'Review the role panel using /roles rolepanel list.');
+
+  const incidents = db.prepare("SELECT COUNT(*) AS count FROM security_incidents WHERE guild_id=? AND status='open'").get(guild.id)?.count || 0;
+  if (incidents) add(checks, 'high', 'Incidents', incidents + ' open security incident(s) need review.', 'Review /security incidents; close only after investigating each incident.');
+  else add(checks, 'ok', 'Incidents', 'No open security incidents.');
+
+  const high = checks.filter(item => item.severity === 'high').length;
+  const medium = checks.filter(item => item.severity === 'medium').length;
+  const passed = checks.filter(item => item.severity === 'ok').length;
+  return { checks, summary: { total: checks.length, passed, high, medium, enabledModules: knownEnabled.length, totalModules: MODULES.length, openIncidents: incidents } };
+}
