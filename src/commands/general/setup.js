@@ -104,11 +104,11 @@ export default {
           { name: 'Log category', value: category.toString() },
           { name: 'Created', value: created.join(', ') || 'No new channels needed' },
           { name: 'Reused', value: reused.join(', ') || 'None' },
-          { name: 'Next', value: 'Use `/setup status` to verify. Configure other modules from their own setup commands as they become available.' }
+          { name: 'Next', value: 'Open `/setup` and select Logs to verify. You can also run `/general logs-setup status`.' }
         ).setTimestamp();
       await i.editReply({ embeds: [embed] });
     } catch (error) {
-      await i.editReply('Auto Setup stopped because Discord rejected a channel operation. Check Manage Channels permission and category/channel limits, then run `/setup start` again. Existing saved settings are kept.');
+      await i.editReply('Auto Setup stopped because Discord rejected a channel operation. Check Manage Channels permission and category/channel limits, then run `/general logs-setup start` again. Existing saved settings are kept.');
       client.logger.error('Auto setup failed', { guildId: i.guildId, error: error.message });
     }
   }
