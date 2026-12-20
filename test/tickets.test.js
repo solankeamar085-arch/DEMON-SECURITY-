@@ -95,6 +95,28 @@ test('ticket panel recovery retains its lock when Discord state cannot be verifi
 });
 
 
+test('ticket assignment and metadata updates are blocked while a status transition is active',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-transition-metadata-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  service.configure({guildId:'g1',panelChannelId:'c1',actorId:'owner'});
+  const ticket=service.create({guildId:'g1',channelId:'tc1',openerId:'opener'});
+  assert.equal(service.assign(ticket.ticket_id,'g1','staff1','staff2'),true);
+  assert.equal(service.setPriority(ticket.ticket_id,'g1','high','staff2'),true);
+  assert.equal(service.setCategory(ticket.ticket_id,'g1','billing','staff2'),true);
+  assert.equal(service.beginTransition(ticket.ticket_id,'g1','open'),true);
+  assert.equal(service.assign(ticket.ticket_id,'g1','staff3','staff2'),false);
+  assert.equal(service.setPriority(ticket.ticket_id,'g1','urgent','staff2'),false);
+  assert.equal(service.setCategory(ticket.ticket_id,'g1','technical','staff2'),false);
+  const current=service.getById(ticket.ticket_id,'g1');
+  assert.equal(current.assigned_to,'staff1');
+  assert.equal(current.priority,'high');
+  assert.equal(current.category_key,'billing');
+  assert.equal(service.finishTransition(ticket.ticket_id,'g1','closed','staff2','open'),true);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
 test('ticket status can identify transition locks that require manual permission review',()=>{
  const dir=mkdtempSync(join(tmpdir(),'demon-ticket-transition-review-'));
  const db=createDatabase(join(dir,'test.sqlite'));
