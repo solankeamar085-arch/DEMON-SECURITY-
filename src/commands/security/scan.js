@@ -11,6 +11,7 @@ export default {
     .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
+    if (i.user.id !== i.guild.ownerId && !i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) return i.reply({ content: 'Only the server owner or a member with Manage Server can run this scan.', ephemeral: true });
     await i.deferReply({ ephemeral: true });
     try {
       const audit = await runServerAudit(i.guild, client);
