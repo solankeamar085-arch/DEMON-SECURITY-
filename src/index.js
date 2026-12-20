@@ -24,6 +24,8 @@ import { handleSetupInteraction } from './commands/setup/setup.js';
 import { handleMemberMessagePanel } from './services/memberMessagePanel.js';
 import { handleEmbedSetupPanel } from './services/embedSetupPanel.js';
 import { handleSecuritySetupPanel } from './services/securitySetupPanel.js';
+import { handleAutoModSetupPanel } from './services/autoModSetupPanel.js';
+import { handleModerationSetupPanel } from './services/moderationSetupPanel.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -65,6 +67,26 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isUserSelectMenu() || interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:automodpanel:')) {
+    try { await handleAutoModSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('AutoMod panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'AutoMod panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:moderationpanel:')) {
+    try { await handleModerationSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Moderation panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Moderation panel action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if ((interaction.isButton() || interaction.isUserSelectMenu() || interaction.isRoleSelectMenu() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:securitypanel:')) {
     try { await handleSecuritySetupPanel(interaction, client); }
     catch (error) {
