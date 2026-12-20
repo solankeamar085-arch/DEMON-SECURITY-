@@ -78,6 +78,7 @@ export function registerSecurityListeners(client) {
   const nukeCooldowns = new Map();
   const rolePermissionCooldowns = new Map();
   const mentionCooldowns = new Map();
+  const webhookCooldowns = new Map();
   const spamCooldowns = new Map();
 
   function isWhitelisted(guildId, userId, moduleKey, member = null) {
@@ -219,6 +220,7 @@ export function registerSecurityListeners(client) {
       [AuditLogEvent.MemberRoleUpdate, 'member_role_update'],
       [AuditLogEvent.WebhookDelete, 'webhook_delete'],
       [AuditLogEvent.WebhookCreate, 'webhook_create'],
+      [AuditLogEvent.WebhookUpdate, 'webhook_update'],
       [AuditLogEvent.BotAdd, 'bot_added'],
       [AuditLogEvent.GuildUpdate, 'server_settings_update'],
       [AuditLogEvent.RoleUpdate, 'role_permission_or_settings_update'],
@@ -304,20 +306,27 @@ export function registerSecurityListeners(client) {
       }
     }
 
-    if ((entry.action === AuditLogEvent.WebhookCreate || entry.action === AuditLogEvent.WebhookDelete) &&
+    if ([AuditLogEvent.WebhookCreate, AuditLogEvent.WebhookUpdate, AuditLogEvent.WebhookDelete].includes(entry.action) &&
         !isWhitelisted(guildId, actorId, 'anti_webhook', executorMember) && service.isEnabled(guildId, 'anti_webhook')) {
-      recordIncident({
-        guildId,
-        type: entry.action === AuditLogEvent.WebhookCreate ? 'webhook_created' : 'webhook_deleted',
-        severity: 'medium',
-        actorId,
-        details: { targetId: entry.targetId || null }
-      });
+      const webhookAction = entry.action === AuditLogEvent.WebhookCreate ? 'created'
+        : entry.action === AuditLogEvent.WebhookUpdate ? 'updated' : 'deleted';
+      const webhookKey = [guildId, actorId, webhookAction, entry.targetId || 'unknown'].join(':');
+      const lastAlert = webhookCooldowns.get(webhookKey);
+      if (cooldownElapsed(now, lastAlert, 10_000)) {
+        setBounded(webhookCooldowns, webhookKey, now);
+        recordIncident({
+          guildId,
+          type: 'webhook_' + webhookAction,
+          severity: 'medium',
+          actorId,
+          details: { targetId: entry.targetId || null, detectionOnly: true, cooldownSeconds: 10 }
+        });
+      }
     }
     } catch (error) {
       client.logger?.error?.('Security audit-log listener failed', { error: error.message, guildId: guild?.id || null, action: entry?.action ?? null });
     }
   });
 
-  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns, mentionCooldowns };
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns, mentionCooldowns, webhookCooldowns };
 }
