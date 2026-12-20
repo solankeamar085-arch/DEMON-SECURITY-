@@ -857,3 +857,17 @@ test('ticket command exposes manager-only reconcile subcommand',()=>{
  const names=ticketCommand.data.options.map(option=>option.name);
  assert.ok(names.includes('reconcile'));
 });
+
+
+test('legacy ticket status updates cannot bypass an active transition lock',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-status-lock-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'guild-a',channelId:'channel-a',openerId:'opener'});
+  assert.equal(svc.beginTransition(ticket.ticket_id,'guild-a','open'),true);
+  assert.equal(svc.setStatus(ticket.ticket_id,'guild-a','closed','system','open'),false);
+  assert.equal(svc.getById(ticket.ticket_id,'guild-a').status,'open');
+  assert.equal(svc.getById(ticket.ticket_id,'guild-a').transitioning,1);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
