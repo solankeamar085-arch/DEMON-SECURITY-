@@ -287,6 +287,46 @@ test('anti-mass-mention counts both user and role mentions', () => {
   }
 });
 
+test('anti-mass-mention suppresses repeat alerts per member during cooldown and recovers after expiry', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-mass-mention-cooldown-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  let now = 1_800_000_000_000;
+  Date.now = () => now;
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setModule(guildId, 'anti_mass_mention', true, actorId);
+    registerSecurityListeners(client);
+    const emitMention = messageId => client.emit(Events.MessageCreate, {
+      guild: { id: guildId }, guildId, author: { id: actorId, bot: false },
+      member: null, channelId: '60000000000000001', id: messageId, content: 'hello',
+      mentions: { users: { size: 4 }, roles: { size: 1 } }
+    });
+    const countIncidents = () => service.listIncidents(guildId, { status: 'all', limit: 20 })
+      .filter(row => row.incident_type === 'mass_mention_attempt').length;
+
+    emitMention('70000000000000001');
+    emitMention('70000000000000002');
+    emitMention('70000000000000003');
+    assert.equal(countIncidents(), 1, 'repeat messages inside cooldown must not flood incident logs');
+
+    now += 10_001;
+    emitMention('70000000000000004');
+    assert.equal(countIncidents(), 2, 'a fresh alert is allowed after cooldown expiry');
+    const latest = service.listIncidents(guildId, { status: 'all', limit: 20 })
+      .find(row => row.incident_type === 'mass_mention_attempt');
+    assert.equal(JSON.parse(latest.details_json).cooldownSeconds, 10);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('each security module has its own option-free setup launcher and isolated panel',()=>{
   const directory=mkdtempSync(join(tmpdir(),'demon-security-panels-'));
   const db=createDatabase(join(directory,'test.sqlite'));
