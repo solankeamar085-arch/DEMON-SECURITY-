@@ -1,10 +1,12 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createEmbedService, buildCustomEmbed, buildEmbedComponents, parseFields, parseSelectOptions } from '../../services/embeds.js';
+import { buildEmbedSetupPanel } from '../../services/embedSetupPanel.js';
 const manage=PermissionsBitField.Flags.ManageMessages;
 function attachmentUrl(i,key){const a=i.options.getAttachment(key);if(!a)return undefined;if(!/^https:\/\//i.test(a.url)||!/^image\//i.test(a.contentType||''))throw new TypeError('Upload a valid image attachment.');if(a.size>8*1024*1024)throw new TypeError('Image must be 8 MB or smaller.');return a.url;}
 export default {
  category:'embeds',
  data:new SlashCommandBuilder().setName('embed').setDescription('Create and publish reusable custom embeds.')
+  .addSubcommand(s=>s.setName('setup').setDescription('Open the Embed Builder Control Center.'))
   .addSubcommand(s=>s.setName('create').setDescription('Save a new embed template.')
    .addStringOption(o=>o.setName('name').setDescription('Template name').setRequired(true).setMaxLength(60))
    .addStringOption(o=>o.setName('title').setDescription('Embed title').setMaxLength(256))
@@ -54,6 +56,7 @@ export default {
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Messages permission.',ephemeral:true});
   const svc=createEmbedService(client.database),sub=i.options.getSubcommand();
+  if(sub==='setup')return i.reply(buildEmbedSetupPanel(i,client));
   if(sub==='create'){
    const color=i.options.getString('color')||'9f1239';if(!/^[0-9a-fA-F]{6}$/.test(color))return i.reply({content:'Color must be six hexadecimal characters, without #.',ephemeral:true});
    let fields;try{fields=parseFields(i.options.getString('fields'));}catch(e){return i.reply({content:e.message,ephemeral:true});}
