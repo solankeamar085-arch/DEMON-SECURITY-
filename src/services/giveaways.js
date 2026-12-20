@@ -15,7 +15,19 @@ export function createGiveawayService(db) {
  return {get,create,setMessage,entries,join,end,reroll,list,active};
 }
 export function buildGiveawayPayload(g,count=0,ended=false,winners=[]){const e=new EmbedBuilder().setColor(0x9f1239).setTitle('🎉 DEMON Giveaway').setDescription('**Prize**\n'+g.prize+'\n\n**Winners:** '+g.winner_count+'\n**Hosted by:** <@'+g.host_id+'>\n**Entries:** '+count+'\n**Ends:** <t:'+Math.floor(Date.parse(g.ends_at)/1000)+':R>');if(ended)e.addFields({name:'Result',value:winners.length?winners.map(x=>'<@'+x+'>').join(', '):'No eligible entries.'}).setFooter({text:'Giveaway #'+g.giveaway_id+' • Ended'}).setTimestamp();else e.setFooter({text:'Giveaway #'+g.giveaway_id+' • Press Enter to join'});return {embeds:[e],components:ended?[]:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:giveaway:enter:'+g.giveaway_id).setLabel('Enter Giveaway').setEmoji('🎉').setStyle(ButtonStyle.Danger))],allowedMentions:{parse:[]}};}
-async function publishEnd(client,guildId,r){const g=r.giveaway;if(!g?.message_id)return;const ch=await client.channels.fetch(g.channel_id).catch(()=>null);if(!ch?.isTextBased()||ch.guild?.id!==guildId)return;const msg=await ch.messages.fetch(g.message_id).catch(()=>null);if(!msg)return;await msg.edit(buildGiveawayPayload(g,r.entryCount,true,r.winners)).catch(()=>{});const content=r.winners.length?'🎉 Giveaway #'+g.giveaway_id+' ended! Winner(s): '+r.winners.map(x=>'<@'+x+'>').join(', '):'Giveaway #'+g.giveaway_id+' ended with no eligible entries.';await ch.send({content,allowedMentions:{users:r.winners}}).catch(()=>{});void sendGuildLog(client,guildId,'members',{content:'Giveaway #'+g.giveaway_id+' ended; '+r.entryCount+' entries; '+r.winners.length+' winner(s).'});}
+async function publishEnd(client,guildId,r){
+ const g=r.giveaway;if(!g?.message_id)return;
+ const ch=await client.channels.fetch(g.channel_id).catch(e=>{client.logger?.warn('Giveaway result channel fetch failed',{guildId,giveawayId:g.giveaway_id,error:e.message});return null;});
+ if(!ch?.isTextBased()||ch.guild?.id!==guildId){client.logger?.warn('Giveaway result channel is unavailable',{guildId,giveawayId:g.giveaway_id});return;}
+ const msg=await ch.messages.fetch(g.message_id).catch(e=>{client.logger?.warn('Giveaway original message fetch failed',{guildId,giveawayId:g.giveaway_id,error:e.message});return null;});
+ if(!msg){client.logger?.warn('Giveaway original message no longer exists; result announcement skipped',{guildId,giveawayId:g.giveaway_id});return;}
+ try{await msg.edit(buildGiveawayPayload(g,r.entryCount,true,r.winners));}
+ catch(e){client.logger?.error('Giveaway result message could not be updated',{guildId,giveawayId:g.giveaway_id,error:e.message});return;}
+ const content=r.winners.length?'🎉 Giveaway #'+g.giveaway_id+' ended! Winner(s): '+r.winners.map(x=>'<@'+x+'>').join(', '):'Giveaway #'+g.giveaway_id+' ended with no eligible entries.';
+ try{await ch.send({content,allowedMentions:{users:r.winners}});}
+ catch(e){client.logger?.error('Giveaway result announcement failed',{guildId,giveawayId:g.giveaway_id,error:e.message});}
+ void sendGuildLog(client,guildId,'members',{content:'Giveaway #'+g.giveaway_id+' ended; '+r.entryCount+' entries; '+r.winners.length+' winner(s).'});
+}
 const timers=new Map();
 const retryAttempts=new Map();
 const MAX_TIMER_DELAY=2_147_000_000;
