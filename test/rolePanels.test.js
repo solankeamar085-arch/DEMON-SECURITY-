@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createRolePanelService } from '../src/services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, handleRolePanelButton } from '../src/services/rolePanels.js';
 import { createAutoRoleService } from '../src/services/autoRoles.js';
 import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
-import { isSelfAssignableRole } from '../src/services/rolePanels.js';
+import autoRoleCommand from '../src/commands/roles/autorole.js';
 
 function setup() {
   const directory = mkdtempSync(join(tmpdir(), 'demon-panels-'));
@@ -73,4 +73,53 @@ test('protected roles are isolated by guild, auditable and cannot be self-assign
   const audit = ctx.db.prepare("SELECT event_type FROM audit_events WHERE guild_id=? ORDER BY id").all(guildId);
   assert.deepEqual(audit.map(row => row.event_type), ['role.protected', 'role.unprotected']);
   ctx.close();
+});
+
+test('Auto Role command refuses to enable when the bot lacks Manage Roles', async () => {
+  const ctx = setup();
+  try {
+    const role = {
+      id: '40000000000000001', name: 'Member', guild: { id: '20000000000000001' },
+      managed: false, position: 2, permissions: { has: () => false }
+    };
+    let response;
+    const interaction = {
+      inGuild: () => true,
+      guildId: '20000000000000001',
+      memberPermissions: { has: () => true },
+      options: { getSubcommand: () => 'set', getRole: () => role },
+      guild: { members: { fetchMe: async () => ({ permissions: { has: () => false }, roles: { highest: { position: 10 } } }) } },
+      reply: async value => { response = value; }
+    };
+    await autoRoleCommand.execute(interaction, { database: ctx.db });
+    assert.match(response.content, /DEMON needs Manage Roles/);
+    assert.equal(createAutoRoleService(ctx.db).get(interaction.guildId), null);
+  } finally { ctx.close(); }
+});
+
+test('role panel button refuses assignment when bot lacks Manage Roles', async () => {
+  const ctx = setup();
+  try {
+    const guildId = '20000000000000001';
+    const roleId = '40000000000000001';
+    const panelId = createRolePanelService(ctx.db).create({
+      guildId, title: 'Roles', description: 'Choose', creatorId: '30000000000000001',
+      roles: [{ roleId, label: 'Member' }]
+    });
+    let response;
+    const role = { id: roleId, guild: { id: guildId }, managed: false, position: 2, permissions: { has: () => false } };
+    const interaction = {
+      customId: 'demon:rp:' + panelId + ':' + roleId,
+      guildId, user: { id: '50000000000000001' },
+      inGuild: () => true,
+      guild: {
+        roles: { fetch: async () => role },
+        members: { fetchMe: async () => ({ permissions: { has: () => false }, roles: { highest: { position: 10 } } }) }
+      },
+      deferReply: async () => {},
+      editReply: async value => { response = value; }
+    };
+    assert.equal(await handleRolePanelButton(interaction, ctx.db), true);
+    assert.match(response, /DEMON needs Manage Roles/);
+  } finally { ctx.close(); }
 });
