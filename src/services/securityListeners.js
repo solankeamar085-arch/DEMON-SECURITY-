@@ -147,6 +147,7 @@ export function registerSecurityListeners(client) {
       [AuditLogEvent.RoleDelete, 'role_delete'],
       [AuditLogEvent.MemberBanAdd, 'member_ban'],
       [AuditLogEvent.MemberKick, 'member_kick'],
+      [AuditLogEvent.MemberRoleUpdate, 'member_role_update'],
       [AuditLogEvent.WebhookDelete, 'webhook_delete'],
       [AuditLogEvent.WebhookCreate, 'webhook_create'],
       [AuditLogEvent.BotAdd, 'bot_added'],
