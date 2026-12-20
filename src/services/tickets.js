@@ -21,7 +21,7 @@ export function createTicketService(db) {
  function assign(id,g,user,actor) { return db.prepare("UPDATE tickets SET assigned_to=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open'").run(user,actor,id,g).changes>0; }
  function setCategory(id,g,category,actor) { if(!/^[a-z0-9_-]{1,32}$/.test(category)) throw new TypeError('Invalid ticket category.'); return db.prepare('UPDATE tickets SET category_key=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=?').run(category,actor,id,g).changes>0; }
  function setStatus(id,g,status,actor) { if(!['open','closed'].includes(status)) throw new TypeError('Invalid ticket status.'); return db.prepare('UPDATE tickets SET status=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=?').run(status,actor,id,g).changes>0; }
- function claim(id,g,actor) { return db.prepare("UPDATE tickets SET claimed_by=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open'").run(actor,actor,id,g).changes>0; }
+ function claim(id,g,actor) { return db.prepare("UPDATE tickets SET claimed_by=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open' AND claimed_by IS NULL").run(actor,actor,id,g).changes>0; }
  function addMember(id,g,user,actor) { db.prepare('INSERT OR IGNORE INTO ticket_members (ticket_id,guild_id,user_id,added_by) VALUES (?,?,?,?)').run(id,g,user,actor); }
  function removeMember(id,g,user) { return db.prepare('DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').run(id,g,user).changes>0; }
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
