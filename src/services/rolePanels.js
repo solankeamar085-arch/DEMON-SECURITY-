@@ -86,6 +86,10 @@ export async function handleRolePanelButton(interaction, db) {
   try {
     const role = await interaction.guild.roles.fetch(roleId);
     const botMember = await interaction.guild.members.fetchMe();
+    if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+      await interaction.editReply('DEMON needs Manage Roles permission to assign self-service roles.');
+      return true;
+    }
     if (!isSelfAssignableRole(role, botMember, db)) {
       await interaction.editReply('This role is no longer eligible for self-assignment. Please contact a server administrator.');
       return true;
