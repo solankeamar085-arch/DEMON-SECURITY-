@@ -30,7 +30,8 @@ export default {
    return i.reply({content:s?'Ticket setup\nPanel: <#'+s.panel_channel_id+'>\nSupport role: '+(s.support_role_id?'<@&'+s.support_role_id+'>':'Not set')+'\nCategory: '+(s.category_id?'<#'+s.category_id+'>':'Default')+'\nTranscript archive: '+(s.transcript_channel_id?'<#'+s.transcript_channel_id+'>':'Not set')+'\nMaximum open tickets per member: '+(s.max_open_tickets??1):'Tickets are not configured. Run /ticket setup.',ephemeral:true});
   }
   if(sub==='list'){
-   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Channels permission.',ephemeral:true});
+   const settings=svc.getSettings(i.guildId);
+   if(!i.memberPermissions?.has(manage)&&!hasTicketSupportRole(i,settings?.support_role_id))return i.reply({content:'Only support staff can list tickets.',ephemeral:true});
    const rows=svc.list(i.guildId,15);
    return i.reply({content:rows.length?rows.map(t=>'#'+t.ticket_id+' • '+t.status+' • '+(t.priority||'normal').toUpperCase()+' • '+(t.category_key||'general')+' • <#'+t.channel_id+'> • opener <@'+t.opener_id+'>'+(t.assigned_to?' • assigned <@'+t.assigned_to+'>':'')+(t.claimed_by?' • claimed <@'+t.claimed_by+'>':'')).join('\n'):'No tickets found.',ephemeral:true});
   }
@@ -91,8 +92,8 @@ export default {
    for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);return i.editReply({content:'Could not restore opener/participant access. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}}
    let reopened=false;try{reopened=svc.setStatus(t.ticket_id,i.guildId,'open',i.user.id,'closed');}catch{}
    if(!reopened){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='open')for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);return i.editReply({content:latest?.status==='open'?'This ticket was already reopened by another action.':'Could not update ticket status. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}
-   return i.editReply({content:'Ticket #'+t.ticket_id+' reopened.'});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' reopened by <@'+i.user.id+'>.'});
+   return i.editReply({content:'Ticket #'+t.ticket_id+' reopened.'});
   }
   const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});await i.deferReply({ephemeral:true});const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);if(!guildMember)return i.editReply({content:'Choose a member who is currently in this server.'});
   if(sub==='add'){
@@ -107,8 +108,8 @@ export default {
   if(user.id===t.opener_id)return i.editReply({content:'The ticket opener cannot be removed.'});
   if(!svc.hasMember(t.ticket_id,i.guildId,user.id))return i.editReply({content:'This member is not a registered ticket participant. DEMON will not delete unrelated channel permissions.'});
   if(!await clearTicketParticipantAccess(i.channel,user.id))return i.editReply({content:'Could not remove ticket access. Check DEMON permissions; participant record was kept.'});
-  try{svc.removeMember(t.ticket_id,i.guildId,user.id);}
-  catch{return i.reply({content:'Channel access was removed, but the participant record could not be updated. Please retry or review ticket data.',ephemeral:true});}
+  try{if(!svc.removeMember(t.ticket_id,i.guildId,user.id))return i.editReply({content:'Channel access was removed, but the participant record was not found. Please review ticket data.'});}
+  catch{return i.editReply({content:'Channel access was removed, but the participant record could not be updated. Please retry or review ticket data.'});}
   return i.editReply({content:'Removed <@'+user.id+'> from ticket #'+t.ticket_id+'.'});
  }
 };
