@@ -102,10 +102,10 @@ export async function migrateTicketSupportRoleAccess(guild, service, oldRoleId, 
     return ok;
   };
   for (const plan of plans) {
+    changed.push(plan);
     try {
       if (oldRoleId) await plan.channel.permissionOverwrites.edit(oldRoleId, SUPPORT_ACCESS_CLEAR);
       if (newRoleId) await plan.channel.permissionOverwrites.edit(newRoleId, SUPPORT_ACCESS_FLAGS);
-      changed.push(plan);
     } catch {
       const restored = await rollback();
       return { ok: false, reason: restored
