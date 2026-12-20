@@ -71,3 +71,29 @@ test('anti-nuke records an unparsed role permission change without crashing the 
     fixture.close();
   }
 });
+
+
+test('anti-nuke detects dangerous permissions on newly created roles', () => {
+  const fixture = createFixture();
+  try {
+    const { client, service, guildId, actorId } = fixture;
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.RoleCreate,
+      executorId: actorId,
+      targetId: '60000000000000003',
+      changes: [{
+        key: 'permissions',
+        new: String(PermissionsBitField.Flags.ManageWebhooks | PermissionsBitField.Flags.MentionEveryone)
+      }]
+    }, { id: guildId });
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 20 })
+      .find(row => row.incident_type === 'dangerous_role_permission_grant');
+    assert.ok(incident);
+    assert.equal(incident.severity, 'high');
+    assert.deepEqual(JSON.parse(incident.details_json).addedPermissions.sort(),
+      ['ManageWebhooks', 'MentionEveryone'].sort());
+    assert.equal(JSON.parse(incident.details_json).action, 'role_created');
+  } finally {
+    fixture.close();
+  }
+});
