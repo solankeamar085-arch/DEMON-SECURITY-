@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
 import { createMemberMessageService, renderMemberTemplate, buildMemberMessage } from '../src/services/memberMessages.js';
+import welcomeCommand from '../src/commands/general/welcome.js';
+import goodbyeCommand from '../src/commands/general/goodbye.js';
+import { buildMemberMessagePanel } from '../src/services/memberMessagePanel.js';
 
 test('welcome and goodbye settings remain isolated by guild and type', () => {
   const dir = mkdtempSync(join(tmpdir(), 'demon-member-messages-'));
@@ -54,4 +57,34 @@ test('member avatar and uploaded banner remain separate and templates cannot pin
   assert.equal(embed.thumbnail.url, 'https://cdn.example/avatar.png');
   assert.equal(embed.image.url, 'https://cdn.example/banner.png');
   assert.deepEqual(payload.allowedMentions, { parse: [], users: [], roles: [] });
+});
+
+test('welcome and goodbye setup commands open standalone panels without slash options', () => {
+  for (const command of [welcomeCommand, goodbyeCommand]) {
+    const setup = command.data.toJSON().options.find(option => option.name === 'setup');
+    assert.ok(setup, 'setup subcommand exists');
+    assert.deepEqual(setup.options || [], [], 'setup must not request channel or message options');
+  }
+});
+
+test('welcome and goodbye panels expose only their own feature controls', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'demon-member-panels-'));
+  const db = createDatabase(join(dir, 'test.sqlite'));
+  try {
+    const interaction = { guildId: '20000000000000001', guild: { name: 'Test Server' } };
+    const client = { database: db };
+    for (const type of ['welcome', 'goodbye']) {
+      const panel = buildMemberMessagePanel(interaction, client, type);
+      assert.equal(panel.ephemeral, true);
+      assert.match(panel.embeds[0].data.title, new RegExp(type === 'welcome' ? 'Welcome Control Center' : 'Goodbye Control Center'));
+      const ids = panel.components.flatMap(row => row.components.map(component => component.data.custom_id));
+      assert.ok(ids.includes('demon:memberpanel:' + type + ':channel'));
+      assert.ok(ids.includes('demon:memberpanel:' + type + ':message'));
+      assert.ok(ids.includes('demon:memberpanel:' + type + ':preview'));
+      assert.ok(ids.every(id => id.includes(':' + type + ':')), 'controls must not mix features');
+    }
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
