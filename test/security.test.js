@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -394,4 +394,9 @@ test('server scan enforces Manage Server at runtime', async () => {
   };
   await scanCommand.execute(interaction, {});
   assert.match(response.content, /Manage Server/);
+});
+
+test('security channel whitelist selector is routed by the main interaction handler', () => {
+  const source = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(source, /interaction\.isChannelSelectMenu\(\).*demon:securitypanel:/);
 });
