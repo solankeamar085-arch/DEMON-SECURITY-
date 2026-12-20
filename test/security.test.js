@@ -455,6 +455,65 @@ test('anti-nuke records suspicious actor activity after configured audit thresho
   }
 });
 
+test('anti-nuke audit window uses an inclusive boundary and isolates actors', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-window-boundary-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 2_000_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorA = '50000000000000001';
+    const actorB = '50000000000000002';
+    service.setNukeConfig(guildId, { threshold: 3, windowSeconds: 10 }, actorA);
+    service.setModule(guildId, 'anti_nuke', true, actorA);
+    const guild = { id: guildId, members: { cache: new Map([
+      [actorA, { id: actorA, roles: { cache: new Map() } }],
+      [actorB, { id: actorB, roles: { cache: new Map() } }]
+    ]) } };
+    registerSecurityListeners(client);
+    let sequence = 0;
+    const emit = actorId => {
+      sequence += 1;
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        id: '90000000000000' + String(sequence).padStart(3, '0'),
+        action: AuditLogEvent.ChannelDelete,
+        executorId: actorId,
+        targetId: '60000000000000001'
+      }, guild);
+    };
+
+    emit(actorA);
+    emit(actorB);
+    now += 10_000;
+    emit(actorA);
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity').length, 0,
+    'the exact window boundary is inclusive but actor B activity is isolated');
+
+    now += 1;
+    emit(actorA);
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity').length, 0,
+    'an entry older than the configured window is expired');
+
+    now += 1;
+    emit(actorA);
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'suspicious_admin_activity');
+    assert.ok(incident, 'three active entries for actor A reach the threshold');
+    assert.equal(incident.actor_id, actorA);
+    assert.equal(JSON.parse(incident.details_json).actionsInWindow, 3);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-nuke ignores duplicate delivery of the same Discord audit log entry ID', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-audit-dedupe-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
