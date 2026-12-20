@@ -12,6 +12,9 @@ import autoRoleCommand from '../src/commands/roles/autorole.js';
 import { buildAutoRoleSetupPanel } from '../src/services/autoRoleSetupPanel.js';
 import rolePanelCommand from '../src/commands/roles/rolepanel.js';
 import { buildRolePanelSetupPanel } from '../src/services/rolePanelSetupPanel.js';
+import reactionRoleCommand from '../src/commands/roles/reactionrole.js';
+import { createReactionRoleService } from '../src/services/reactionRoles.js';
+import { buildReactionRoleSetupPanel, handleReactionRoleSetupPanel } from '../src/services/reactionRoleSetupPanel.js';
 
 function setup() {
   const directory = mkdtempSync(join(tmpdir(), 'demon-panels-'));
@@ -161,5 +164,36 @@ test('Role Panel has an independent setup command and private review panel', asy
   assert.match(panel.embeds[0].data.fields[3].value,/rolepanel create/);
   assert.equal(panel.components.length,1);
   assert.equal(typeof buildRolePanelSetupPanel,'function');
+ } finally {ctx.close();}
+});
+
+test('ReactionRole has an independent setup panel and removes only the selected mapping', async () => {
+ const ctx=setup();
+ try {
+  const guildId='20000000000000001';
+  const service=createReactionRoleService(ctx.db);
+  service.add({guildId,channelId:'60000000000000001',messageId:'70000000000000001',emojiKey:'🔥',emojiDisplay:'🔥',roleId:'40000000000000001',actorId:'30000000000000001'});
+  const json=reactionRoleCommand.data.toJSON();
+  assert.ok(json.options.some(option=>option.name==='setup'&&option.type===1));
+  const interaction={inGuild:()=>true,guildId,guild:{name:'Test Guild'},memberPermissions:{has:()=>true}};
+  const client={database:ctx.db};
+  const panel=buildReactionRoleSetupPanel(interaction,client);
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].data.title,'DEMON • ReactionRole Control Center');
+  assert.equal(panel.components.length,2);
+  const selectInteraction={
+   ...interaction,customId:'demon:reactionrolesetup:select',values:['0'],
+   isStringSelectMenu:()=>true,isButton:()=>false,
+   update:async value=>{selectInteraction.response=value;}
+  };
+  await handleReactionRoleSetupPanel(selectInteraction,client);
+  assert.equal(selectInteraction.response.components[1].components[0].data.disabled,false);
+  const removeId=selectInteraction.response.components[1].components[0].data.custom_id;
+  const removeInteraction={
+   ...interaction,customId:removeId,isButton:()=>true,isStringSelectMenu:()=>false,
+   update:async value=>{removeInteraction.response=value;}
+  };
+  await handleReactionRoleSetupPanel(removeInteraction,client);
+  assert.equal(service.list(guildId).length,0);
  } finally {ctx.close();}
 });
