@@ -17,6 +17,13 @@ export function cooldownElapsed(now, last, cooldownMs) {
   return last === undefined || now < last || now - last >= cooldownMs;
 }
 
+export function extractWebUrls(content) {
+  return (String(content ?? '').match(/(?:https?:\/\/|www\.)[^\s<>]+/gi) || [])
+    .map(value => value.replace(/[),.!?;:]+$/g, ''))
+    .filter(Boolean)
+    .map(value => /^www\./i.test(value) ? `https://${value}` : value);
+}
+
 export function isSuspiciousPhishingUrl(rawUrl) {
   try {
     const hostname = new URL(rawUrl).hostname.toLowerCase();
@@ -117,7 +124,7 @@ export function registerSecurityListeners(client) {
       if (count === 5) recordIncident({ guildId, type: 'spam_pattern_detected', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messagesInWindow: count, windowMs: 6000 } });
     }
 
-    const urls = content.match(/https?:\/\/[^\s<>]+/gi) || [];
+    const urls = extractWebUrls(content);
     if (urls.length && !channelTrusted('anti_link') && !isWhitelisted(guildId, memberId, 'anti_link', message.member) && service.isEnabled(guildId, 'anti_link')) {
       recordIncident({ guildId, type: 'link_posted', severity: 'low', actorId: memberId, details: { channelId: message.channelId, urlCount: urls.length } });
     }
