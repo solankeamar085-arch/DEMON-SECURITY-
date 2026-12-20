@@ -27,6 +27,8 @@ test('channel lockdown state is guild-scoped and can be cleared',()=>{
  const tools=createModerationToolsService(db),g='20000000000000001',other='40000000000000001',channel='30000000000000001',everyone='60000000000000001',actor='50000000000000001';
  tools.saveLockdown({guildId:g,channelId:channel,everyoneRoleId:everyone,previousState:-1,actorId:actor});
  assert.equal(tools.getLockdown(g,channel).previous_send_messages,-1);
+ assert.equal(tools.listLockdowns(g).length,1);
+ assert.equal(tools.listLockdowns(other).length,0);
  assert.equal(tools.getLockdown(other,channel),null);
  assert.equal(tools.clearLockdown(g,channel,actor).previous_send_messages,-1);
  assert.equal(tools.getLockdown(g,channel),null);
