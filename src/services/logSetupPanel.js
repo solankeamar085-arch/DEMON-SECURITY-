@@ -3,6 +3,7 @@ import {
   ChannelType, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder
 } from 'discord.js';
 import { createLogChannelService, LOG_TYPES } from './logChannels.js';
+import { hasGuildPermission } from './access.js';
 
 const PREFIX='demon:logspanel:';
 const MANAGE=PermissionsBitField.Flags.ManageGuild;
@@ -31,7 +32,7 @@ function panelPayload(i,client,selectedType='security',notice=''){
 export function buildLogsSetupPanel(i,client){return panelPayload(i,client);}
 
 export async function handleLogsSetupPanel(i,client){
- if(!i.inGuild()||!i.memberPermissions?.has(MANAGE)){
+ if(!i.inGuild()||!hasGuildPermission(i.member,MANAGE,client.database)){
   const payload={content:'You need Manage Server permission to configure log channels.',ephemeral:true};
   if(i.deferred||i.replied)return i.followUp(payload);
   return i.reply(payload);
