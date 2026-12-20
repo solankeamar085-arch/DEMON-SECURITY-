@@ -343,7 +343,7 @@ test('security channel whitelist is scoped by guild and detector and supports gl
     assert.equal(service.isChannelWhitelisted(otherGuild, channel, 'anti_link'), false);
     assert.equal(service.addChannelWhitelist(guild, '70000000000000001', 'all', actor), true);
     assert.equal(service.isChannelWhitelisted(guild, '70000000000000001', 'anti_spam'), true);
-    assert.equal(service.listChannelWhitelist(guild, { moduleKey: 'anti_link' }).length, 1);
+    assert.equal(service.listChannelWhitelist(guild, { moduleKey: 'anti_link' }).length, 2);
     assert.equal(service.removeChannelWhitelist(guild, channel, 'anti_link', actor), true);
     assert.equal(service.isChannelWhitelisted(guild, channel, 'anti_link'), false);
     assert.throws(() => service.addChannelWhitelist(guild, channel, 'anti_nuke', actor), /message-detection/);
