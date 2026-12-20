@@ -1,6 +1,6 @@
-import { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
+import { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType, ModalBuilder, TextInputBuilder, TextInputStyle, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
 import { createSecurityService } from '../../services/security.js';
-import { createMemberMessageService } from '../../services/memberMessages.js';
+import { createMemberMessageService, buildMemberMessage } from '../../services/memberMessages.js';
 import { createTicketService } from '../../services/tickets.js';
 import { createRulesVerificationService } from '../../services/rulesVerification.js';
 import { createLogChannelService } from '../../services/logChannels.js';
@@ -86,6 +86,8 @@ function categoryPayload(interaction, category, client) {
     const cfg = createMemberMessageService(client.database).get(interaction.guildId,category);
     enabled = cfg ? Boolean(cfg.enabled) : null;
     fields.unshift({name:'Current state',value:cfg?(cfg.enabled?'🟢 ENABLED':'⚪ DISABLED')+' · <#'+cfg.channel_id+'>':'Not configured'});
+    fields.push({name:'Message placeholders',value:'{user} · {username} · {server} · {memberCount} · {userId} · {createdAt} · {joinedAt}'});
+    fields.push({name:'Banner',value:cfg?.banner_url?'Configured · use /'+category+' edit to replace or clear it.':'Not configured · use /'+category+' setup to upload an image banner.'});
   } else if (category === 'tickets') {
     const cfg = createTicketService(client.database).getSettings(interaction.guildId);
     fields.unshift({name:'Current state',value:cfg?'Configured · Panel <#'+cfg.panel_channel_id+'>':'Not configured'});
@@ -110,6 +112,11 @@ function categoryPayload(interaction, category, client) {
     .setFooter({text:'Server-specific setup • Use Back to return to categories'});
   const buttons = [];
   if (enabled !== null) buttons.push(new ButtonBuilder().setCustomId('demon:setup:toggle:'+category).setLabel(enabled?'Turn Off':'Turn On').setStyle(enabled?ButtonStyle.Danger:ButtonStyle.Success));
+  if (category === 'welcome' || category === 'goodbye') {
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:channel:'+category).setLabel('Set Channel').setStyle(ButtonStyle.Primary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:message-edit:'+category).setLabel('Edit Message').setStyle(ButtonStyle.Primary));
+    if (enabled !== null) buttons.push(new ButtonBuilder().setCustomId('demon:setup:preview:'+category).setLabel('Preview').setStyle(ButtonStyle.Secondary));
+  }
   if (category === 'roles') {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:role-protect').setLabel('Protect Role').setStyle(ButtonStyle.Primary));
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:role-unprotect').setLabel('Unprotect Role').setStyle(ButtonStyle.Secondary));
@@ -143,6 +150,48 @@ export async function handleSetupInteraction(i,client) {
   if (i.isStringSelectMenu() && action==='category') {
     if (!CATEGORY_MAP.has(i.values[0]) || !canAccessCategory(i,client,i.values[0])) { await i.reply({content:'Your delegated DEMON access does not include this setup category.',ephemeral:true}); return true; }
     await i.update(categoryPayload(i,i.values[0],client));
+    return true;
+  }
+  if (i.isButton() && action==='channel' && ['welcome','goodbye'].includes(parts[3])) {
+    const type=parts[3];
+    const menu=new ChannelSelectMenuBuilder().setCustomId('demon:setup:channel-select:'+type).setPlaceholder('Choose the '+type+' destination').setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1);
+    await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • '+(type==='welcome'?'Welcome':'Goodbye')+' Channel').setDescription('Choose a text or announcement channel. DEMON checks its send and embed permissions before saving.')],components:[new ActionRowBuilder().addComponents(menu),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:'+type).setLabel('Back').setStyle(ButtonStyle.Secondary))]});
+    return true;
+  }
+  if (i.isButton() && action==='message-edit' && ['welcome','goodbye'].includes(parts[3])) {
+    const type=parts[3], cfg=createMemberMessageService(client.database).get(i.guildId,type);
+    if (!cfg) { await i.reply({content:'Set the destination channel first, then edit the message.',ephemeral:true}); return true; }
+    const modal=new ModalBuilder().setCustomId('demon:setup:message-modal:'+type).setTitle('Edit '+(type==='welcome'?'Welcome':'Goodbye')+' Message');
+    const input=new TextInputBuilder().setCustomId('template').setLabel('Message template').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000).setValue(cfg.template);
+    modal.addComponents(new ActionRowBuilder().addComponents(input));
+    await i.showModal(modal);
+    return true;
+  }
+  if (i.isButton() && action==='preview' && ['welcome','goodbye'].includes(parts[3])) {
+    const type=parts[3], cfg=createMemberMessageService(client.database).get(i.guildId,type);
+    if (!cfg) { await i.reply({content:'Configure this feature first.',ephemeral:true}); return true; }
+    const member=await i.guild.members.fetch(i.user.id);
+    await i.reply({...buildMemberMessage(member,cfg,type),ephemeral:true});
+    return true;
+  }
+  if (typeof i.isChannelSelectMenu==='function' && i.isChannelSelectMenu() && action==='channel-select' && ['welcome','goodbye'].includes(parts[3])) {
+    const type=parts[3], channelId=i.values[0], channel=await i.guild.channels.fetch(channelId).catch(()=>null);
+    if (!channel || ![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(channel.type)) { await i.reply({content:'Choose a valid text or announcement channel.',ephemeral:true}); return true; }
+    const bot=await i.guild.members.fetchMe();
+    const needed=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks];
+    if (!channel.permissionsFor(bot)?.has(needed)) { await i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in that channel.',ephemeral:true}); return true; }
+    const service=createMemberMessageService(client.database), current=service.get(i.guildId,type);
+    service.set({guildId:i.guildId,type,channelId:channel.id,template:current?.template, bannerUrl:current?.banner_url ?? null,actorId:i.user.id});
+    await i.update(categoryPayload(i,type,client));
+    return true;
+  }
+  if (typeof i.isModalSubmit==='function' && i.isModalSubmit() && action==='message-modal' && ['welcome','goodbye'].includes(parts[3])) {
+    const type=parts[3], current=createMemberMessageService(client.database).get(i.guildId,type);
+    if (!current) { await i.reply({content:'Set the destination channel first.',ephemeral:true}); return true; }
+    const template=i.fields.getTextInputValue('template').trim();
+    if (!template) { await i.reply({content:'Message template cannot be empty.',ephemeral:true}); return true; }
+    createMemberMessageService(client.database).set({guildId:i.guildId,type,channelId:current.channel_id,template,bannerUrl:current.banner_url,actorId:i.user.id});
+    await i.reply({content:(type==='welcome'?'Welcome':'Goodbye')+' message saved. Use Preview to check it.',ephemeral:true});
     return true;
   }
   if (i.isButton() && action==='auto-logs') {
