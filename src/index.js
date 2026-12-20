@@ -26,6 +26,7 @@ import { handleEmbedSetupPanel } from './services/embedSetupPanel.js';
 import { handleSecuritySetupPanel } from './services/securitySetupPanel.js';
 import { handleAutoModSetupPanel } from './services/autoModSetupPanel.js';
 import { handleModerationSetupPanel } from './services/moderationSetupPanel.js';
+import { handleVerificationSetupPanel } from './services/verificationSetupPanel.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -67,6 +68,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:verifysetup:')) {
+    try { await handleVerificationSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Verification setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Verification setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isUserSelectMenu() || interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:automodpanel:')) {
     try { await handleAutoModSetupPanel(interaction, client); }
     catch (error) {
