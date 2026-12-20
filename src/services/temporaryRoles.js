@@ -63,7 +63,9 @@ export function scheduleTemporaryRoleExpiry(client) {
   const svc=createTemporaryRoleService(client.database);
   const next=svc.nextExpiry();
   if(next===null)return;
-  const delay=Math.max(1000,Math.min(2147483000,next-Date.now()));
+  const now=Date.now();
+  // Keep overdue assignments on a bounded retry interval when a guild, member, or permission is unavailable.
+  const delay=next<=now?60_000:Math.max(1000,Math.min(2147483000,next-now));
   const timer=setTimeout(async()=>{
     await expireDue(client);
     scheduleTemporaryRoleExpiry(client);
