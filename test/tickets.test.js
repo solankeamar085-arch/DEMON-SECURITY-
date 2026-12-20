@@ -768,3 +768,28 @@ test('departed ticket participants lose their stored membership and direct acces
   assert.deepEqual(svc.listMembers(ticket.ticket_id,'guild-a'),[]);
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('ticket unassign clears only the active assignment for the matching open ticket',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-unassign-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'guild-a',channelId:'channel-a',openerId:'opener'});
+  const other=svc.create({guildId:'guild-b',channelId:'channel-b',openerId:'opener-b'});
+  assert.equal(svc.assign(ticket.ticket_id,'guild-a','staff-a','admin'),true);
+  assert.equal(svc.assign(other.ticket_id,'guild-b','staff-b','admin'),true);
+  assert.equal(svc.unassign(ticket.ticket_id,'guild-a','moderator'),true);
+  assert.equal(svc.getById(ticket.ticket_id,'guild-a').assigned_to,null);
+  assert.equal(svc.getById(ticket.ticket_id,'guild-b').assigned_to,'staff-b');
+  assert.equal(svc.unassign(ticket.ticket_id,'guild-a','moderator'),false);
+  assert.equal(svc.assign(ticket.ticket_id,'guild-a','staff-a','admin'),true);
+  assert.equal(svc.beginTransition(ticket.ticket_id,'guild-a','open'),true);
+  assert.equal(svc.unassign(ticket.ticket_id,'guild-a','moderator'),false);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ticket command exposes a separate unassign subcommand',()=>{
+ const names=ticketCommand.data.options.map(option=>option.name);
+ assert.ok(names.includes('unassign'));
+});
