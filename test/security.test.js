@@ -643,3 +643,28 @@ test('anti-nuke includes member role changes in suspicious audit activity thresh
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test('anti-nuke ignores audit entries without executor identity', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-missing-executor-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.ChannelDelete,
+      executorId: null,
+      targetId: '60000000000000001'
+    }, { id: guildId });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 }).length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
