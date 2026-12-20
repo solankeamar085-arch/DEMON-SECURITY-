@@ -17,6 +17,17 @@ export function cooldownElapsed(now, last, cooldownMs) {
   return last === undefined || now < last || now - last >= cooldownMs;
 }
 
+export function isAllowedWebUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      Boolean(parsed.hostname) &&
+      !/[\\s<>]/.test(rawUrl);
+  } catch {
+    return false;
+  }
+}
+
 export function extractWebUrls(content) {
   return (String(content ?? '').match(/(?:https?:\/\/|www\.)[^\s<>]+/gi) || [])
     .map(value => value.replace(/[),.!?;:]+$/g, ''))
