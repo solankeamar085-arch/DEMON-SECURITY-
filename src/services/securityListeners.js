@@ -5,8 +5,11 @@ import { sendGuildLog } from './logChannels.js';
 const WINDOW_MS = 10_000;
 export const MAX_SECURITY_WINDOW_KEYS = 4096;
 
-function setBounded(map, key, value) {
-  if (!map.has(key) && map.size >= MAX_SECURITY_WINDOW_KEYS) {
+export function setBounded(map, key, value) {
+  // Refresh updated keys so capacity pressure evicts the least recently active key.
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= MAX_SECURITY_WINDOW_KEYS) {
     const oldestKey = map.keys().next().value;
     if (oldestKey !== undefined) map.delete(oldestKey);
   }
