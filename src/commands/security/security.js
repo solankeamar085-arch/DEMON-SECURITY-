@@ -117,6 +117,13 @@ export default {
       if (!canManage(i)) return i.reply({ content: 'Manage Server or server-owner access is required.', ephemeral: true });
       const name = i.options.getString('name', true);
       const enabled = i.options.getBoolean('enabled', true);
+      if (enabled && ['anti_nuke', 'anti_webhook'].includes(name) &&
+          i.guild?.members?.me?.permissions?.has(PermissionsBitField.Flags.ViewAuditLog) !== true) {
+        return i.reply({
+          content: 'DEMON needs the **View Audit Log** permission before Anti-Nuke or Anti-Webhook can be enabled. Grant the permission, then try again.',
+          ephemeral: true
+        });
+      }
       service.setModule(i.guildId, name, enabled, i.user.id);
       return i.reply({ content: '**' + name + '** is now **' + (enabled ? 'ENABLED' : 'DISABLED') + '**. This controls detection listeners only; it does not enable automatic punishment.', ephemeral: true });
     }
