@@ -130,6 +130,48 @@ test('anti-raid defaults, configuration validation and settings are guild-scoped
   }
 });
 
+test('anti-alt account-age settings are independent from Anti-Raid and persist per guild', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-alt-config-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildA = '20000000000000001';
+    const guildB = '40000000000000001';
+    const actor = '50000000000000001';
+    assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 168 });
+    service.setRaidConfig(guildA, { threshold: 12, windowSeconds: 30, minAccountAgeHours: 96 }, actor);
+    service.setAltConfig(guildA, { minAccountAgeHours: 24 }, actor);
+    assert.deepEqual(service.getRaidConfig(guildA), { threshold: 12, windowSeconds: 30, minAccountAgeHours: 96 });
+    assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 24 });
+    assert.deepEqual(service.getAltConfig(guildB), { minAccountAgeHours: 168 });
+    assert.throws(() => service.setAltConfig(guildA, { minAccountAgeHours: 721 }, actor), /account age/);
+    service.setModule(guildA, 'anti_alt', true, actor);
+    assert.equal(service.isEnabled(guildA, 'anti_alt'), true);
+    assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 24 });
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-alt reads the legacy shared account-age setting before its independent setting is saved', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-alt-legacy-config-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 9, windowSeconds: 20, minAccountAgeHours: 48 }, actorId);
+    assert.deepEqual(service.getAltConfig(guildId), { minAccountAgeHours: 48 });
+    service.setAltConfig(guildId, { minAccountAgeHours: 12 }, actorId);
+    assert.deepEqual(service.getAltConfig(guildId), { minAccountAgeHours: 12 });
+    assert.equal(service.getRaidConfig(guildId).minAccountAgeHours, 48);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-raid configuration survives a database connection restart', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-raid-restart-'));
   const databasePath = join(directory, 'test.sqlite');
@@ -1677,7 +1719,7 @@ test('anti-alt role whitelist excludes only members currently holding the truste
     const guildId = '20000000000000001';
     const actorId = '50000000000000001';
     const trustedRoleId = '60000000000000001';
-    service.setRaidConfig(guildId, { threshold: 5, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setAltConfig(guildId, { minAccountAgeHours: 72 }, actorId);
     service.setModule(guildId, 'anti_alt', true, actorId);
     service.addWhitelist(guildId, trustedRoleId, 'role', 'anti_alt', actorId);
     registerSecurityListeners(client);
@@ -1718,7 +1760,7 @@ test('anti-alt records only accounts younger than the configured age threshold',
     const actorId = '50000000000000001';
     const newMemberId = '60000000000000001';
     const oldMemberId = '60000000000000002';
-    service.setRaidConfig(guildId, { threshold: 5, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setAltConfig(guildId, { minAccountAgeHours: 72 }, actorId);
     service.setModule(guildId, 'anti_alt', true, actorId);
     registerSecurityListeners(client);
 
