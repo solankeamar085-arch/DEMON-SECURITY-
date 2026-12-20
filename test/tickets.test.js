@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, buildTicketTranscript } from '../src/services/tickets.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -90,4 +90,22 @@ test('ticket support-role checks handle both raw Discord interaction members and
  assert.equal(hasTicketSupportRole({member:{roles:{cache:new Map([[roleId,{}]])}}},roleId),true);
  assert.equal(hasTicketSupportRole({member:{roles:{cache:new Map()}}},roleId),false);
  assert.equal(hasTicketSupportRole({member:{roles:[roleId]}},null),false);
+});
+
+
+test('ticket transcript fetch failures are surfaced instead of silently exporting partial content',async()=>{
+ const channel={messages:{fetch:async()=>{throw new Error('Discord history fetch failed');}}};
+ await assert.rejects(()=>buildTicketTranscript(channel),/Discord history fetch failed/);
+});
+
+test('ticket transcript exports messages in chronological order with attachment references',async()=>{
+ const messages=[
+  {id:'2',createdTimestamp:2000,author:{tag:'Member#0002',id:'u2'},cleanContent:'Second',attachments:new Map()},
+  {id:'1',createdTimestamp:1000,author:{tag:'Member#0001',id:'u1'},cleanContent:'First',attachments:new Map([['a',{url:'https://cdn.example/file.png'}]])}
+ ];
+ let fetched=false;
+ const channel={messages:{fetch:async()=>{if(fetched)return new Map();fetched=true;const map=new Map(messages.map(m=>[m.id,m]));map.size=2;return map;}}};
+ const transcript=await buildTicketTranscript(channel);
+ assert.ok(transcript.indexOf('First')<transcript.indexOf('Second'));
+ assert.match(transcript,/https:\/\/cdn\.example\/file\.png/);
 });
