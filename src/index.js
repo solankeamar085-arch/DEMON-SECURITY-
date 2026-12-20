@@ -11,7 +11,7 @@ import { registerAutoRoleListener } from './services/autoRoles.js';
 import { registerBasicLogListeners } from './services/logChannels.js';
 import { registerReactionRoleListeners } from './services/reactionRoles.js';
 import { registerMemberMessageListeners } from './services/memberMessages.js';
-import { handleTicketInteraction } from './services/tickets.js';
+import { handleTicketInteraction, handleTicketMemberDeparture } from './services/tickets.js';
 import { handleTicketSetupPanel, recoverTicketPanelPublishes } from './services/ticketSetupPanel.js';
 import { handleRulesVerificationButton } from './services/rulesVerification.js';
 import { handlePollButton, resumePolls } from './services/community.js';
@@ -66,6 +66,11 @@ registerReactionRoleListeners(client);
 registerMemberMessageListeners(client);
 registerStarboardListeners(client);
 registerInviteTracking(client);
+
+client.on(Events.GuildMemberRemove, async member => {
+  try { await handleTicketMemberDeparture(member, client); }
+  catch (error) { logger.error('Ticket member departure cleanup failed', { guildId: member.guild.id, userId: member.id, error: error.message }); }
+});
 
 client.once(Events.ClientReady, readyClient => {
   resumeTemporaryRoles(client).catch(error => logger.error('Temporary role recovery failed',{error:error.message}));
