@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType, ModalBuilder, TextInputBuilder, TextInputStyle, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
 import { createSecurityService } from '../../services/security.js';
 import { createMemberMessageService, buildMemberMessage } from '../../services/memberMessages.js';
-import { createTicketService } from '../../services/tickets.js';
+import { createTicketService, buildTicketPanel } from '../../services/tickets.js';
 import { createRulesVerificationService } from '../../services/rulesVerification.js';
 import { createLogChannelService } from '../../services/logChannels.js';
 import { createRoleService } from '../../services/roles.js';
@@ -133,6 +133,7 @@ function categoryPayload(interaction, category, client) {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-category').setLabel('Ticket Category').setStyle(ButtonStyle.Secondary));
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-support').setLabel('Support Role').setStyle(ButtonStyle.Secondary));
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-transcript').setLabel('Transcript Channel').setStyle(ButtonStyle.Secondary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-publish-panel').setLabel('Publish Ticket Panel').setStyle(ButtonStyle.Success));
   }
   if (category === 'roles') {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:role-protect').setLabel('Protect Role').setStyle(ButtonStyle.Primary));
@@ -196,6 +197,23 @@ export async function handleSetupInteraction(i,client) {
       else service.setRaidConfig(i.guildId,{threshold,windowSeconds,minAccountAgeHours:number('age')},i.user.id);
       await i.reply({content:'Settings saved. These values control detection thresholds only. DEMON records incidents and alerts; it does not automatically punish members or roll back server changes.',ephemeral:true});
     } catch(error) { await i.reply({content:'Settings were not saved: '+error.message,ephemeral:true}); }
+    return true;
+  }
+  if (i.isButton() && action === 'ticket-publish-panel') {
+    if (i.user.id !== i.guild.ownerId && !i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) && staffLevelFor(i,client) !== 'high') {
+      await i.reply({content:'Ticket configuration requires Manage Channels permission or High DEMON staff access.',ephemeral:true});
+      return true;
+    }
+    const cfg=createTicketService(client.database).getSettings(i.guildId);
+    if (!cfg) { await i.reply({content:'Set the Ticket Panel Channel first.',ephemeral:true}); return true; }
+    const panel=await i.guild.channels.fetch(cfg.panel_channel_id).catch(()=>null);
+    const bot=await i.guild.members.fetchMe();
+    if (!panel || ![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(panel.type) || !panel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks])) {
+      await i.reply({content:'The saved panel channel is unavailable or DEMON lacks View Channel, Send Messages and Embed Links.',ephemeral:true});
+      return true;
+    }
+    await panel.send(buildTicketPanel(cfg,i.guild.name));
+    await i.reply({content:'Ticket panel published in '+panel+'. Running this again will publish another panel message.',ephemeral:true});
     return true;
   }
   if (i.isButton() && ['ticket-set-panel','ticket-set-category','ticket-set-support','ticket-set-transcript'].includes(action)) {
