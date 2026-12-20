@@ -7,6 +7,7 @@ import { SETUP_CATEGORIES, default as setupCommand, handleSetupInteraction } fro
 import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
+import { createAutoRoleService } from '../src/services/autoRoles.js';
 
 test('setup center exposes distinct feature categories in one interactive menu', async () => {
   const keys = SETUP_CATEGORIES.map(item => item.key);
@@ -90,5 +91,38 @@ test('role setup controls protect roles and delegate a selected staff tier', asy
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('role setup assigns a safe automatic member role and exposes valid action rows', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-auto-role-setup-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '30000000000000001';
+  const actorId = '20000000000000001';
+  const roleId = '40000000000000001';
+  const guild = { id:guildId, ownerId:actorId, name:'Test Server' };
+  const role = { id:roleId, guild, managed:false, position:2, permissions:{has:()=>false} };
+  guild.roles = { fetch: async id => id === roleId ? role : null };
+  guild.members = { fetchMe: async () => ({ permissions:{has:()=>true}, roles:{highest:{position:10}} }) };
+  const client = { database:db };
+  let updated;
+  const interaction = {
+    customId:'demon:setup:auto-role:select', values:[roleId],
+    user:{id:actorId}, guild, guildId,
+    memberPermissions:{has:()=>true}, inGuild:()=>true,
+    isRoleSelectMenu:()=>true, isButton:()=>false, isStringSelectMenu:()=>false,
+    update:async payload=>{updated=payload;},
+    reply:async payload=>{throw new Error(payload.content);}
+  };
+  try {
+    await handleSetupInteraction(interaction,client);
+    assert.equal(createAutoRoleService(db).get(guildId).role_id,roleId);
+    assert.equal(createAutoRoleService(db).get(guildId).enabled,1);
+    assert.equal(updated.embeds[0].data.title,'DEMON • Roles Setup');
+    assert.ok(updated.components.length <= 5);
+    assert.ok(updated.components.every(row=>row.components.length <= 5));
+  } finally {
+    db.close();
+    rmSync(directory,{recursive:true,force:true});
   }
 });
