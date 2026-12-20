@@ -195,14 +195,17 @@ export async function handleSecuritySetupPanel(i, client) {
     return i.update(panelPayload(i, client, command, removed ? 'Trusted entry removed.' : 'That entry was already removed.'));
   }
   if (i.isModalSubmit() && action === 'config-modal') {
-    const threshold = Number(i.fields.getTextInputValue('threshold'));
-    const windowSeconds = Number(i.fields.getTextInputValue('window'));
     try {
-      if (module.config === 'nuke') service.setNukeConfig(i.guildId, { threshold, windowSeconds }, i.user.id);
-      else if (module.config === 'age') {
+      if (module.config === 'nuke') {
+        const threshold = Number(i.fields.getTextInputValue('threshold'));
+        const windowSeconds = Number(i.fields.getTextInputValue('window'));
+        service.setNukeConfig(i.guildId, { threshold, windowSeconds }, i.user.id);
+      } else if (module.config === 'age') {
         const current = service.getRaidConfig(i.guildId);
         service.setRaidConfig(i.guildId, { ...current, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
       } else {
+        const threshold = Number(i.fields.getTextInputValue('threshold'));
+        const windowSeconds = Number(i.fields.getTextInputValue('window'));
         service.setRaidConfig(i.guildId, { threshold, windowSeconds, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
       }
     } catch (error) {
