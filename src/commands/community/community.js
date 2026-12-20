@@ -47,7 +47,9 @@ export default {
    const bot=await i.guild.members.fetchMe(),perms=channel.permissionsFor(bot);
    if(!perms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.editReply('DEMON is missing View Channel, Send Messages or Embed Links in the suggestion channel. Ask an administrator to fix channel permissions.');
    const row=svc.createSuggestion({guildId:i.guildId,channelId:channel.id,authorId:i.user.id,content:i.options.getString('idea',true)});
-   const sent=await channel.send({embeds:[buildSuggestionEmbed(row)],allowedMentions:{parse:[]}});
+   let sent;
+   try{sent=await channel.send({embeds:[buildSuggestionEmbed(row)],allowedMentions:{parse:[]}});}
+   catch(error){svc.deleteUnpublishedSuggestion(row.suggestion_id,i.guildId);client.logger?.error('Suggestion publish failed',{guildId:i.guildId,suggestionId:row.suggestion_id,error:error.message});return i.editReply('Suggestion could not be published. No incomplete suggestion was saved; please try again later.');}
    client.database.prepare('UPDATE suggestions SET message_id=? WHERE suggestion_id=? AND guild_id=?').run(sent.id,row.suggestion_id,i.guildId);
    return i.editReply('Suggestion #'+row.suggestion_id+' submitted in '+channel+'.');
   }
@@ -73,7 +75,9 @@ export default {
    const pollPerms=i.channel.permissionsFor(await i.guild.members.fetchMe());
    if(!pollPerms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in this channel to publish polls.',ephemeral:true});
    const row=svc.createPoll({guildId:i.guildId,channelId:i.channelId,creatorId:i.user.id,question,options,endsAt});
-   const sent=await i.channel.send(buildPollPayload(row));
+   let sent;
+   try{sent=await i.channel.send(buildPollPayload(row));}
+   catch(error){svc.deleteUnpublishedPoll(row.poll_id,i.guildId);client.logger?.error('Poll publish failed',{guildId:i.guildId,pollId:row.poll_id,error:error.message});return i.reply({content:'Poll could not be published. No incomplete poll was saved; please try again later.',ephemeral:true});}
    client.database.prepare('UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=?').run(sent.id,row.poll_id,i.guildId);
    return i.reply({content:'Poll #'+row.poll_id+' published here.',ephemeral:true});
   }
