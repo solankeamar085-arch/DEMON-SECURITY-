@@ -1075,3 +1075,36 @@ test('anti-alt records only accounts younger than the configured age threshold',
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('anti-bot records bot joins only and preserves the joining bot identity', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-antibot-detection-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const botId = '70000000000000001';
+    service.setModule(guildId, 'anti_bot', true, actorId);
+    registerSecurityListeners(client);
+
+    const emitJoin = (id, bot) => client.emit(Events.GuildMemberAdd, {
+      id,
+      guild: { id: guildId },
+      user: { id, bot, createdTimestamp: Date.now() }
+    });
+
+    emitJoin('60000000000000001', false);
+    emitJoin(botId, true);
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'bot_joined');
+    assert.equal(incidents.length, 1);
+    assert.equal(incidents[0].actor_id, botId);
+    assert.equal(JSON.parse(incidents[0].details_json).bot, true);
+    assert.equal(incidents[0].severity, 'medium');
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
