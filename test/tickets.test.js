@@ -236,11 +236,15 @@ test('ticket staff access matches private-channel support role or Administrator 
  assert.equal(isTicketStaff(ordinary,'support-role'),false);
 });
 
-test('ticket participants cannot be added after the ticket is closed',()=>{
- const db=fakeDb(),svc=createTicketService(db);
- const ticket=svc.create({guildId:'g1',channelId:'c1',openerId:'u1'});
- assert.equal(svc.addMember(ticket.ticket_id,'g1','u2','staff'),true);
- assert.equal(svc.setStatus(ticket.ticket_id,'g1','closed','staff','open'),true);
- assert.equal(svc.addMember(ticket.ticket_id,'g1','u3','staff'),false);
- assert.deepEqual(svc.listMembers(ticket.ticket_id,'g1'),['u2']);
+test('SQLite rejects ticket participant additions after the ticket is closed',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-member-state-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'g1',channelId:'c1',openerId:'u1'});
+  assert.equal(svc.addMember(ticket.ticket_id,'g1','u2','staff'),true);
+  assert.equal(svc.setStatus(ticket.ticket_id,'g1','closed','staff','open'),true);
+  assert.equal(svc.addMember(ticket.ticket_id,'g1','u3','staff'),false);
+  assert.deepEqual(svc.listMembers(ticket.ticket_id,'g1'),['u2']);
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
 });
