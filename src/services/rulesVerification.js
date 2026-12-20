@@ -58,12 +58,12 @@ export async function handleRulesVerificationButton(i,client) {
   }
   const cfg=svc.getVerification(i.guildId);
   if(!cfg||!cfg.enabled||cfg.channel_id!==i.channelId){await i.reply({content:'Verification is not active in this channel.',ephemeral:true});return true;}
-  if(svc.isVerified(i.guildId,i.user.id)){await i.reply({content:'You are already verified.',ephemeral:true});return true;}
   const rules=svc.getRules(i.guildId);
   if(rules&&!svc.hasAcceptedRules(i.guildId,i.user.id)){await i.reply({content:'Please read and accept the server rules first.',ephemeral:true});return true;}
   await i.deferReply({ephemeral:true});
   const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
   if(!member){await i.editReply('Could not find your server membership.');return true;}
+  if(member.roles.cache.has(cfg.verified_role_id)){await i.editReply('You are already verified.');return true;}
   const role=await i.guild.roles.fetch(cfg.verified_role_id).catch(()=>null);
   const bot=await i.guild.members.fetchMe();
   if(!role||role.managed||role.id===i.guild.id||createRoleService(client.database).isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
