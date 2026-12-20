@@ -49,7 +49,8 @@ async function publishEnd(client,guildId,r){
  return true;
 }
 const timers=new Map();
-const retryAttempts=new Map();\nconst resultRetryAttempts=new Map();
+const retryAttempts=new Map();
+const resultRetryAttempts=new Map();
 const MAX_TIMER_DELAY=2_147_000_000;
 function logGiveawayError(client,message,guildId,id,error){client.logger?.error(message,{guildId,giveawayId:id,error:error?.message||String(error)});}
 export function scheduleGiveawayResultRetry(client,id,guildId){
