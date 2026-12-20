@@ -131,6 +131,13 @@ test('ticket permission rollback reports incomplete restoration so transition lo
  const good={permissionOverwrites:{edit:async()=>{}}};
  assert.equal(await restoreTicketAccessSnapshots(good,snapshots),true);
 });
+test('ticket close button only aborts transition after verified permission restoration',()=>{
+ const service=readFileSync(new URL('../src/services/tickets.js',import.meta.url),'utf8');
+ const buttonClose=service.slice(service.indexOf("if(action==='close')"),service.indexOf("await i.reply({content:'This ticket button is no longer available"));
+ assert.match(buttonClose,/const restored=await restoreTicketAccessSnapshots\(i\.channel,snapshots\);if\(restored\)service\.abortTransition/);
+ assert.doesNotMatch(buttonClose,/for\(const \[changedId,snapshot\] of snapshots\).*abortTransition/);
+});
+
 test('close and reopen flows do not release transition lock after incomplete permission rollback',()=>{
  const command=readFileSync(new URL('../src/commands/tickets/ticket.js',import.meta.url),'utf8');
  assert.match(command,/const restored=await restoreTicketAccessSnapshots\(i\.channel,snapshots\);if\(restored\)svc\.abortTransition/);
