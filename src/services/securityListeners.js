@@ -19,6 +19,7 @@ export function cooldownElapsed(now, last, cooldownMs) {
 
 export function isAllowedWebUrl(rawUrl) {
   try {
+    if (typeof rawUrl !== 'string' || !/^https?:\/\/[^/\\s<>]/i.test(rawUrl)) return false;
     const parsed = new URL(rawUrl);
     return (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
       Boolean(parsed.hostname) &&
