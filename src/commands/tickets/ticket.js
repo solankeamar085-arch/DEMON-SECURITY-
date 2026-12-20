@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createTicketService, archiveTicketTranscript, hasTicketSupportRole, clearTicketParticipantAccess } from '../../services/tickets.js';
+import { createTicketService, archiveTicketTranscript, hasTicketSupportRole, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite } from '../../services/tickets.js';
 import { buildTicketSetupPanel } from '../../services/ticketSetupPanel.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageChannels;
@@ -69,20 +69,20 @@ export default {
    if(t.opener_id!==i.user.id&&!staff)return i.reply({content:'Only opener or support staff can close this ticket.',ephemeral:true});
    if(t.status==='closed')return i.reply({content:'Ticket is already closed.',ephemeral:true});
    const archived=await archiveTicketTranscript(i.guild,s,t,i.channel,i.user.id);
-   const affected=[t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)],locked=[];
-   for(const userId of affected){const ok=await i.channel.permissionOverwrites.edit(userId,{SendMessages:false}).then(()=>true).catch(()=>false);if(!ok){for(const changedId of locked)await i.channel.permissionOverwrites.edit(changedId,{SendMessages:true}).catch(()=>{});return i.reply({content:'Ticket could not be closed because DEMON could not lock opener/participant access. The ticket remains open. Check channel permissions.',ephemeral:true});}locked.push(userId);}
+   const affected=[...new Set([t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)])],snapshots=new Map();
+   for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{SendMessages:false}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);return i.reply({content:'Ticket could not be closed because DEMON could not lock opener/participant access. Previous permissions were restored where possible; the ticket remains open.',ephemeral:true});}}
    let closed=false;try{closed=svc.setStatus(t.ticket_id,i.guildId,'closed',i.user.id,'open');}catch{}
-   if(!closed){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='closed')for(const userId of locked)await i.channel.permissionOverwrites.edit(userId,{SendMessages:true}).catch(()=>{});return i.reply({content:latest?.status==='closed'?'This ticket was already closed by another action.':'Ticket status could not be updated; the ticket remains open.',ephemeral:true});}
+   if(!closed){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='closed')for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);return i.reply({content:latest?.status==='closed'?'This ticket was already closed by another action.':'Ticket status could not be updated; previous permissions were restored where possible and the ticket remains open.',ephemeral:true});}
    await i.reply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+' Staff can reopen it with /ticket reopen.'});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' closed by <@'+i.user.id+'>.'});return;
   }
   if(sub==='reopen'){
    if(!staff)return i.reply({content:'Only support staff can reopen tickets.',ephemeral:true});
    if(t.status==='open')return i.reply({content:'Ticket is already open.',ephemeral:true});
-   const affected=[t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)],restored=[];
-   for(const userId of affected){const ok=await i.channel.permissionOverwrites.edit(userId,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}).then(()=>true).catch(()=>false);if(!ok){for(const changedId of restored)await i.channel.permissionOverwrites.edit(changedId,{SendMessages:false}).catch(()=>{});return i.reply({content:'Could not restore opener/participant access. Check DEMON channel permissions; ticket remains closed.',ephemeral:true});}restored.push(userId);}
+   const affected=[...new Set([t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)])],snapshots=new Map();
+   for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);return i.reply({content:'Could not restore opener/participant access. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}}
    let reopened=false;try{reopened=svc.setStatus(t.ticket_id,i.guildId,'open',i.user.id,'closed');}catch{}
-   if(!reopened){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='open')for(const userId of restored)await i.channel.permissionOverwrites.edit(userId,{SendMessages:false}).catch(()=>{});return i.reply({content:latest?.status==='open'?'This ticket was already reopened by another action.':'Could not update ticket status. Ticket remains closed.',ephemeral:true});}
+   if(!reopened){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='open')for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);return i.reply({content:latest?.status==='open'?'This ticket was already reopened by another action.':'Could not update ticket status. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}
    return i.reply({content:'Ticket #'+t.ticket_id+' reopened.'});
   }
   const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);if(!guildMember)return i.reply({content:'Choose a member who is currently in this server.',ephemeral:true});
