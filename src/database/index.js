@@ -351,6 +351,9 @@ export function createDatabase(databasePath) {
     CREATE INDEX IF NOT EXISTS idx_audit_events_guild_created
       ON audit_events(guild_id, created_at DESC);
   `);
+  const giveawayColumns = new Set(db.prepare('PRAGMA table_info(giveaways)').all().map(column => column.name));
+  if (!giveawayColumns.has('result_message_updated')) db.exec('ALTER TABLE giveaways ADD COLUMN result_message_updated INTEGER NOT NULL DEFAULT 0');
+  if (!giveawayColumns.has('result_announcement_sent')) db.exec('ALTER TABLE giveaways ADD COLUMN result_announcement_sent INTEGER NOT NULL DEFAULT 0');
   const ticketSettingColumns = new Set(db.prepare('PRAGMA table_info(ticket_settings)').all().map(column => column.name));
   if (!ticketSettingColumns.has('max_open_tickets')) db.exec('ALTER TABLE ticket_settings ADD COLUMN max_open_tickets INTEGER NOT NULL DEFAULT 1');
   const ticketColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map(column => column.name));
