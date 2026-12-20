@@ -31,7 +31,7 @@ export default {
    if(panel.guild?.id!==i.guildId||!panel.isTextBased())return i.reply({content:'Choose a text channel from this server for the ticket panel.',ephemeral:true});
    if(cat&&cat.guild?.id!==i.guildId)return i.reply({content:'Choose a category from this server.',ephemeral:true});
    if(archive&&(archive.guild?.id!==i.guildId||!archive.isTextBased()))return i.reply({content:'Choose a text archive channel from this server.',ephemeral:true});
-   if(role&&(role.managed||role.guild.id!==i.guildId))return i.reply({content:'Choose a normal role from this server for support.',ephemeral:true});
+   if(role&&(role.managed||role.id===i.guildId||role.guild.id!==i.guildId))return i.reply({content:'Choose a normal, non-managed role other than @everyone from this server for support.',ephemeral:true});
    if(!panel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in the panel channel.',ephemeral:true});
    if(archive&&!archive.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles]))return i.reply({content:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.',ephemeral:true});
    svc.configure({guildId:i.guildId,panelChannelId:panel.id,categoryId:cat?.id,supportRoleId:role?.id,transcriptChannelId:archive?.id,actorId:i.user.id});
@@ -40,7 +40,7 @@ export default {
   }
   if(sub==='status'){
    const s=svc.getSettings(i.guildId);
-   return i.reply({content:s?'Ticket setup\nPanel: <#'+s.panel_channel_id+'>\nSupport role: '+(s.support_role_id?'<@&'+s.support_role_id+'>':'Not set')+'\nCategory: '+(s.category_id?'<#'+s.category_id+'>':'Default')+'\nTranscript archive: '+(s.transcript_channel_id?'<#'+s.transcript_channel_id+'>':'Not set'):'Tickets are not configured. Run /ticket setup.',ephemeral:true});
+   return i.reply({content:s?'Ticket setup\nPanel: <#'+s.panel_channel_id+'>\nSupport role: '+(s.support_role_id?'<@&'+s.support_role_id+'>':'Not set')+'\nCategory: '+(s.category_id?'<#'+s.category_id+'>':'Default')+'\nTranscript archive: '+(s.transcript_channel_id?'<#'+s.transcript_channel_id+'>':'Not set')+'\nMaximum open tickets per member: '+(s.max_open_tickets??1):'Tickets are not configured. Run /ticket setup.',ephemeral:true});
   }
   if(sub==='list'){
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Channels permission.',ephemeral:true});
