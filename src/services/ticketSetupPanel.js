@@ -302,8 +302,11 @@ export async function handleTicketSetupPanel(i, client) {
       return i.update(panelPayload(i, client, 'Transcript archive cleared.'));
     }
     if (action === 'clear-role') {
-      savePatch(service, i.guildId, current, { supportRoleId: null }, i.user.id);
-      return i.update(panelPayload(i, client, 'Support role cleared.'));
+      if (!current?.support_role_id) return i.update(panelPayload(i, client, 'No support role is currently configured.'));
+      await i.deferUpdate();
+      const migration = await migrateTicketSupportRoleAccess(i.guild, service, current.support_role_id, null, () => savePatch(service, i.guildId, current, { supportRoleId: null }, i.user.id));
+      if (!migration.ok) return i.editReply(panelPayload(i, client, migration.reason));
+      return i.editReply(panelPayload(i, client, 'Support role cleared. Removed the old role access from ' + migration.changed + ' existing ticket/archive channel(s).'));
     }
   }
 }
