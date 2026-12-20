@@ -39,5 +39,5 @@ test('roles setup is a directory that points to independent feature panels', () 
   for (const command of ['/autorole setup', '/reactionrole setup', '/temprole setup', '/staff setup', '/protectedrole setup', '/rolepanel setup']) {
     assert.ok(fields.includes(command), 'missing independent setup command: ' + command);
   }
-  assert.deepEqual(panel.components, []);
+  assert.equal(panel.components, undefined);
 });
