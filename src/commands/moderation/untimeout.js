@@ -5,7 +5,6 @@ import {sendGuildLog} from '../../services/logChannels.js';
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('untimeout').setDescription('Remove a member timeout.')
- .setDefaultMemberPermissions(PermissionsBitField.Flags.ModerateMembers)
  .addUserOption(o=>o.setName('member').setDescription('Member to untimeout').setRequired(true))
  .addStringOption(o=>o.setName('reason').setDescription('Reason for removing timeout').setMaxLength(500)),
  async execute(i,client){
