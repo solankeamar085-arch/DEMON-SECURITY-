@@ -98,7 +98,9 @@ function categoryPayload(interaction, category, client) {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:auto-role-disable').setLabel('Disable Auto Role').setStyle(ButtonStyle.Danger));
   }
   buttons.push(new ButtonBuilder().setCustomId('demon:setup:back').setLabel('Back to Categories').setStyle(ButtonStyle.Secondary));
-  return {embeds:[embed],components:[new ActionRowBuilder().addComponents(buttons)]};
+  const rows=[];
+  for (let offset=0; offset<buttons.length; offset+=5) rows.push(new ActionRowBuilder().addComponents(buttons.slice(offset,offset+5)));
+  return {embeds:[embed],components:rows};
 }
 
 export default {
