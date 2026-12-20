@@ -143,6 +143,10 @@ test('anti-alt account-age settings are independent from Anti-Raid and persist p
     service.setAltConfig(guildA, { minAccountAgeHours: 24 }, actor);
     assert.deepEqual(service.getRaidConfig(guildA), { threshold: 12, windowSeconds: 30, minAccountAgeHours: 96 });
     assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 24 });
+    service.setModule(guildA, 'anti_alt', true, actor);
+    service.setAltConfig(guildA, { minAccountAgeHours: 36 }, actor);
+    assert.equal(service.isEnabled(guildA, 'anti_alt'), true, 'saving settings must not disable an enabled module');
+    assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 36 });
     assert.deepEqual(service.getAltConfig(guildB), { minAccountAgeHours: 168 });
     assert.throws(() => service.setAltConfig(guildA, { minAccountAgeHours: 721 }, actor), /account age/);
     service.setModule(guildA, 'anti_alt', true, actor);
@@ -189,6 +193,7 @@ test('anti-alt reads the legacy shared account-age setting before its independen
     const guildId = '20000000000000001';
     const actorId = '50000000000000001';
     service.setRaidConfig(guildId, { threshold: 9, windowSeconds: 20, minAccountAgeHours: 48 }, actorId);
+    service.setModule(guildId, 'anti_alt', true, actorId);
     assert.deepEqual(service.getAltConfig(guildId), { minAccountAgeHours: 48 });
     service.setAltConfig(guildId, { minAccountAgeHours: 12 }, actorId);
     assert.deepEqual(service.getAltConfig(guildId), { minAccountAgeHours: 12 });
