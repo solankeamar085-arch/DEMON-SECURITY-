@@ -231,7 +231,8 @@ test('ticket transcript stays within UTF-8 byte limit and marks oversized export
  const transcript=await buildTicketTranscript(channel);
  assert.ok(Buffer.byteLength(transcript,'utf8')<=180000);
  assert.match(transcript,/Transcript truncated to stay within the 180,000-byte export limit/);
- assert.ok(!/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/u.test(transcript),'transcript must not end with a broken Unicode surrogate');
+ assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(transcript),'transcript must not contain a broken Unicode surrogate');
+ assert.ok(transcript.includes('🙂'),'truncated transcript should preserve message content');
 });
 
 test('ticket transcript handles missing author and attachment metadata safely',async()=>{
@@ -239,7 +240,7 @@ test('ticket transcript handles missing author and attachment metadata safely',a
  let fetched=false;
  const channel={messages:{fetch:async()=>{if(fetched)return new Map();fetched=true;return new Map([['m1',message]]);}}};
  const transcript=await buildTicketTranscript(channel);
- assert.match(transcript,/Unknown user \\(unknown\\): Hello/);
+ assert.match(transcript,/Unknown user \(unknown\): Hello/);
 });
 
 test('ticket claim is exclusive and cannot be overwritten by another staff member',()=>{
