@@ -4,7 +4,7 @@ import {
   TextInputBuilder, TextInputStyle
 } from 'discord.js';
 import { createMemberMessageService, buildMemberMessage } from './memberMessages.js';
-import { hasGuildPermission } from './access.js';
+import { hasInteractionPermission } from './access.js';
 
 const DEFAULTS = {
   welcome: 'Welcome {user} to **{server}**! You are member #{memberCount}.',
@@ -39,7 +39,7 @@ function panelPayload(i, client, type, notice) {
 }
 
 function allowed(i, client) {
-  return i.inGuild() && hasGuildPermission(i.member, PermissionsBitField.Flags.ManageGuild, client.database);
+  return i.inGuild() && hasInteractionPermission(i, PermissionsBitField.Flags.ManageGuild, client.database);
 }
 
 export function buildMemberMessagePanel(i, client, type) {
