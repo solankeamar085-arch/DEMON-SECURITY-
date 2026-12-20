@@ -6,7 +6,6 @@ import { sendGuildLog } from '../../services/logChannels.js';
 export default {
   category: 'moderation',
   data: new SlashCommandBuilder().setName('timeout').setDescription('Timeout a member for a specified number of minutes.')
-    .setDefaultMemberPermissions(PermissionsBitField.Flags.ModerateMembers)
     .addUserOption(o => o.setName('member').setDescription('Member to timeout').setRequired(true))
     .addIntegerOption(o => o.setName('minutes').setDescription('Duration in minutes (1–40320)').setRequired(true).setMinValue(1).setMaxValue(40320))
     .addStringOption(o => o.setName('reason').setDescription('Reason for timeout').setMaxLength(500)),
