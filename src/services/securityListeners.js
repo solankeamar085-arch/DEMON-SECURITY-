@@ -20,6 +20,13 @@ export function pushWindow(map, key, now, windowMs = WINDOW_MS) {
   return values.length;
 }
 
+export function pushAuditWindow(map, key, now, actionName, targetId, windowMs) {
+  const values = (map.get(key) || []).filter(item => now - item.at <= windowMs);
+  values.push({ at: now, actionName, targetId: targetId || null });
+  setBounded(map, key, values);
+  return values;
+}
+
 export function registerSecurityListeners(client) {
   const service = createSecurityService(client.database);
   const messageWindows = new Map();
@@ -167,7 +174,8 @@ export function registerSecurityListeners(client) {
     if (!isWhitelisted(guildId, actorId, 'anti_nuke', executorMember) && service.isEnabled(guildId, 'anti_nuke')) {
       const config = service.getNukeConfig(guildId);
       const key = guildId + ':' + actorId;
-      const count = pushWindow(auditWindows, key, now, config.windowSeconds * 1000);
+      const auditEntries = pushAuditWindow(auditWindows, key, now, actionName, entry.targetId, config.windowSeconds * 1000);
+      const count = auditEntries.length;
       const cooldownKey = key;
       const lastAlert = nukeCooldowns.get(cooldownKey) || 0;
       if (count >= config.threshold && now - lastAlert >= 60_000) {
@@ -181,8 +189,8 @@ export function registerSecurityListeners(client) {
             actionsInWindow: count,
             threshold: config.threshold,
             windowSeconds: config.windowSeconds,
-            actionTypes: [actionName],
-            latestTargetId: entry.targetId || null,
+            actionTypes: [...new Set(auditEntries.map(item => item.actionName))],
+            latestTargetId: auditEntries.at(-1)?.targetId || null,
             detectionOnly: true
           }
         });
