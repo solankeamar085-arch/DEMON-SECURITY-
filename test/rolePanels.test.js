@@ -18,6 +18,10 @@ import { buildReactionRoleSetupPanel, handleReactionRoleSetupPanel } from '../sr
 import temporaryRoleCommand from '../src/commands/roles/temprole.js';
 import { createTemporaryRoleService } from '../src/services/temporaryRoles.js';
 import { buildTemporaryRoleSetupPanel } from '../src/services/temporaryRoleSetupPanel.js';
+import staffCommand from '../src/commands/roles/staff.js';
+import { buildStaffSetupPanel } from '../src/services/staffSetupPanel.js';
+import protectedRoleCommand from '../src/commands/roles/protectedrole.js';
+import { buildProtectedRoleSetupPanel } from '../src/services/protectedRoleSetupPanel.js';
 
 function setup() {
   const directory = mkdtempSync(join(tmpdir(), 'demon-panels-'));
@@ -216,5 +220,31 @@ test('TemporaryRole has an independent setup command and private assignment pane
   assert.equal(panel.components.length,2);
   assert.equal(panel.components[1].data.components[0].disabled,true);
   assert.equal(panel.components[0].data.components[0].options.length,1);
+ } finally {ctx.close();}
+});
+
+test('Staff has an independent owner-only setup panel', () => {
+ const ctx=setup();
+ try {
+  const json=staffCommand.data.toJSON();
+  assert.ok(json.options.some(option=>option.name==='setup'&&option.type===1));
+  const interaction={inGuild:()=>true,guildId:'20000000000000001',guild:{name:'Test Guild'},user:{id:'30000000000000001'}};
+  const panel=buildStaffSetupPanel(interaction,{database:ctx.db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].data.title,'DEMON • Staff Access Control Center');
+  assert.equal(panel.components.length,4);
+ } finally {ctx.close();}
+});
+
+test('ProtectedRole has an independent owner-only setup panel', () => {
+ const ctx=setup();
+ try {
+  const json=protectedRoleCommand.data.toJSON();
+  assert.ok(json.options.some(option=>option.name==='setup'&&option.type===1));
+  const interaction={inGuild:()=>true,guildId:'20000000000000001',guild:{name:'Test Guild'}};
+  const panel=buildProtectedRoleSetupPanel(interaction,{database:ctx.db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].data.title,'DEMON • Protected Roles Control Center');
+  assert.equal(panel.components.length,2);
  } finally {ctx.close();}
 });
