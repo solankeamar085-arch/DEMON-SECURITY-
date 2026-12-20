@@ -1000,3 +1000,41 @@ test('anti-nuke rolling window preserves distinct action types and latest target
   assert.equal(third.length, 1);
   assert.deepEqual(third.map(item => item.actionName), ['member_ban']);
 });
+
+test('anti-raid whitelist excludes trusted joins from the burst threshold', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const ownerId = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 10, minAccountAgeHours: 72 }, ownerId);
+    service.setModule(guildId, 'anti_raid', true, ownerId);
+    const trustedId = '60000000000000001';
+    service.addWhitelist(guildId, trustedId, 'user', 'anti_raid', ownerId);
+    registerSecurityListeners(client);
+
+    const emitJoin = memberId => client.emit(Events.GuildMemberAdd, {
+      id: memberId,
+      guild: { id: guildId },
+      user: { id: memberId, bot: false, createdTimestamp: Date.now() - 60_000 }
+    });
+
+    emitJoin(trustedId);
+    emitJoin('60000000000000002');
+    emitJoin('60000000000000003');
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'rapid_join_pattern').length, 0);
+
+    emitJoin('60000000000000004');
+    const raid = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'rapid_join_pattern');
+    assert.ok(raid);
+    assert.equal(JSON.parse(raid.details_json).joinsInWindow, 3);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
