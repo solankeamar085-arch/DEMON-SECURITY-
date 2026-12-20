@@ -67,9 +67,11 @@ export default {
    if(t.opener_id!==i.user.id&&!staff)return i.reply({content:'Only opener or support staff can close this ticket.',ephemeral:true});
    if(t.status==='closed')return i.reply({content:'Ticket is already closed.',ephemeral:true});
    const archived=await archiveTicketTranscript(i.guild,s,t,i.channel,i.user.id);
-   svc.setStatus(t.ticket_id,i.guildId,'closed',i.user.id);
    const lock=await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).then(()=>true).catch(()=>false);
-   await i.reply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+(lock?'':' The opener permission could not be updated; check channel permissions.')});
+   if(!lock)return i.reply({content:'Ticket could not be closed because DEMON could not lock the opener access. The ticket remains open. Check channel permissions.',ephemeral:true});
+   let closed=false;try{closed=svc.setStatus(t.ticket_id,i.guildId,'closed',i.user.id,'open');}catch{}
+   if(!closed){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='closed')await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:true}).catch(()=>{});return i.reply({content:latest?.status==='closed'?'This ticket was already closed by another action.':'Ticket status could not be updated; the ticket remains open.',ephemeral:true});}
+   await i.reply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+' Staff can reopen it with /ticket reopen.'});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' closed by <@'+i.user.id+'>.'});return;
   }
   if(sub==='reopen'){
@@ -77,10 +79,8 @@ export default {
    if(t.status==='open')return i.reply({content:'Ticket is already open.',ephemeral:true});
    try{await i.channel.permissionOverwrites.edit(t.opener_id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});}
    catch{return i.reply({content:'Could not restore opener access. Check DEMON channel permissions; ticket remains closed.',ephemeral:true});}
-   if(!svc.setStatus(t.ticket_id,i.guildId,'open',i.user.id)){
-    await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).catch(()=>{});
-    return i.reply({content:'Could not update ticket status. Ticket remains closed.',ephemeral:true});
-   }
+   let reopened=false;try{reopened=svc.setStatus(t.ticket_id,i.guildId,'open',i.user.id,'closed');}catch{}
+   if(!reopened){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='open')await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).catch(()=>{});return i.reply({content:latest?.status==='open'?'This ticket was already reopened by another action.':'Could not update ticket status. Ticket remains closed.',ephemeral:true});}
    return i.reply({content:'Ticket #'+t.ticket_id+' reopened.'});
   }
   const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});
