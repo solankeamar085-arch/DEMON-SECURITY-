@@ -4,7 +4,6 @@ import {createModerationToolsService} from '../../services/moderationTools.js';
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('warnconfig').setDescription('Configure warning escalation notifications.')
-  .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
   .addSubcommand(s=>s.setName('status').setDescription('View the warning threshold.'))
   .addSubcommand(s=>s.setName('set').setDescription('Set the warning notification threshold.')
    .addIntegerOption(o=>o.setName('count').setDescription('Number of recorded warnings (1–25)').setRequired(true).setMinValue(1).setMaxValue(25))),
