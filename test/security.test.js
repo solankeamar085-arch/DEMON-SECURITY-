@@ -166,6 +166,101 @@ test('anti-raid listener records one configurable join-burst incident without me
   }
 });
 
+test('anti-webhook records create and delete events with actor and target metadata', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-anti-webhook-events-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const webhookId = '60000000000000001';
+    service.setModule(guildId, 'anti_webhook', true, actorId);
+    registerSecurityListeners(client);
+    const guild = {
+      id: guildId,
+      members: { cache: new Map([[actorId, { id: actorId, roles: { cache: new Map() } }]]) }
+    };
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.WebhookCreate, executorId: actorId, targetId: webhookId
+    }, guild);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.WebhookDelete, executorId: actorId, targetId: webhookId
+    }, guild);
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => ['webhook_created', 'webhook_deleted'].includes(row.incident_type));
+    assert.equal(incidents.length, 2);
+    assert.deepEqual(incidents.map(row => row.incident_type).sort(), ['webhook_created', 'webhook_deleted']);
+    assert.ok(incidents.every(row => row.actor_id === actorId));
+    assert.ok(incidents.every(row => JSON.parse(row.details_json).targetId === webhookId));
+    assert.ok(incidents.every(row => row.severity === 'medium'));
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-webhook user whitelist suppresses webhook alerts without relying on anti-nuke whitelist', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-anti-webhook-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const trustedId = '50000000000000001';
+    const untrustedId = '50000000000000002';
+    service.setModule(guildId, 'anti_webhook', true, trustedId);
+    service.addWhitelist(guildId, trustedId, 'user', 'anti_webhook', trustedId);
+    registerSecurityListeners(client);
+    const guild = {
+      id: guildId,
+      members: { cache: new Map([
+        [trustedId, { id: trustedId, roles: { cache: new Map() } }],
+        [untrustedId, { id: untrustedId, roles: { cache: new Map() } }]
+      ]) }
+    };
+    for (const executorId of [trustedId, untrustedId]) {
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        action: AuditLogEvent.WebhookCreate, executorId, targetId: '60000000000000001'
+      }, guild);
+    }
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'webhook_created');
+    assert.equal(incidents.length, 1);
+    assert.equal(incidents[0].actor_id, untrustedId);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('anti-webhook disabled module records no webhook incidents', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-anti-webhook-disabled-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    registerSecurityListeners(client);
+    const guild = {
+      id: guildId,
+      members: { cache: new Map([[actorId, { id: actorId, roles: { cache: new Map() } }]]) }
+    };
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.WebhookCreate, executorId: actorId, targetId: '60000000000000001'
+    }, guild);
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type.startsWith('webhook_')).length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-nuke settings are validated, persisted and isolated by guild', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-config-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
