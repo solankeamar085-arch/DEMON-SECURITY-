@@ -46,6 +46,22 @@ async function createTicketChannel(i,client,settings) {
  await i.reply({content:'Your ticket is ready: '+channel,ephemeral:true});
  void sendGuildLog(client,i.guildId,'tickets',{content:'🎫 Ticket #'+ticket.ticket_id+' opened by <@'+i.user.id+'> in '+channel+'.'});
 }
+export async function archiveTicketTranscript(guild,settings,ticket,sourceChannel,requestedBy) {
+ const archiveId=settings?.transcript_channel_id;
+ if(!archiveId)return {ok:false,reason:'Transcript archive is not configured.'};
+ const archive=await guild.channels.fetch(archiveId).catch(()=>null);
+ if(!archive||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(archive.type))return {ok:false,reason:'Transcript archive channel is unavailable.'};
+ const bot=await guild.members.fetchMe();
+ const required=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles];
+ if(!archive.permissionsFor(bot)?.has(required))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.'};
+ const transcript=await buildTicketTranscript(sourceChannel);
+ try {
+  await archive.send({content:'Transcript for ticket #'+ticket.ticket_id+' • requested by <@'+requestedBy+'>',files:[new AttachmentBuilder(Buffer.from(transcript,'utf8'),{name:'ticket-'+ticket.ticket_id+'.txt'})],allowedMentions:{parse:[]}});
+  return {ok:true,channelId:archive.id};
+ } catch(error) {
+  return {ok:false,reason:'Discord could not upload the transcript: '+(error?.message||'unknown error')};
+ }
+}
 export async function handleTicketInteraction(i,client) {
  if(!i.isButton()||!i.customId.startsWith('demon:ticket:')) return false;
  if(!i.inGuild()){await i.reply({content:'Tickets are only available in servers.',ephemeral:true});return true;}
@@ -55,7 +71,7 @@ export async function handleTicketInteraction(i,client) {
  if(!t){await i.reply({content:'This is not a registered DEMON ticket.',ephemeral:true});return true;}
  const s=service.getSettings(i.guildId),staff=i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels)||(s?.support_role_id&&i.member.roles?.cache?.has(s.support_role_id));
  if(action==='claim'){if(!staff){await i.reply({content:'Only support staff can claim tickets.',ephemeral:true});return true;}if(t.status!=='open'){await i.reply({content:'This ticket is closed.',ephemeral:true});return true;}if(!service.claim(t.ticket_id,i.guildId,i.user.id)){await i.reply({content:'Could not claim this ticket. It may have just been closed or claimed.',ephemeral:true});return true;}await i.reply({content:'Ticket claimed by <@'+i.user.id+'>.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});return true;}
- if(action==='close'){if(t.opener_id!==i.user.id&&!staff){await i.reply({content:'Only the opener or support staff can close this ticket.',ephemeral:true});return true;}if(t.status==='closed'){await i.reply({content:'This ticket is already closed.',ephemeral:true});return true;}const transcript=await buildTicketTranscript(i.channel);if(s?.transcript_channel_id){const archive=await i.guild.channels.fetch(s.transcript_channel_id).catch(()=>null);if(archive?.isTextBased())await archive.send({content:'Transcript for ticket #'+t.ticket_id,files:[new AttachmentBuilder(Buffer.from(transcript,'utf8'),{name:'ticket-'+t.ticket_id+'.txt'})]}).catch(()=>{});}service.setStatus(t.ticket_id,i.guildId,'closed',i.user.id);await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).catch(()=>{});await i.reply({content:'Ticket #'+t.ticket_id+' closed. Staff can reopen it with /ticket reopen.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' closed by <@'+i.user.id+'>.'});return true;}
+ if(action==='close'){if(t.opener_id!==i.user.id&&!staff){await i.reply({content:'Only the opener or support staff can close this ticket.',ephemeral:true});return true;}if(t.status==='closed'){await i.reply({content:'This ticket is already closed.',ephemeral:true});return true;}const archived=await archiveTicketTranscript(i.guild,s,t,i.channel,i.user.id);service.setStatus(t.ticket_id,i.guildId,'closed',i.user.id);const lock=await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).then(()=>true).catch(()=>false);await i.reply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+(lock?'':' The opener permission could not be updated; check channel permissions.')+' Staff can reopen it with /ticket reopen.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' closed by <@'+i.user.id+'>.'});return true;}
  return false;
 }
 export async function buildTicketTranscript(channel) {
