@@ -631,6 +631,58 @@ test('audit-based security detectors refuse to enable without bot View Audit Log
   }
 });
 
+test('anti-alt setup exposes only account age settings and preserves Anti-Raid thresholds', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-antialt-panel-config-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '20000000000000001';
+  const actorId = '50000000000000001';
+  const service = createSecurityService(db);
+  const client = { database: db };
+  const base = {
+    guildId,
+    guild: { id: guildId, ownerId: actorId, name: 'Test Server' },
+    user: { id: actorId },
+    memberPermissions: { has: () => true },
+    inGuild: () => true,
+    isButton: () => true,
+    isUserSelectMenu: () => false,
+    isRoleSelectMenu: () => false,
+    isChannelSelectMenu: () => false,
+    isStringSelectMenu: () => false,
+    isModalSubmit: () => false
+  };
+  try {
+    service.setRaidConfig(guildId, { threshold: 8, windowSeconds: 25, minAccountAgeHours: 72 }, actorId);
+    const panel = buildSecuritySetupPanel({ guildId, guild: { name: 'Test Server' } }, client, 'antialt');
+    assert.match(panel.embeds[0].data.fields.find(field => field.name === 'Configuration').value, /72 hours/);
+    let modal;
+    await handleSecuritySetupPanel({
+      ...base,
+      customId: 'demon:securitypanel:antialt:config',
+      showModal: async value => { modal = value; }
+    }, client);
+    const fieldIds = modal.components.map(row => row.components[0].data.custom_id);
+    assert.deepEqual(fieldIds, ['age']);
+    await handleSecuritySetupPanel({
+      ...base,
+      customId: 'demon:securitypanel:antialt:config-modal',
+      isButton: () => false,
+      isModalSubmit: () => true,
+      fields: { getTextInputValue: id => {
+        assert.equal(id, 'age');
+        return '96';
+      } },
+      update: async () => {}
+    }, client);
+    assert.deepEqual(service.getRaidConfig(guildId), {
+      threshold: 8, windowSeconds: 25, minAccountAgeHours: 96
+    });
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('audit-based security setup panel displays bot audit-log permission status', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-audit-permission-status-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
