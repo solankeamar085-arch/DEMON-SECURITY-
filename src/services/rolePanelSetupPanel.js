@@ -1,24 +1,35 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType } from 'discord.js';
-import { createRolePanelService, buildRolePanelMessage } from './rolePanels.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType, RoleSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
+import { createRolePanelService, buildRolePanelMessage, isSelfAssignableRole } from './rolePanels.js';
 const P='demon:rolepanelsetup:', MANAGE=PermissionsBitField.Flags.ManageRoles;
 const CH=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks];
+const drafts=new Map();
+const key=i=>i.guildId+':'+i.user.id;
 function overview(i,client,notice=''){
  const panels=createRolePanelService(client.database).list(i.guildId);
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Role Panel Control Center')
-  .setDescription((notice?notice+'\n\n':'')+'Create, review, publish and remove self-service role panels. Independent from AutoRole, ReactionRole and TemporaryRole.')
-  .addFields({name:'Saved panels',value:String(panels.length),inline:true},{name:'Published',value:String(panels.filter(x=>x.message_id).length),inline:true},{name:'Drafts',value:String(panels.filter(x=>!x.message_id).length),inline:true},{name:'Create',value:'Use /rolepanel create to save a draft with 1–5 safe roles.'},{name:'Manage',value:'Select a saved panel to view details, publish or delete it.'})
+  .setDescription((notice?notice+'\n\n':'')+'Build self-service role panels, review saved panels, publish or remove them. Independent from AutoRole, ReactionRole and TemporaryRole.')
+  .addFields({name:'Saved panels',value:String(panels.length),inline:true},{name:'Published',value:String(panels.filter(x=>x.message_id).length),inline:true},{name:'Drafts',value:String(panels.filter(x=>!x.message_id).length),inline:true},{name:'Create a panel',value:'1. Select up to 5 roles below.\n2. Press Create Draft.\n3. Enter a title and instructions.'},{name:'Manage existing',value:'Choose a saved panel below to edit its text, publish or delete it.'})
   .setFooter({text:i.guild.name+' • Manage Roles required'});
  const opts=panels.slice(0,25).map(x=>({label:x.title.slice(0,100),value:x.panel_id,description:x.message_id?'Published':'Draft'}));
- const components=[];
- if(opts.length)components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(P+'select').setPlaceholder('Choose a saved role panel').addOptions(opts)));
+ const components=[new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId(P+'roles').setPlaceholder('Select 1–5 self-assignable roles').setMinValues(1).setMaxValues(5))];
+ components.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'create').setLabel('Create Draft').setStyle(ButtonStyle.Success).setDisabled(!(drafts.get(key(i))?.roleIds?.length))));
+ if(opts.length)components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(P+'select').setPlaceholder('Manage a saved role panel').addOptions(opts)));
  components.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'refresh').setLabel('Refresh').setStyle(ButtonStyle.Secondary)));
  return {embeds:[embed],components,ephemeral:true};
 }
 function detail(i,panel,notice=''){
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • '+panel.title).setDescription((notice?notice+'\n\n':'')+panel.description)
  .addFields({name:'Panel ID',value:'\x60'+panel.panel_id+'\x60',inline:true},{name:'Status',value:panel.message_id?'Published':'Draft',inline:true},{name:'Configured roles',value:panel.roles.map(r=>'<@&'+r.role_id+'> — '+r.label).join('\n').slice(0,1000)||'None'},{name:'Published location',value:panel.channel_id?'<#'+panel.channel_id+'>':'Not published'});
- return {embeds:[embed],ephemeral:true,components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'publish:'+panel.panel_id).setLabel('Publish / Republish').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId(P+'delete:'+panel.panel_id).setLabel('Delete').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId(P+'back').setLabel('Back').setStyle(ButtonStyle.Secondary))]};
+ return {embeds:[embed],ephemeral:true,components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'edit:'+panel.panel_id).setLabel('Edit Text').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId(P+'publish:'+panel.panel_id).setLabel('Publish / Republish').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId(P+'delete:'+panel.panel_id).setLabel('Delete').setStyle(ButtonStyle.Danger)),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'back').setLabel('Back').setStyle(ButtonStyle.Secondary))]};
 }
+function createModal(){return new ModalBuilder().setCustomId(P+'create-modal').setTitle('Create Role Panel').addComponents(
+ new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('title').setLabel('Panel title').setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(true)),
+ new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('description').setLabel('Instructions shown to members').setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(true))
+);}
+function editModal(panel){return new ModalBuilder().setCustomId(P+'edit-modal:'+panel.panel_id).setTitle('Edit Role Panel').addComponents(
+ new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('title').setLabel('Panel title').setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(true).setValue(panel.title)),
+ new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('description').setLabel('Instructions shown to members').setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(true).setValue(panel.description))
+);}
 export function buildRolePanelSetupPanel(i,client,notice=''){return overview(i,client,notice);}
 async function publish(i,client,id,channelId){
  const service=createRolePanelService(client.database),panel=service.get(id,i.guildId);
@@ -36,9 +47,37 @@ async function publish(i,client,id,channelId){
 }
 export async function handleRolePanelSetupPanel(i,client){
  if(!i.inGuild()||!i.memberPermissions?.has(MANAGE)){const p={content:'You need Manage Roles permission to use Role Panel setup.',ephemeral:true};return i.deferred||i.replied?i.followUp(p):i.reply(p);}
- const service=createRolePanelService(client.database),idFrom=(prefix)=>i.customId.slice((P+prefix).length);
+ const service=createRolePanelService(client.database),idFrom=prefix=>i.customId.slice((P+prefix).length);
+ if(i.isRoleSelectMenu()&&i.customId===P+'roles'){
+  await i.guild.roles.fetch();const bot=await i.guild.members.fetchMe();
+  const selected=i.values.map(id=>i.guild.roles.cache.get(id)).filter(Boolean);
+  const invalid=selected.filter(role=>!isSelfAssignableRole(role,bot,client.database));
+  if(invalid.length)return i.update(overview(i,client,'These roles are not safe for self-assignment: '+invalid.map(r=>r.name).join(', ')+'. Choose different roles.'));
+  drafts.set(key(i),{roleIds:selected.map(r=>r.id)});
+  return i.update(overview(i,client,'Selected roles: '+selected.map(r=>r.name).join(', ')));
+ }
+ if(i.isButton()&&i.customId===P+'create'){
+  if(!drafts.get(key(i))?.roleIds?.length)return i.reply({content:'Select at least one eligible role first.',ephemeral:true});
+  return i.showModal(createModal());
+ }
+ if(i.isModalSubmit()&&i.customId===P+'create-modal'){
+  const draft=drafts.get(key(i));if(!draft?.roleIds?.length)return i.reply({content:'Your role selection expired. Reopen /rolepanel setup and select roles again.',ephemeral:true});
+  await i.guild.roles.fetch();const bot=await i.guild.members.fetchMe();
+  const roles=draft.roleIds.map(id=>i.guild.roles.cache.get(id)).filter(role=>isSelfAssignableRole(role,bot,client.database));
+  if(!roles.length)return i.reply({content:'None of the selected roles are still eligible. Please select roles again.',ephemeral:true});
+  const id=service.create({guildId:i.guildId,title:i.fields.getTextInputValue('title'),description:i.fields.getTextInputValue('description'),creatorId:i.user.id,roles:roles.map(role=>({roleId:role.id,label:role.name}))});
+  drafts.delete(key(i));return i.reply({content:'Role Panel draft created successfully. Open /rolepanel setup to publish or edit it. Panel ID: \x60'+id+'\x60',ephemeral:true});
+ }
+ if(i.isModalSubmit()&&i.customId.startsWith(P+'edit-modal:')){
+  const id=idFrom('edit-modal:'),panel=service.get(id,i.guildId);if(!panel)return i.reply({content:'Panel not found in this server.',ephemeral:true});
+  service.updateDetails(id,i.guildId,i.fields.getTextInputValue('title'),i.fields.getTextInputValue('description'));
+  const updated=service.get(id,i.guildId);
+  if(updated.channel_id&&updated.message_id){const ch=await i.guild.channels.fetch(updated.channel_id).catch(()=>null);const msg=ch?.isTextBased()?await ch.messages.fetch(updated.message_id).catch(()=>null):null;if(msg){await i.guild.roles.fetch();const bot=await i.guild.members.fetchMe();await msg.edit(buildRolePanelMessage(updated,i.guild,bot,client.database)).catch(()=>{});}}
+  return i.reply({content:'Panel text updated. The published message was refreshed when accessible.',ephemeral:true});
+ }
  if(i.isStringSelectMenu()&&i.customId===P+'select'){const p=service.get(i.values[0],i.guildId);return p?i.update(detail(i,p)):i.reply({content:'Panel not found in this server.',ephemeral:true});}
  if(i.isButton()&&(i.customId===P+'refresh'||i.customId===P+'back'))return i.update(overview(i,client));
+ if(i.isButton()&&i.customId.startsWith(P+'edit:')){const p=service.get(idFrom('edit:'),i.guildId);return p?i.showModal(editModal(p)):i.reply({content:'Panel not found.',ephemeral:true});}
  if(i.isButton()&&i.customId.startsWith(P+'publish:')){const id=idFrom('publish:');if(!service.get(id,i.guildId))return i.reply({content:'Panel not found.',ephemeral:true});return i.update({content:'Choose the text channel for this role panel.',embeds:[],components:[new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId(P+'channel:'+id).setPlaceholder('Select a text channel').setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1)),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'back').setLabel('Cancel').setStyle(ButtonStyle.Secondary))]});}
  if(i.isChannelSelectMenu()&&i.customId.startsWith(P+'channel:'))return publish(i,client,idFrom('channel:'),i.values[0]);
  if(i.isButton()&&i.customId.startsWith(P+'delete:')){const id=idFrom('delete:'),p=service.get(id,i.guildId);if(!p)return i.reply({content:'Panel not found.',ephemeral:true});return i.update({content:'Delete **'+p.title+'** and remove its published message when accessible? This cannot be undone.',embeds:[],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'confirm:'+id).setLabel('Confirm delete').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId(P+'cancel:'+id).setLabel('Cancel').setStyle(ButtonStyle.Secondary))]});}
