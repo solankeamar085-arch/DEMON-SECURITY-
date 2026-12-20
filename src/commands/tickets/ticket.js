@@ -77,9 +77,9 @@ export default {
    if(t.status==='closed')return i.reply({content:'Ticket is already closed.',ephemeral:true});
    await i.deferReply();
    if(!svc.beginTransition(t.ticket_id,i.guildId,'open'))return i.editReply({content:'This ticket is already being closed or has changed state. Please refresh and try again.'});
-   const archived=await archiveTicketTranscript(i.guild,s,t,i.channel,i.user.id);
    const affected=[...new Set([t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)])],snapshots=new Map();
    for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{SendMessages:false}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);svc.abortTransition(t.ticket_id,i.guildId,'open');return i.editReply({content:'Ticket could not be closed because DEMON could not lock opener/participant access. Previous permissions were restored where possible; the ticket remains open.',ephemeral:true});}}
+   const archived=await archiveTicketTranscript(i.guild,s,t,i.channel,i.user.id);
    let closed=false;try{closed=svc.finishTransition(t.ticket_id,i.guildId,'closed',i.user.id,'open');}catch{}
    if(!closed){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='closed'){for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);svc.abortTransition(t.ticket_id,i.guildId,'open');}return i.editReply({content:latest?.status==='closed'?'This ticket was already closed by another action.':'Ticket status could not be updated; previous permissions were restored where possible and the ticket remains open.',ephemeral:true});}
    await i.editReply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+' Staff can reopen it with /ticket reopen.'});
