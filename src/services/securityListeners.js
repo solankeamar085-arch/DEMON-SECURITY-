@@ -20,11 +20,11 @@ export function cooldownElapsed(now, last, cooldownMs) {
 export function isSuspiciousPhishingUrl(rawUrl) {
   try {
     const hostname = new URL(rawUrl).hostname.toLowerCase();
-    return /(?:^|\\.)discord-gift\\./.test(hostname) ||
-      /(?:^|\\.)discord\\.gift$/.test(hostname) ||
-      /(?:^|\\.)nitro-claim\\./.test(hostname) ||
-      /(?:^|\\.)steamcommunit\\w*\\.(?:com|net)$/.test(hostname) ||
-      /(?:^|\\.)free-nitro\\./.test(hostname);
+    return /(?:^|\.)discord-gift\./.test(hostname) ||
+      /(?:^|\.)discord\.gift$/.test(hostname) ||
+      /(?:^|\.)nitro-claim\./.test(hostname) ||
+      /(?:^|\.)steamcommunit\w*\.(?:com|net)$/.test(hostname) ||
+      /(?:^|\.)free-nitro\./.test(hostname);
   } catch {
     return false;
   }
