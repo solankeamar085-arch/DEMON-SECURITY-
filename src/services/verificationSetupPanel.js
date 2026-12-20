@@ -5,7 +5,7 @@ import {
 } from 'discord.js';
 import { createRulesVerificationService, buildVerificationPanel } from './rulesVerification.js';
 import { createRoleService } from './roles.js';
-import { validateVerificationSetup } from './verificationSafety.js';
+import { validateVerificationSetup, validateVerificationLogChannel } from './verificationSafety.js';
 
 const PREFIX='demon:verifysetup:';
 const MANAGE=PermissionsBitField.Flags.ManageRoles;
