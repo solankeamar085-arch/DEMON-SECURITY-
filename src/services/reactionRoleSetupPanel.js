@@ -2,7 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, Permissions
 import { createReactionRoleService } from './reactionRoles.js';
 const PREFIX='demon:reactionrolesetup:';
 const MANAGE=PermissionsBitField.Flags.ManageRoles;
-function build(i,client,notice=''){
+function build(i,client,notice='',selected=null){
  const rows=createReactionRoleService(client.database).list(i.guildId);
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • ReactionRole Control Center')
   .setDescription((notice?notice+'\n\n':'')+'Configure and review emoji-based role mappings. This panel is independent from AutoRole, Role Panel and TemporaryRole.')
@@ -16,7 +16,7 @@ function build(i,client,notice=''){
  const components=[];
  if(options.length)components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(PREFIX+'select').setPlaceholder('Select a reaction-role mapping').addOptions(options)));
  components.push(new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(PREFIX+'remove').setLabel('Remove selected mapping').setStyle(ButtonStyle.Danger).setDisabled(!options.length),
+  new ButtonBuilder().setCustomId(selected?PREFIX+'remove:'+encodeURIComponent(selected.message_id)+'|'+encodeURIComponent(selected.emoji_key):PREFIX+'remove').setLabel('Remove selected mapping').setStyle(ButtonStyle.Danger).setDisabled(!selected),
   new ButtonBuilder().setCustomId(PREFIX+'refresh').setLabel('Refresh').setStyle(ButtonStyle.Secondary)
  ));
  return {embeds:[embed],components,ephemeral:true};
@@ -32,7 +32,7 @@ export async function handleReactionRoleSetupPanel(i,client){
   const rows=service.list(i.guildId),index=Number(i.values[0]);
   if(!Number.isInteger(index)||index<0||index>=rows.length)return i.reply({content:'Mapping not found. Refresh the panel and try again.',ephemeral:true});
   const row=rows[index];
-  return i.update(build(i,client,'Selected: '+row.emoji_display+' → <@&'+row.role_id+'> in <#'+row.channel_id+'. Remove mapping will only delete the mapping; existing roles remain unchanged.'));
+  return i.update(build(i,client,'Selected: '+row.emoji_display+' → <@&'+row.role_id+'> in <#'+row.channel_id+'>. Removing the mapping does not remove existing member roles.',row));
  }
  if(i.isButton()&&i.customId===PREFIX+'refresh')return i.update(build(i,client));
  if(i.isButton()&&i.customId===PREFIX+'remove'){
