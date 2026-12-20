@@ -158,7 +158,7 @@ function makeSupportRoleMigrationChannel({customNew=false,failNew=false}={}) {
    if(value===true)overwrite.allow.add(flag);else if(value===false)overwrite.deny.add(flag);
   }
   cache.set(roleId,overwrite);
- }}};
+ },delete:async(roleId)=>{cache.delete(roleId);}}};
  return channel;
 }
 
