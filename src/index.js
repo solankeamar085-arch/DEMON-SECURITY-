@@ -29,6 +29,7 @@ import { handleModerationSetupPanel } from './services/moderationSetupPanel.js';
 import { handleVerificationSetupPanel } from './services/verificationSetupPanel.js';
 import { handleLogsSetupPanel } from './services/logSetupPanel.js';
 import { handleBackupSetupPanel } from './services/backupSetupPanel.js';
+import { handleCommunitySetupPanel } from './services/communitySetupPanel.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -70,6 +71,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:communitysetup:')) {
+    try { await handleCommunitySetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Community setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Community setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:backuppanel:')) {
     try { await handleBackupSetupPanel(interaction, client); }
     catch (error) {
