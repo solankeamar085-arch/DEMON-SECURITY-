@@ -7,7 +7,7 @@ import { ChannelType } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { createRoleService } from '../src/services/roles.js';
 import { createRulesVerificationService } from '../src/services/rulesVerification.js';
-import { validateVerificationSetup } from '../src/services/verificationSafety.js';
+import { validateVerificationSetup, validateVerificationLogChannel } from '../src/services/verificationSafety.js';
 import { handleVerificationSetupPanel } from '../src/services/verificationSetupPanel.js';
 import verificationCommand from '../src/commands/verification/verification.js';
 
@@ -133,5 +133,25 @@ test('clearing the verification banner preserves a disabled verification state',
     assert.equal(saved.enabled, 0);
     assert.equal(saved.banner_url, null);
     assert.ok(updated);
+  } finally { f.close(); }
+});
+
+test('verification log channel validation checks guild, channel type and bot send permissions', async () => {
+  const f = fixture();
+  try {
+    const valid = await validateVerificationLogChannel(f.guild, channelId);
+    assert.equal(valid.ok, true);
+    assert.equal(valid.channel.id, channelId);
+
+    f.channel.permissionsFor = () => ({ has: () => false });
+    const denied = await validateVerificationLogChannel(f.guild, channelId);
+    assert.equal(denied.ok, false);
+    assert.match(denied.reason, /View Channel and Send Messages/);
+
+    f.channel.permissionsFor = () => ({ has: () => true });
+    f.guild.channels.fetch = async () => ({ ...f.channel, guild: { id: '90000000000000001' } });
+    const foreign = await validateVerificationLogChannel(f.guild, channelId);
+    assert.equal(foreign.ok, false);
+    assert.match(foreign.reason, /from this server/);
   } finally { f.close(); }
 });
