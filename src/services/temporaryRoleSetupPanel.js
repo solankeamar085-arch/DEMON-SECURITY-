@@ -1,5 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder } from 'discord.js';
 import { createTemporaryRoleService, scheduleTemporaryRoleExpiry } from './temporaryRoles.js';
+import { canManageRoleTarget } from './rolePanels.js';
 const PREFIX='demon:temprolesetup:';
 const MANAGE=PermissionsBitField.Flags.ManageRoles;
 function build(i,client,notice='',selectedId=null){
@@ -38,10 +39,11 @@ export async function handleTemporaryRoleSetupPanel(i,client){
   if(!Number.isSafeInteger(id)||!row)return i.reply({content:'Assignment changed or no longer exists. Refresh the panel.',ephemeral:true});
   const guild=i.guild,bot=await guild.members.fetchMe();
   if(!bot.permissions.has(MANAGE))return i.reply({content:'DEMON needs Manage Roles permission to cancel this assignment.',ephemeral:true});
-  const [member,role]=await Promise.all([guild.members.fetch(row.user_id).catch(()=>null),guild.roles.fetch(row.role_id).catch(()=>null)]);
+  const [member,role,actor]=await Promise.all([guild.members.fetch(row.user_id).catch(()=>null),guild.roles.fetch(row.role_id).catch(()=>null),guild.members.fetch(i.user.id)]);
   if(!member)return i.reply({content:'Member is no longer in this server. Assignment remains active for review.',ephemeral:true});
   if(member.roles.cache.has(row.role_id)){
    if(!role||role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'Role is missing, managed, or above DEMON. Assignment remains active so it can be retried after fixing hierarchy.',ephemeral:true});
+   if(!canManageRoleTarget(role,actor))return i.reply({content:'You cannot manage a role at or above your highest role. Assignment remains active.',ephemeral:true});
    await member.roles.remove(role,'DEMON temporary role cancelled from setup panel');
   }
   const count=service.cancel(i.guildId,row.user_id,row.role_id);
