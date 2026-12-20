@@ -27,6 +27,7 @@ import { handleSecuritySetupPanel } from './services/securitySetupPanel.js';
 import { handleAutoModSetupPanel } from './services/autoModSetupPanel.js';
 import { handleModerationSetupPanel } from './services/moderationSetupPanel.js';
 import { handleVerificationSetupPanel } from './services/verificationSetupPanel.js';
+import { handleLogsSetupPanel } from './services/logSetupPanel.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -68,6 +69,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu()) && interaction.customId.startsWith('demon:logspanel:')) {
+    try { await handleLogsSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Logs setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Logs setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:verifysetup:')) {
     try { await handleVerificationSetupPanel(interaction, client); }
     catch (error) {
