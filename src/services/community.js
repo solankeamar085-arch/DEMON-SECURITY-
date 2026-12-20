@@ -25,6 +25,32 @@ export function buildPollPayload(poll,closed=false,counts=[]){
  const rows=closed?[]:[new ActionRowBuilder().addComponents(options.map((label,i)=>new ButtonBuilder().setCustomId('demon:poll:'+poll.poll_id+':'+i).setLabel(label.slice(0,80)).setStyle(ButtonStyle.Secondary)))];
  return {embeds:[embed],components:rows,allowedMentions:{parse:[]}};
 }
+const pollExpiryTimers=new Map();
+async function publishExpiredPoll(client,guildId,pollId){
+ const svc=createCommunityService(client.database),before=svc.getPoll(pollId,guildId);
+ if(!before)return;
+ if(before.status==='open'&&!svc.closePoll(pollId,guildId,'system-expiry'))return;
+ const poll=svc.getPoll(pollId,guildId),counts=svc.pollCounts(poll);
+ const channel=await client.channels.fetch(poll.channel_id).catch(error=>{client.logger?.error('Expired poll channel fetch failed',{guildId,pollId,error:error.message});return null;});
+ if(!channel?.isTextBased()||channel.guild?.id!==guildId){client.logger?.warn('Expired poll results could not be published: channel unavailable',{guildId,pollId});return;}
+ const message=await channel.messages.fetch(poll.message_id).catch(error=>{client.logger?.error('Expired poll message fetch failed',{guildId,pollId,error:error.message});return null;});
+ if(!message)return;
+ try{await message.edit(buildPollPayload(poll,true,counts));}
+ catch(error){client.logger?.error('Expired poll results could not be published',{guildId,pollId,error:error.message});}
+}
+export function schedulePollExpiry(client,pollId,guildId,endsAt){
+ const key=guildId+':'+pollId,old=pollExpiryTimers.get(key);if(old)clearTimeout(old);
+ const delay=Math.max(0,Date.parse(endsAt)-Date.now());
+ const timer=setTimeout(async()=>{
+  pollExpiryTimers.delete(key);
+  try{await publishExpiredPoll(client,guildId,pollId);}
+  catch(error){client.logger?.error('Poll expiry processing failed',{guildId,pollId,error:error.message});}
+ },Math.min(delay,2_147_000_000));
+ timer.unref?.();pollExpiryTimers.set(key,timer);
+}
+export function resumePolls(client){
+ for(const poll of createCommunityService(client.database).activePolls())schedulePollExpiry(client,poll.poll_id,poll.guild_id,poll.ends_at);
+}
 export async function handlePollButton(i,client){
  if(!i.isButton()||!i.customId.startsWith('demon:poll:'))return false;
  if(!i.inGuild()){await i.reply({content:'Poll voting is only available in a server.',ephemeral:true});return true;}
