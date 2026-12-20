@@ -35,6 +35,7 @@ export function extractWebUrls(content) {
     .map(value => /^www\./i.test(value) ? `https://${value}` : value)
     .filter(isAllowedWebUrl);
 
+}
 export function isSuspiciousPhishingUrl(rawUrl) {
   try {
     const hostname = new URL(rawUrl).hostname.toLowerCase();
