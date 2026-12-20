@@ -30,10 +30,11 @@ export async function runServerAudit(guild, client) {
   const enabledModules = getRows(db, 'SELECT module_key FROM guild_module_settings WHERE guild_id=? AND enabled=1', guild.id)
     .map(row => row.module_key);
   const knownEnabled = enabledModules.filter(key => MODULES.includes(key));
+  const autoMod = getRow(db, 'SELECT enabled FROM automod_settings WHERE guild_id=?', guild.id);
   if (!knownEnabled.length) add(checks, 'high', 'Security', 'No DEMON detection modules are enabled.', 'Open the individual /anti… setup panels and enable only the detections your server needs.');
   else add(checks, 'ok', 'Security', knownEnabled.length + ' of ' + MODULES.length + ' detection modules enabled.');
   const messageModules = ['anti_spam','anti_link','anti_phishing','anti_mass_mention','anti_everyone'];
-  if (enabledModules.some(key => messageModules.includes(key)) && !client.options?.intents?.has?.(GatewayIntentBits.MessageContent)) {
+  if ((enabledModules.some(key => messageModules.includes(key)) || Boolean(autoMod?.enabled)) && !client.options?.intents?.has?.(GatewayIntentBits.MessageContent)) {
     add(checks, 'high', 'Intents', 'Message Content intent is not enabled in DEMON.', 'Message-based security detectors cannot reliably inspect message text.', 'Enable Message Content Intent in the Discord Developer Portal and in DEMON startup intents.');
   }
   const memberModules = ['anti_raid','anti_alt','anti_bot'];
@@ -192,7 +193,9 @@ export async function runServerAudit(guild, client) {
   if (reactionRoles.length && !client.options?.intents?.has?.(GatewayIntentBits.GuildMessageReactions))
     add(checks, 'high', 'Intents', 'Message Reactions intent is required for reaction roles.', 'Enable Guild Message Reactions in DEMON startup intents.');
 
-  const autoMod = getRow(db, 'SELECT enabled FROM automod_settings WHERE guild_id=?', guild.id);
+  if (enabledModules.some(key => ['anti_nuke','anti_webhook'].includes(key)) && !client.options?.intents?.has?.(GatewayIntentBits.GuildModeration)) {
+    add(checks, 'high', 'Intents', 'Guild Moderation intent is required for audit-log security events.', 'Anti-Nuke and Anti-Webhook audit events may not reach DEMON.', 'Enable Guild Moderation in DEMON startup intents.');
+  }
   if (enabledModules.some(key => ['anti_nuke','anti_webhook'].includes(key)) && botMember &&
       !botMember.permissions.has(PermissionsBitField.Flags.ViewAuditLog)) {
     add(checks, 'high', 'Security', 'DEMON lacks View Audit Log.', 'Anti-Nuke and Anti-Webhook audit event detection may not work correctly.', 'Grant View Audit Log to DEMON if these detectors are enabled.');
@@ -235,6 +238,13 @@ export async function runServerAudit(guild, client) {
   const staffRoles = getRows(db, "SELECT subject_id FROM staff_grants WHERE guild_id=? AND grant_type='role'", guild.id);
   for (const row of staffRoles) if (!guild.roles.cache.has(row.subject_id)) {
     add(checks, 'high', 'Permissions', 'A delegated staff role no longer exists.', 'Saved staff access role ID ' + row.subject_id + ' is stale.', 'Only the server owner should remove or replace the stale staff grant.');
+  }
+  const inviteSettings = getRow(db, 'SELECT enabled FROM invite_tracking_settings WHERE guild_id=?', guild.id);
+  if (inviteSettings?.enabled && !client.options?.intents?.has?.(GatewayIntentBits.GuildInvites)) {
+    add(checks, 'high', 'Intents', 'Guild Invites intent is required for invite tracking.', 'Invite attribution and tracking updates may not work.', 'Enable Guild Invites in DEMON startup intents.');
+  }
+  if (logMap.has('voice') && !client.options?.intents?.has?.(GatewayIntentBits.GuildVoiceStates)) {
+    add(checks, 'medium', 'Intents', 'Guild Voice States intent is required for voice logs.', 'Voice join/leave/update log events may not be delivered.', 'Enable Guild Voice States in DEMON startup intents.');
   }
   const incidents = db.prepare("SELECT COUNT(*) AS count FROM security_incidents WHERE guild_id=? AND status='open'").get(guild.id)?.count || 0;
   if (incidents) add(checks, 'high', 'Incidents', incidents + ' open security incident(s) need review.', 'Review /security incidents; close only after investigating each incident.');
