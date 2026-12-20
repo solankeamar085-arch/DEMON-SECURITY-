@@ -13,6 +13,10 @@ function setBounded(map, key, value) {
   map.set(key, value);
 }
 
+export function cooldownElapsed(now, last, cooldownMs) {
+  return last === undefined || now < last || now - last >= cooldownMs;
+}
+
 export function pushWindow(map, key, now, windowMs = WINDOW_MS) {
   const values = (map.get(key) || []).filter(time => {
     const age = now - time;
