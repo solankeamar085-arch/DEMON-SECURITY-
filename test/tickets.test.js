@@ -781,7 +781,7 @@ test('ticket unassign clears only the active assignment for the matching open ti
   assert.equal(svc.assign(other.ticket_id,'guild-b','staff-b','admin'),true);
   assert.equal(svc.unassign(ticket.ticket_id,'guild-a','moderator'),true);
   assert.equal(svc.getById(ticket.ticket_id,'guild-a').assigned_to,null);
-  assert.equal(svc.getById(ticket.ticket_id,'guild-b').assigned_to,'staff-b');
+  assert.equal(svc.getById(other.ticket_id,'guild-b').assigned_to,'staff-b');
   assert.equal(svc.unassign(ticket.ticket_id,'guild-a','moderator'),false);
   assert.equal(svc.assign(ticket.ticket_id,'guild-a','staff-a','admin'),true);
   assert.equal(svc.beginTransition(ticket.ticket_id,'guild-a','open'),true);
