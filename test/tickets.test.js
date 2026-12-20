@@ -730,3 +730,41 @@ test('ticket status is hidden from ordinary members because it exposes configura
   assert.doesNotMatch(reply.content,/Transcript archive|Tickets needing manual permission review/);
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('departed ticket staff are unassigned and claims are cleared',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-departed-staff-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const first=svc.create({guildId:'guild-a',channelId:'channel-1',openerId:'opener'});
+  const second=svc.create({guildId:'guild-a',channelId:'channel-2',openerId:'opener-2'});
+  const otherGuild=svc.create({guildId:'guild-b',channelId:'channel-3',openerId:'opener-3'});
+  svc.assign(first.ticket_id,'guild-a','departed','admin');
+  svc.claim(second.ticket_id,'guild-a','departed');
+  svc.assign(otherGuild.ticket_id,'guild-b','departed','admin');
+  const changed=svc.clearDepartedStaff('guild-a','departed');
+  assert.equal(changed,2);
+  assert.equal(svc.getById(first.ticket_id,'guild-a').assigned_to,null);
+  assert.equal(svc.getById(second.ticket_id,'guild-a').claimed_by,null);
+  assert.equal(svc.getById(otherGuild.ticket_id,'guild-b').assigned_to,'departed');
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('departed ticket participants lose their stored membership and direct access',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-member-departure-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'guild-a',channelId:'ticket-channel',openerId:'opener'});
+  svc.addMember(ticket.ticket_id,'guild-a','departed','staff');
+  let overwriteCleared=false;
+  const channel={guild:{id:'guild-a'},permissionOverwrites:{edit:async(userId,permissions)=>{assert.equal(userId,'departed');assert.deepEqual(permissions,{ViewChannel:null,SendMessages:null,ReadMessageHistory:null});overwriteCleared=true;}}};
+  const member={id:'departed',guild:{id:'guild-a',channels:{fetch:async()=>channel}}};
+  const client={database:db,logger:{warn(){}}};
+  const result=await handleTicketMemberDeparture(member,client);
+  assert.deepEqual(result,{participantsRemoved:1,ownershipCleared:0,permissionFailures:0});
+  assert.equal(overwriteCleared,true);
+  assert.deepEqual(svc.listMembers(ticket.ticket_id,'guild-a'),[]);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
