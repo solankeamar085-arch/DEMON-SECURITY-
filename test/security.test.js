@@ -455,6 +455,46 @@ test('anti-nuke records suspicious actor activity after configured audit thresho
   }
 });
 
+test('anti-nuke ignores duplicate delivery of the same Discord audit log entry ID', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-audit-dedupe-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    const guild = { id: guildId, members: { cache: new Map([[actorId, { id: actorId, roles: { cache: new Map() } }]]) } };
+    registerSecurityListeners(client);
+    const repeated = {
+      id: '90000000000000001',
+      action: AuditLogEvent.ChannelDelete,
+      executorId: actorId,
+      targetId: '60000000000000001'
+    };
+    client.emit(Events.GuildAuditLogEntryCreate, repeated, guild);
+    client.emit(Events.GuildAuditLogEntryCreate, repeated, guild);
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity').length, 0,
+      'a duplicate delivery must not count as a second destructive action');
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      id: '90000000000000002',
+      action: AuditLogEvent.RoleDelete,
+      executorId: actorId,
+      targetId: '70000000000000001'
+    }, guild);
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'suspicious_admin_activity');
+    assert.ok(incident, 'two distinct audit entries should reach the configured threshold');
+    assert.equal(JSON.parse(incident.details_json).actionsInWindow, 2);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('security whitelist entries are guild-scoped and module-specific', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-whitelist-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
