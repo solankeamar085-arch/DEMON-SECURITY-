@@ -1727,7 +1727,7 @@ test('anti-nuke allows a new dangerous-role incident after the role cooldown exp
       changes: [{ key: 'permissions', old: '0', new: String(PermissionsBitField.Flags.Administrator) }]
     };
     client.emit(Events.GuildAuditLogEntryCreate, entry, guild);
-    now += 30_001;
+    now += 30_000;
     client.emit(Events.GuildAuditLogEntryCreate, entry, guild);
     await new Promise(resolve => setImmediate(resolve));
     const incidents = service.listIncidents(guildId, { status: 'all', limit: 20 })
