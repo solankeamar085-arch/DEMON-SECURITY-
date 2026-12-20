@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
 import { sendGuildLog } from './logChannels.js';
 import { createRoleService } from './roles.js';
+import { validateVerificationLogChannel } from './verificationSafety.js';
 
 export function createRulesVerificationService(db) {
   const getRules = guildId => db.prepare('SELECT * FROM rules_panels WHERE guild_id=?').get(guildId) || null;
@@ -80,8 +81,15 @@ export async function handleRulesVerificationButton(i,client) {
     }
     svc.recordVerified(i.guildId,i.user.id);
     await i.editReply('Verification complete. Welcome to the server!');
-    const log=cfg.log_channel_id?await i.guild.channels.fetch(cfg.log_channel_id).catch(()=>null):null;
-    if(log?.isTextBased())await log.send({content:'✅ <@'+i.user.id+'> completed server verification.',allowedMentions:{users:[i.user.id]}}).catch(()=>{});
+    if(cfg.log_channel_id){
+      const logValidation=await validateVerificationLogChannel(i.guild,cfg.log_channel_id);
+      if(logValidation.ok){
+        await logValidation.channel.send({content:'✅ <@'+i.user.id+'> completed server verification.',allowedMentions:{users:[i.user.id]}})
+          .catch(error=>client.logger?.warn?.('Verification log delivery failed',{guildId:i.guildId,error:error.message}));
+      }else{
+        client.logger?.warn?.('Verification log delivery skipped',{guildId:i.guildId,reason:logValidation.reason});
+      }
+    }
     void sendGuildLog(client,i.guildId,'members',{content:'✅ <@'+i.user.id+'> completed verification.',allowedMentions:{users:[i.user.id]}});
   }catch(error){await i.editReply('Could not assign the verification role. Check DEMON role hierarchy and permissions.');}
   return true;
