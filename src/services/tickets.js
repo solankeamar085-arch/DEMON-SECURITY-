@@ -337,3 +337,22 @@ export async function reconcileTicketRecords(guild, client) {
  if(result.unavailable)client.logger?.warn?.('Some ticket channels could not be verified during reconciliation',{guildId,count:result.unavailable});
  return result;
 }
+
+ 
+export function reportPendingTicketTransitions(client) {
+ if(!client?.database)return 0;
+ const rows=client.database.prepare('SELECT guild_id,ticket_id,channel_id,status FROM tickets WHERE transitioning=1 ORDER BY guild_id,ticket_id').all();
+ if(rows.length) {
+  const grouped=new Map();
+  for(const row of rows) {
+   if(!grouped.has(row.guild_id))grouped.set(row.guild_id,[]);
+   grouped.get(row.guild_id).push(row);
+  }
+  for(const [guildId,tickets] of grouped) {
+   client.logger?.warn?.('Ticket transitions persisted across restart and require manual permission review; locks were intentionally retained.',{
+    guildId,tickets:tickets.map(ticket=>({ticketId:ticket.ticket_id,channelId:ticket.channel_id,databaseStatus:ticket.status}))
+   });
+  }
+ }
+ return rows.length;
+}
