@@ -437,6 +437,38 @@ test('anti-spam respects member and channel whitelists without suppressing other
   }
 });
 
+test('anti-everyone and anti-phishing listeners record detections without taking message actions', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-message-detectors-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    service.setModule(guild, 'anti_everyone', true, actor);
+    service.setModule(guild, 'anti_phishing', true, actor);
+    registerSecurityListeners(client);
+    let deleteCalls = 0;
+    const emit = (content, id) => client.emit(Events.MessageCreate, {
+      guild: { id: guild }, guildId: guild,
+      author: { id: actor, bot: false }, member: null,
+      channelId: '60000000000000001', id,
+      content, delete: async () => { deleteCalls += 1; },
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    emit('@everyone please check this update', '80000000000000001');
+    emit('Claim your reward https://discord-gift.com/claim', '80000000000000002');
+    emit('Ordinary link https://example.com', '80000000000000003');
+    const incidents = service.listIncidents(guild, { status: 'all', limit: 20 });
+    assert.equal(incidents.filter(row => row.incident_type === 'mass_ping_attempt').length, 1);
+    assert.equal(incidents.filter(row => row.incident_type === 'suspected_phishing_link').length, 1);
+    assert.equal(deleteCalls, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('trusted channel skips only its selected message detector', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-listener-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
