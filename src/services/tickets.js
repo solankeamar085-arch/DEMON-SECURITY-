@@ -114,15 +114,18 @@ export async function handleTicketMemberDeparture(member, client) {
  const participantTickets=service.listMemberTickets(guildId,userId);
  let permissionFailures=0,participantsRemoved=0;
  for(const ticket of participantTickets){
-  const channel=await member.guild.channels.fetch(ticket.channel_id).catch(error=>{
-   if(error?.code!==10003)permissionFailures++;
-   return null;
-  });
-  if(channel&&channel.guild?.id===guildId){
-   const cleared=await clearTicketParticipantAccess(channel,userId);
-   if(!cleared)permissionFailures++;
+  let channel=null,channelMissing=false;
+  try { channel=await member.guild.channels.fetch(ticket.channel_id); }
+  catch(error) {
+   if(error?.code===10003) channelMissing=true;
+   else { permissionFailures++; continue; }
   }
-  if(service.removeMemberAfterDeparture(ticket.ticket_id,guildId,userId))participantsRemoved++;
+  if(channel) {
+   if(channel.guild?.id!==guildId) { permissionFailures++; continue; }
+   const cleared=await clearTicketParticipantAccess(channel,userId);
+   if(!cleared) { permissionFailures++; continue; }
+  }
+  if((channelMissing||channel)&&service.removeMemberAfterDeparture(ticket.ticket_id,guildId,userId))participantsRemoved++;
  }
  const ownershipCleared=service.clearDepartedStaff(guildId,userId);
  if(permissionFailures)client.logger?.warn?.('Ticket departure cleanup needs permission review',{guildId,userId,permissionFailures});
