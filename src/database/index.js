@@ -340,6 +340,8 @@ export function createDatabase(databasePath) {
     CREATE INDEX IF NOT EXISTS idx_audit_events_guild_created
       ON audit_events(guild_id, created_at DESC);
   `);
+  const ticketSettingColumns = new Set(db.prepare('PRAGMA table_info(ticket_settings)').all().map(column => column.name));
+  if (!ticketSettingColumns.has('max_open_tickets')) db.exec('ALTER TABLE ticket_settings ADD COLUMN max_open_tickets INTEGER NOT NULL DEFAULT 1');
   const ticketColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map(column => column.name));
   if (!ticketColumns.has('assigned_to')) db.exec('ALTER TABLE tickets ADD COLUMN assigned_to TEXT');
   if (!ticketColumns.has('priority')) db.exec("ALTER TABLE tickets ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'");
