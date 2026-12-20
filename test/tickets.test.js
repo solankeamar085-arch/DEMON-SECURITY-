@@ -248,3 +248,39 @@ test('SQLite rejects ticket participant additions after the ticket is closed',()
   assert.deepEqual(svc.listMembers(ticket.ticket_id,'g1'),['u2']);
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
 });
+
+
+test('ticket transition lock blocks participant additions until close/reopen completes',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-transition-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'g1',channelId:'c1',openerId:'u1'});
+  assert.equal(svc.addMember(ticket.ticket_id,'g1','u2','staff'),true);
+  assert.equal(svc.beginTransition(ticket.ticket_id,'g1','open'),true);
+  assert.equal(svc.beginTransition(ticket.ticket_id,'g1','open'),false);
+  assert.equal(svc.addMember(ticket.ticket_id,'g1','u3','staff'),false);
+  assert.equal(svc.removeMember(ticket.ticket_id,'g1','u2'),false);
+  assert.deepEqual(svc.listMembers(ticket.ticket_id,'g1'),['u2']);
+  assert.equal(svc.finishTransition(ticket.ticket_id,'g1','closed','staff','open'),true);
+  assert.equal(svc.getById(ticket.ticket_id,'g1').transitioning,0);
+  assert.equal(svc.beginTransition(ticket.ticket_id,'g1','closed'),true);
+  assert.equal(svc.beginTransition(ticket.ticket_id,'g1','open'),false);
+  assert.equal(svc.finishTransition(ticket.ticket_id,'g1','open','staff','closed'),true);
+  assert.equal(svc.addMember(ticket.ticket_id,'g1','u3','staff'),true);
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('ticket transition lock can be aborted after Discord permission failure',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-transition-abort-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const ticket=svc.create({guildId:'g1',channelId:'c1',openerId:'u1'});
+  assert.equal(svc.beginTransition(ticket.ticket_id,'g1','open'),true);
+  assert.equal(svc.abortTransition(ticket.ticket_id,'g1','open'),true);
+  assert.equal(svc.addMember(ticket.ticket_id,'g1','u2','staff'),true);
+  assert.equal(svc.getById(ticket.ticket_id,'g1').status,'open');
+  assert.equal(svc.getById(ticket.ticket_id,'g1').transitioning,0);
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
