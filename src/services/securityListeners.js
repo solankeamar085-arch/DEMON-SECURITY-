@@ -32,7 +32,7 @@ export function extractWebUrls(content) {
   return (String(content ?? '').match(/(?:https?:\/\/|www\.)[^\s<>]+/gi) || [])
     .map(value => value.replace(/[),.!?;:]+$/g, ''))
     .filter(Boolean)
-    .map(value => /^www\./i.test(value) ? `https://${value}` : value);
+    .map(value => /^www\./i.test(value) ? `https://${value}` : value)
     .filter(isAllowedWebUrl);
 
 export function isSuspiciousPhishingUrl(rawUrl) {
