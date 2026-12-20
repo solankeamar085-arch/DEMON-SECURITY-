@@ -12,10 +12,10 @@ const CATEGORY_MAP = {
   welcome: ['welcome', 'goodbye'],
   utility: ['avatar', 'channelinfo', 'servericon', 'serverinfo', 'userinfo'],
   embeds: ['embed'],
-  tickets: ['ticket']
+  ticket: ['ticket']
 };
 
-const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed', tickets: 'ticket' };
+const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
 
 const ROOT_DESCRIPTIONS = {
   backup: 'Create, list and restore configuration backups.',
@@ -29,7 +29,7 @@ const ROOT_DESCRIPTIONS = {
   welcome: 'Welcome and goodbye message configuration.',
   utility: 'Server, member, avatar and channel information.',
   embeds: 'Create and manage custom embeds.',
-  tickets: 'Ticket system setup and management.'
+  ticket: 'Ticket system setup and management.'
 };
 
 const SUB_COMMAND = 1;
