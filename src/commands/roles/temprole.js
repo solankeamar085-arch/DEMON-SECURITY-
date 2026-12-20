@@ -1,10 +1,12 @@
 import {SlashCommandBuilder,PermissionsBitField} from 'discord.js';
 import {createTemporaryRoleService,scheduleTemporaryRoleExpiry} from '../../services/temporaryRoles.js';
 import {isSelfAssignableRole} from '../../services/rolePanels.js';
+import {buildTemporaryRoleSetupPanel} from '../../services/temporaryRoleSetupPanel.js';
 const manage=PermissionsBitField.Flags.ManageRoles;
 export default {
  category:'roles',
  data:new SlashCommandBuilder().setName('temprole').setDescription('Assign roles that automatically expire.')
+  .addSubcommand(s=>s.setName('setup').setDescription('Open the independent TemporaryRole Control Center.'))
   .addSubcommand(s=>s.setName('add').setDescription('Give a member a role for a limited time.')
    .addUserOption(o=>o.setName('member').setDescription('Member receiving the role').setRequired(true))
    .addRoleOption(o=>o.setName('role').setDescription('Temporary role').setRequired(true))
@@ -19,7 +21,9 @@ export default {
   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Roles permission.',ephemeral:true});
   const bot=await i.guild.members.fetchMe();
   if(!bot.permissions.has(manage))return i.reply({content:'DEMON needs Manage Roles permission.',ephemeral:true});
-  const svc=createTemporaryRoleService(client.database),sub=i.options.getSubcommand();
+  const sub=i.options.getSubcommand();
+  if(sub==='setup')return i.reply(buildTemporaryRoleSetupPanel(i,client));
+  const svc=createTemporaryRoleService(client.database);
   if(sub==='list'){
    const rows=svc.list(i.guildId);
    return i.reply({content:rows.length?rows.map(x=>'<@'+x.user_id+'> • <@&'+x.role_id+'> • expires <t:'+Math.floor(x.expires_at/1000)+':R>').join('\n'):'No active temporary roles.',ephemeral:true,allowedMentions:{parse:[]}});
