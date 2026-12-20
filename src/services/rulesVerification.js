@@ -77,7 +77,10 @@ export async function handleRulesVerificationButton(i,client) {
     await member.roles.add(role,'DEMON server verification');
     if(cfg.unverified_role_id&&cfg.unverified_role_id!==role.id){
       const pending=await i.guild.roles.fetch(cfg.unverified_role_id).catch(()=>null);
-      if(pending&&!pending.managed&&pending.position<bot.roles.highest.position&&!roleService.isRoleProtected(i.guildId,pending.id))await member.roles.remove(pending,'DEMON verification completed');
+      if(pending&&!pending.managed&&pending.position<bot.roles.highest.position&&!roleService.isRoleProtected(i.guildId,pending.id)){
+        try{await member.roles.remove(pending,'DEMON verification completed');}
+        catch(error){client.logger?.warn?.('Unverified role removal failed after successful verification',{guildId:i.guildId,userId:i.user.id,roleId:pending.id,error:error.message});}
+      }
     }
     svc.recordVerified(i.guildId,i.user.id);
     await i.editReply('Verification complete. Welcome to the server!');
