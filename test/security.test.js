@@ -2113,6 +2113,45 @@ test('role permission alerts remain independent from the Anti-Nuke activity cool
   }
 });
 
+test('dangerous role permission cooldown is scoped to the same actor and role pair', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-pair-scope-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const roleA = '60000000000000001';
+    const roleB = '60000000000000002';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    let sequence = 0;
+    const emitGrant = roleId => {
+      sequence += 1;
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        id: String(93000000000000000n + BigInt(sequence)),
+        action: AuditLogEvent.RoleUpdate,
+        executorId: actorId,
+        targetId: roleId,
+        changes: [{ key: 'permissions', old: '0', new: String(PermissionsBitField.Flags.ManageRoles) }]
+      }, { id: guildId });
+    };
+
+    emitGrant(roleA);
+    emitGrant(roleA);
+    emitGrant(roleB);
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'dangerous_role_permission_grant');
+    assert.equal(incidents.length, 2,
+      'same actor-role repeats are suppressed, but a different role gets its own alert');
+    assert.deepEqual(new Set(incidents.map(row => JSON.parse(row.details_json).roleId)), new Set([roleA, roleB]));
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('dangerous role permission cooldown does not hide a different actor on the same role', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-actor-isolation-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
