@@ -1,5 +1,6 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createMemberMessageService, buildMemberMessage } from '../../services/memberMessages.js';
+import { buildMemberMessagePanel } from '../../services/memberMessagePanel.js';
 
 const TYPE = 'welcome';
 const DEFAULT = 'Welcome {user} to **{server}**! You are member #{memberCount}.';
@@ -8,10 +9,7 @@ const PLACEHOLDERS = 'Tokens: {user}, {username}, {server}, {memberCount}, {user
 export default {
   category: 'welcome',
   data: new SlashCommandBuilder().setName('welcome').setDescription('Configure welcome messages.')
-    .addSubcommand(s => s.setName('setup').setDescription('Create or replace welcome settings.')
-      .addChannelOption(o => o.setName('channel').setDescription('Welcome destination').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
-      .addStringOption(o => o.setName('message').setDescription(PLACEHOLDERS).setMaxLength(1000))
-      .addAttachmentOption(o => o.setName('banner').setDescription('Optional separate banner image')))
+    .addSubcommand(s => s.setName('setup').setDescription('Open the Welcome Control Center.'))
     .addSubcommand(s => s.setName('edit').setDescription('Edit message, channel or banner without resetting other settings.')
       .addChannelOption(o => o.setName('channel').setDescription('New destination channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
       .addStringOption(o => o.setName('message').setDescription(PLACEHOLDERS).setMaxLength(1000))
@@ -27,6 +25,8 @@ export default {
     if (!i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
     const service = createMemberMessageService(client.database);
     const sub = i.options.getSubcommand();
+
+    if (sub === 'setup') return i.reply(buildMemberMessagePanel(i, client, 'welcome'));
 
     if (sub === 'setup' || sub === 'edit') {
       const current = service.get(i.guildId, TYPE);
