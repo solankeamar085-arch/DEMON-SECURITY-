@@ -40,7 +40,9 @@ export default {
   if(sub==='claim'){if(!staff)return i.reply({content:'Only support staff can claim tickets.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket is closed.',ephemeral:true});if(!svc.claim(t.ticket_id,i.guildId,i.user.id))return i.reply({content:'Ticket could not be claimed. It may have just been closed.',ephemeral:true});await i.reply({content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});return;}
   if(sub==='assign'){
    if(!staff)return i.reply({content:'Only support staff can assign tickets.',ephemeral:true});
-   const member=i.options.getMember('member',true);
+   const selectedUser=i.options.getUser('member',true);
+   const member=await i.guild.members.fetch(selectedUser.id).catch(()=>null);
+   if(!member)return i.reply({content:'Choose a member who is currently in this server.',ephemeral:true});
    if(member.user.bot)return i.reply({content:'Tickets can only be assigned to human staff members.',ephemeral:true});
    if(!member.permissions.has(manage)&&!(s?.support_role_id&&member.roles.cache.has(s.support_role_id)))return i.reply({content:'Choose a member of the configured support team.',ephemeral:true});
    if(!svc.assign(t.ticket_id,i.guildId,member.id,i.user.id))return i.reply({content:'Could not assign this ticket. It may already be closed.',ephemeral:true});
@@ -83,7 +85,7 @@ export default {
    if(!reopened){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='open')await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).catch(()=>{});return i.reply({content:latest?.status==='open'?'This ticket was already reopened by another action.':'Could not update ticket status. Ticket remains closed.',ephemeral:true});}
    return i.reply({content:'Ticket #'+t.ticket_id+' reopened.'});
   }
-  const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});
+  const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);if(!guildMember)return i.reply({content:'Choose a member who is currently in this server.',ephemeral:true});
   if(sub==='add'){
    try{await i.channel.permissionOverwrites.edit(user.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});}
    catch{return i.reply({content:'Could not grant channel access. Check DEMON permissions; no participant record was saved.',ephemeral:true});}
