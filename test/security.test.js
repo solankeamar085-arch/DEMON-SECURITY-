@@ -558,9 +558,10 @@ test('anti-everyone and anti-phishing listeners record detections without taking
       author: { id: actor, bot: false }, member: null,
       channelId: '60000000000000001', id,
       content, delete: async () => { deleteCalls += 1; },
-      mentions: { users: { size: 0 }, roles: { size: 0 } }
+      mentions: { everyone: content.startsWith('@everyone'), users: { size: 0 }, roles: { size: 0 } }
     });
     emit('@everyone please check this update', '80000000000000001');
+    emit('A message literally says @everyone in its instructions', '80000000000000004');
     emit('Claim your reward https://discord-gift.com/claim', '80000000000000002');
     emit('Ordinary link https://example.com', '80000000000000003');
     const incidents = service.listIncidents(guild, { status: 'all', limit: 20 });
