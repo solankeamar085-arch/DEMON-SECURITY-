@@ -141,3 +141,16 @@ test('member message delivery revalidates channel guild, type and bot permission
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('member message listener delivery catches database configuration lookup failures', async () => {
+  const { sendMemberMessage } = await import('../src/services/memberMessages.js');
+  const warnings = [];
+  const client = {
+    database: { prepare() { throw new Error('database unavailable'); } },
+    logger: { warn: (...args) => warnings.push(args) }
+  };
+  const member = { id: '50000000000000001', guild: { id: '20000000000000001' } };
+  assert.equal(await sendMemberMessage(client, member, 'welcome'), false);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0][0], 'Member message delivery failed');
+});
