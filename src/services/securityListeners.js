@@ -77,6 +77,7 @@ export function registerSecurityListeners(client) {
   const antiAltCooldowns = new Map();
   const raidCooldowns = new Map();
   const auditWindows = new Map();
+  const processedAuditEntries = new Map();
   const nukeCooldowns = new Map();
   const rolePermissionCooldowns = new Map();
   const mentionCooldowns = new Map();
@@ -247,6 +248,11 @@ export function registerSecurityListeners(client) {
     const guildId = guild.id;
     const actorId = entry.executorId;
     const now = Date.now();
+    if (entry.id) {
+      const auditEntryKey = guildId + ':' + entry.id;
+      if (processedAuditEntries.has(auditEntryKey)) return;
+      setBounded(processedAuditEntries, auditEntryKey, now);
+    }
     const actionNames = new Map([
       [AuditLogEvent.ChannelCreate, 'channel_created'],
       [AuditLogEvent.ChannelUpdate, 'channel_updated'],
@@ -368,5 +374,5 @@ export function registerSecurityListeners(client) {
     }
   });
 
-  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns, mentionCooldowns, botJoinCooldowns, webhookCooldowns };
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows, processedAuditEntries, nukeCooldowns, rolePermissionCooldowns, mentionCooldowns, botJoinCooldowns, webhookCooldowns };
 }
