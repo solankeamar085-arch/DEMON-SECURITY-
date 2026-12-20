@@ -1,11 +1,13 @@
 import {SlashCommandBuilder,PermissionsBitField,EmbedBuilder,ChannelType} from 'discord.js';
 import {createAutoModService} from '../../services/automod.js';
+import {buildAutoModSetupPanel} from '../../services/autoModSetupPanel.js';
 const canManage=i=>i.user.id===i.guild.ownerId||i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild);
 const filterChoices=[['Discord invite links','invite_links'],['External links','external_links'],['Mass mentions','mass_mentions'],['Excessive caps','caps'],['Repeated messages','repeated_text']];
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('automod').setDescription('Configure DEMON automatic message filters.')
  .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the AutoMod Control Center.'))
  .addSubcommand(s=>s.setName('status').setDescription('View AutoMod status and filters.'))
  .addSubcommand(s=>s.setName('enable').setDescription('Enable configured AutoMod filters.'))
  .addSubcommand(s=>s.setName('disable').setDescription('Disable AutoMod message filtering.'))
@@ -25,6 +27,7 @@ export default {
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!canManage(i))return i.reply({content:'Server owner or Manage Server permission required.',ephemeral:true});
   const svc=createAutoModService(client.database),sub=i.options.getSubcommand();
+  if(sub==='setup')return i.reply(buildAutoModSetupPanel(i,client));
   if(sub==='status'){
    const settings=svc.getSettings(i.guildId),exemptions=svc.listExemptions(i.guildId);
    const filters=Object.entries(settings.filters).map(([key,value])=>(value?'ON  ':'OFF ')+key.replaceAll('_',' ')).join('\n');
