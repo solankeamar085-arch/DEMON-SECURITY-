@@ -2131,6 +2131,57 @@ test('anti-phishing listener detects suspicious hosts but ignores matching words
 });
 
 
+test('anti-raid join window honors the exact configured boundary and expires older joins', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-window-boundary-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 1_000_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 5, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_raid', true, actorId);
+    registerSecurityListeners(client);
+    let sequence = 0;
+    const emitJoin = () => {
+      sequence += 1;
+      const memberId = '60000000000000' + String(sequence).padStart(3, '0');
+      client.emit(Events.GuildMemberAdd, {
+        id: memberId, guild: { id: guildId },
+        user: { id: memberId, bot: false, createdTimestamp: now - 60_000 }
+      });
+    };
+    emitJoin();
+    now += 5_000;
+    emitJoin();
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'rapid_join_pattern').length, 0,
+    'two joins at the inclusive window boundary remain below threshold');
+
+    now += 1;
+    emitJoin();
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'rapid_join_pattern').length, 0,
+    'the first join expires once it is older than the configured window');
+
+    now += 4_999;
+    emitJoin();
+    const raid = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'rapid_join_pattern');
+    assert.ok(raid, 'three joins within the active window trigger the configured threshold');
+    assert.equal(JSON.parse(raid.details_json).joinsInWindow, 3);
+    assert.equal(JSON.parse(raid.details_json).windowSeconds, 5);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-raid ignores duplicate member-join events when counting a join burst', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-raid-duplicate-join-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
