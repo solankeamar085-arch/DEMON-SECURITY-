@@ -1,5 +1,5 @@
 const TABLES=[
- 'guild_settings','guild_module_settings','staff_grants','whitelist_entries','protected_roles',
+ 'guild_settings','guild_module_settings','staff_grants','whitelist_entries','security_channel_whitelist','protected_roles',
  'role_panels','role_panel_roles','reaction_roles','auto_roles','log_channels',
  'member_messages','ticket_settings','embed_templates','rules_panels','verification_settings',
  'suggestion_settings','starboard_settings','invite_tracking_settings','automod_settings','automod_exemptions','moderation_settings','channel_lockdowns'
@@ -33,11 +33,14 @@ export function createBackupService(db){
   if(!ID.test(String(actorId)))throw new TypeError('Invalid actor ID.');
   const backup=get(guildId,backupId);if(!backup)throw new Error('Backup not found in this server or invalid.');
   const tables=backup.data.tables;
-  for(const table of TABLES){if(!Array.isArray(tables[table]))throw new Error(`Invalid backup table: ${table}`);}
+  for(const table of TABLES){
+   if(!Array.isArray(tables[table]) && !(table==='security_channel_whitelist' && tables[table]===undefined)) throw new Error(`Invalid backup table: ${table}`);
+  }
+  const restoreTables=TABLES.filter(table=>Array.isArray(tables[table]));
   const transaction=db.transaction(()=>{
-   for(const table of [...TABLES].reverse())db.prepare(`DELETE FROM "${table}" WHERE guild_id=?`).run(guildId);
-   for(const table of TABLES){
-    const rows=tables[table]??[];if(!Array.isArray(rows))throw new Error(`Invalid backup table: ${table}`);
+   for(const table of [...restoreTables].reverse())db.prepare(`DELETE FROM "${table}" WHERE guild_id=?`).run(guildId);
+   for(const table of restoreTables){
+    const rows=tables[table];
     for(const row of rows){
      if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('Invalid backup row.');
      if(String(row.guild_id)!==String(guildId))throw new Error('Backup row belongs to a different server.');
