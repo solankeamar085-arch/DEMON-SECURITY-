@@ -50,13 +50,16 @@ export default {
   }
   if(sub==='priority'){
    if(!staff)return i.reply({content:'Only support staff can change priority.',ephemeral:true});
-   const level=i.options.getString('level',true);svc.setPriority(t.ticket_id,i.guildId,level,i.user.id);
+   const level=i.options.getString('level',true);
+   if(!svc.setPriority(t.ticket_id,i.guildId,level,i.user.id))return i.reply({content:'Could not update this ticket priority. The ticket may no longer exist; refresh and try again.',ephemeral:true});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' priority set to '+level+' by <@'+i.user.id+'>.'});
    return i.reply({content:'Ticket priority updated to **'+level.toUpperCase()+'**.'});
   }
   if(sub==='category'){
    if(!staff)return i.reply({content:'Only support staff can change category.',ephemeral:true});
-   const name=i.options.getString('name',true);svc.setCategory(t.ticket_id,i.guildId,name,i.user.id);
+   const name=i.options.getString('name',true);
+   if(!svc.setCategory(t.ticket_id,i.guildId,name,i.user.id))return i.reply({content:'Could not update this ticket category. The ticket may no longer exist; refresh and try again.',ephemeral:true});
+   void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' category set to '+name+' by <@'+i.user.id+'>.'});
    return i.reply({content:'Ticket category set to **'+name+'**.'});
   }
   if(sub==='transcript'){
@@ -81,11 +84,13 @@ export default {
   if(sub==='reopen'){
    if(!staff)return i.reply({content:'Only support staff can reopen tickets.',ephemeral:true});
    if(t.status==='open')return i.reply({content:'Ticket is already open.',ephemeral:true});
+   await i.deferReply({ephemeral:true});
    const affected=[...new Set([t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)])],snapshots=new Map();
-   for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);return i.reply({content:'Could not restore opener/participant access. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}}
+   for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);return i.editReply({content:'Could not restore opener/participant access. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}}
    let reopened=false;try{reopened=svc.setStatus(t.ticket_id,i.guildId,'open',i.user.id,'closed');}catch{}
-   if(!reopened){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='open')for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);return i.reply({content:latest?.status==='open'?'This ticket was already reopened by another action.':'Could not update ticket status. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}
-   return i.reply({content:'Ticket #'+t.ticket_id+' reopened.'});
+   if(!reopened){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='open')for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);return i.editReply({content:latest?.status==='open'?'This ticket was already reopened by another action.':'Could not update ticket status. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}
+   return i.editReply({content:'Ticket #'+t.ticket_id+' reopened.'});
+   void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' reopened by <@'+i.user.id+'>.'});
   }
   const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket access can only be changed while the ticket is open.',ephemeral:true});const guildMember=await i.guild.members.fetch(user.id).catch(()=>null);if(!guildMember)return i.reply({content:'Choose a member who is currently in this server.',ephemeral:true});
   if(sub==='add'){
