@@ -519,7 +519,7 @@ test('security control panel toggles only its selected guild module',async()=>{
   const service=createSecurityService(db);
   const interaction={
     customId:'demon:securitypanel:antinuke:toggle',
-    guildId,guild:{id:guildId,ownerId:actorId,name:'Test Server'},
+    guildId,guild:{id:guildId,ownerId:actorId,name:'Test Server',members:{me:{permissions:{has:()=>true}}}},
     user:{id:actorId},memberPermissions:{has:()=>true},inGuild:()=>true,
     isButton:()=>true,isUserSelectMenu:()=>false,isRoleSelectMenu:()=>false,isChannelSelectMenu:()=>false,isStringSelectMenu:()=>false,isModalSubmit:()=>false,
     update:async()=>{},reply:async payload=>{throw new Error(payload.content);}
@@ -530,6 +530,56 @@ test('security control panel toggles only its selected guild module',async()=>{
     assert.equal(service.isEnabled(guildId,'anti_nuke'),true);
     assert.equal(service.isEnabled('40000000000000001','anti_nuke'),false);
   } finally { db.close(); rmSync(directory,{recursive:true,force:true}); }
+});
+
+test('audit-based security detectors refuse to enable without bot View Audit Log permission', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-audit-permission-gate-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '20000000000000001';
+  const actorId = '50000000000000001';
+  const service = createSecurityService(db);
+  const client = { database: db };
+  let denial = '';
+  const interaction = {
+    customId: 'demon:securitypanel:antinuke:toggle',
+    guildId,
+    guild: { id: guildId, ownerId: actorId, name: 'Test Server', members: { me: { permissions: { has: () => false } } } },
+    user: { id: actorId },
+    memberPermissions: { has: () => true },
+    inGuild: () => true,
+    isButton: () => true,
+    isUserSelectMenu: () => false,
+    isRoleSelectMenu: () => false,
+    isChannelSelectMenu: () => false,
+    isStringSelectMenu: () => false,
+    isModalSubmit: () => false,
+    reply: async payload => { denial = payload.content; },
+    update: async () => { throw new Error('Panel must not update when permission is missing.'); }
+  };
+  try {
+    await handleSecuritySetupPanel(interaction, client);
+    assert.match(denial, /View Audit Log/);
+    assert.equal(service.isEnabled(guildId, 'anti_nuke'), false);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('audit-based security setup panel displays bot audit-log permission status', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-audit-permission-status-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const panel = buildSecuritySetupPanel({
+      guildId: '20000000000000001',
+      guild: { name: 'Test Server', members: { me: { permissions: { has: permission => permission === PermissionsBitField.Flags.ViewAuditLog } } } }
+    }, { database: db }, 'antiwebhook');
+    const fields = panel.embeds[0].data.fields;
+    assert.match(fields.find(field => field.name === 'Bot Audit Log Access').value, /available/);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('security channel whitelist is scoped by guild and detector and supports global message-channel entries', () => {
