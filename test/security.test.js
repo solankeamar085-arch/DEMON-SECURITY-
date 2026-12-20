@@ -1627,6 +1627,46 @@ test('anti-raid whitelist excludes trusted joins from the burst threshold', () =
   }
 });
 
+test('anti-raid role whitelist only trusts roles actually present on the joining member', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-raid-role-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const trustedRoleId = '60000000000000001';
+    service.setRaidConfig(guildId, { threshold: 3, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_raid', true, actorId);
+    service.addWhitelist(guildId, trustedRoleId, 'role', 'anti_raid', actorId);
+    registerSecurityListeners(client);
+
+    const emitJoin = (id, roleIds = []) => client.emit(Events.GuildMemberAdd, {
+      id, guild: { id: guildId },
+      user: { id, bot: false, createdTimestamp: Date.now() - 60_000 },
+      roles: { cache: new Map(roleIds.map(roleId => [roleId, {}])) }
+    });
+
+    emitJoin('70000000000000001', [trustedRoleId]);
+    emitJoin('70000000000000002');
+    emitJoin('70000000000000003');
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'rapid_join_pattern').length, 0);
+
+    // A deleted/removed role ID in the database cannot whitelist a member
+    // whose current role cache no longer contains that role.
+    emitJoin('70000000000000004');
+    const raid = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'rapid_join_pattern');
+    assert.ok(raid);
+    assert.equal(JSON.parse(raid.details_json).joinsInWindow, 3);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-alt records only accounts younger than the configured age threshold', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-antialt-age-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
