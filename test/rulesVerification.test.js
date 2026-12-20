@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRulesVerificationService,buildRulesPanel,buildVerificationPanel} from '../src/services/rulesVerification.js';
+import {createRulesVerificationService,buildRulesPanel,buildVerificationPanel,handleRulesVerificationButton} from '../src/services/rulesVerification.js';
 import verificationCommand from '../src/commands/verification/verification.js';
 import {buildVerificationSetupPanel} from '../src/services/verificationSetupPanel.js';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createDatabase} from '../src/database/index.js';
 
 function fakeDb(){
  const rules=new Map(),verification=new Map(),accepted=new Set(),verified=new Set();
@@ -81,4 +85,45 @@ test('verification setup opens its own panel without slash options',()=>{
  assert.ok(ids.some(id=>id.startsWith('demon:verifysetup:channel:')));
  assert.ok(ids.some(id=>id.startsWith('demon:verifysetup:verified:')));
  assert.ok(ids.some(id=>id.startsWith('demon:verifysetup:publish:')));
+});
+
+test('verification remains successful when optional unverified-role removal fails', async () => {
+ const directory=mkdtempSync(join(tmpdir(),'demon-verify-role-cleanup-'));
+ const db=createDatabase(join(directory,'test.sqlite'));
+ try {
+  const guildId='20000000000000001',userId='30000000000000001',channelId='40000000000000001';
+  const verifiedId='50000000000000001',pendingId='60000000000000001';
+  const svc=createRulesVerificationService(db);
+  svc.saveVerification({guildId,channelId,verifiedRoleId:verifiedId,unverifiedRoleId:pendingId,message:'Verify',actorId:userId});
+  const verified={id:verifiedId,managed:false,position:5};
+  const pending={id:pendingId,managed:false,position:4};
+  const bot={permissions:{has:()=>true},roles:{highest:{position:10}}};
+  const warnings=[];
+  const member={
+   roles:{
+    cache:{has:()=>false},
+    add:async()=>{},
+    remove:async()=>{throw new Error('Missing Manage Roles for pending role');}
+   }
+  };
+  const guild={
+   id:guildId,
+   members:{fetch:async()=>member,fetchMe:async()=>bot},
+   roles:{fetch:async id=>id===verifiedId?verified:id===pendingId?pending:null},
+   channels:{fetch:async()=>null}
+  };
+  const replies=[];
+  const interaction={
+   isButton:()=>true,customId:'demon:verify:complete',inGuild:()=>true,
+   guildId,channelId,user:{id:userId},guild,
+   deferReply:async()=>{},editReply:async value=>replies.push(value)
+  };
+  await handleRulesVerificationButton(interaction,{database:db,logger:{warn:(...args)=>warnings.push(args)}});
+  assert.ok(replies.some(value=>String(value).includes('Verification complete')));
+  assert.equal(svc.isVerified(guildId,userId),true);
+  assert.equal(warnings.length,1);
+  assert.equal(warnings[0][0],'Unverified role removal failed after successful verification');
+ } finally {
+  db.close();rmSync(directory,{recursive:true,force:true});
+ }
 });
