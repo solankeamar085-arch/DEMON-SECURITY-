@@ -154,6 +154,33 @@ test('anti-alt account-age settings are independent from Anti-Raid and persist p
   }
 });
 
+test('independent Anti-Alt account-age setting survives a database restart', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-alt-restart-'));
+  const databasePath = join(directory, 'test.sqlite');
+  const guildId = '20000000000000001';
+  const actorId = '50000000000000001';
+  let db = createDatabase(databasePath);
+  try {
+    const firstService = createSecurityService(db);
+    firstService.setRaidConfig(guildId, { threshold: 14, windowSeconds: 45, minAccountAgeHours: 96 }, actorId);
+    firstService.setAltConfig(guildId, { minAccountAgeHours: 24 }, actorId);
+    firstService.setModule(guildId, 'anti_raid', true, actorId);
+    firstService.setModule(guildId, 'anti_alt', true, actorId);
+    db.close();
+    db = createDatabase(databasePath);
+    const restartedService = createSecurityService(db);
+    assert.deepEqual(restartedService.getRaidConfig(guildId), {
+      threshold: 14, windowSeconds: 45, minAccountAgeHours: 96
+    });
+    assert.deepEqual(restartedService.getAltConfig(guildId), { minAccountAgeHours: 24 });
+    assert.equal(restartedService.isEnabled(guildId, 'anti_raid'), true);
+    assert.equal(restartedService.isEnabled(guildId, 'anti_alt'), true);
+  } finally {
+    if (db.open) db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-alt reads the legacy shared account-age setting before its independent setting is saved', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-alt-legacy-config-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
