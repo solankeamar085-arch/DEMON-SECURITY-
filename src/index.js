@@ -11,7 +11,7 @@ import { registerAutoRoleListener } from './services/autoRoles.js';
 import { registerBasicLogListeners } from './services/logChannels.js';
 import { registerReactionRoleListeners } from './services/reactionRoles.js';
 import { registerMemberMessageListeners } from './services/memberMessages.js';
-import { handleTicketInteraction, handleTicketMemberDeparture } from './services/tickets.js';
+import { handleTicketInteraction, handleTicketMemberDeparture, reportPendingTicketTransitions } from './services/tickets.js';
 import { handleTicketSetupPanel, recoverTicketPanelPublishes } from './services/ticketSetupPanel.js';
 import { handleRulesVerificationButton } from './services/rulesVerification.js';
 import { handlePollButton, resumePolls } from './services/community.js';
@@ -77,6 +77,7 @@ client.once(Events.ClientReady, readyClient => {
   resumeGiveaways(client);
   resumePolls(client);
   recoverTicketPanelPublishes(client).catch(error => logger.error('Ticket panel recovery failed', { error: error.message }));
+  reportPendingTicketTransitions(client);
   initializeInviteTracking(client).catch(error => logger.error('Invite tracking cache initialization failed',{error:error.message}));
   logger.info('DEMON ready', {
     tag: readyClient.user.tag,
