@@ -22,6 +22,7 @@ import { resumeTemporaryRoles, scheduleTemporaryRoleExpiry } from './services/te
 import { createEmbedService, getEmbedSelectResponse } from './services/embeds.js';
 import { handleSetupInteraction } from './commands/setup/setup.js';
 import { handleMemberMessagePanel } from './services/memberMessagePanel.js';
+import { handleEmbedSetupPanel } from './services/embedSetupPanel.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -63,6 +64,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:embedpanel:')) {
+    try { await handleEmbedSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('Embed builder panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Embed builder action failed. Please check the selected template and try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if ((interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:ticketpanel:')) {
     try { await handleTicketSetupPanel(interaction, client); }
     catch (error) {
