@@ -21,7 +21,7 @@ function panelPayload(i, client, notice) {
       { name: 'Transcript archive', value: cfg?.transcript_channel_id ? '<#' + cfg.transcript_channel_id + '>' : 'Not configured', inline: true },
       { name: 'Maximum open tickets per member', value: String(cfg?.max_open_tickets ?? 1), inline: true },
       { name: 'Setup state', value: !cfg ? 'Not configured' : cfg.panel_message_id ? 'Settings saved • panel published' : cfg.panel_channel_id ? 'Settings saved • ready to publish' : 'Panel channel not selected' }
-    ).setFooter({ text: i.guild.name + ' • Manage Channels permission required.' });
+    ).setFooter({ text: i.guild.name + ' • Manage Channels + Manage Roles required for full ticket access.' });
 
   const panelChannel = new ChannelSelectMenuBuilder().setCustomId(PREFIX + 'panel-channel')
     .setPlaceholder('1. Select ticket panel channel').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
