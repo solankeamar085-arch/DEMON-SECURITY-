@@ -53,6 +53,7 @@ export default {
       const role = i.options.getRole('role');
       if (Boolean(user) === Boolean(role)) return i.reply({ content: 'Choose exactly one user or one role.', ephemeral: true });
       if (role?.id === i.guildId) return i.reply({ content: 'The @everyone role cannot be added to the trusted security list.', ephemeral: true });
+      if (sub === 'whitelist-add' && role?.managed) return i.reply({ content: 'Managed integration roles cannot be added to the trusted security list. Choose a normal server role.', ephemeral: true });
       const subjectId = user?.id || role.id;
       const subjectType = user ? 'user' : 'role';
       const moduleKey = i.options.getString('module', true);
