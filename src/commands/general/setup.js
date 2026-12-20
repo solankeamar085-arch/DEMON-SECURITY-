@@ -59,9 +59,12 @@ export default {
         { id: i.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory] },
         { id: bot.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks, PermissionsBitField.Flags.ReadMessageHistory] }
       ];
-      await category.permissionOverwrites.edit(i.guild.roles.everyone, { ViewChannel: false });
-      await category.permissionOverwrites.edit(i.user.id, { ViewChannel: true, ReadMessageHistory: true });
-      await category.permissionOverwrites.edit(bot.id, { ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true });
+      // Replace inherited/stale overwrites so an existing category cannot expose private logs to other roles.
+      await category.permissionOverwrites.set([
+        { id: i.guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
+        { id: i.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory] },
+        { id: bot.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks, PermissionsBitField.Flags.ReadMessageHistory] }
+      ], 'Enforce private DEMON log category access');
       const created = [];
       const reused = [];
       for (const [type, channelName, topic] of LOGS) {
@@ -87,9 +90,12 @@ export default {
         } else {
           reused.push(channelName);
         }
-        await channel.permissionOverwrites.edit(i.guild.roles.everyone, { ViewChannel: false });
-        await channel.permissionOverwrites.edit(i.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true });
-        await channel.permissionOverwrites.edit(bot.id, { ViewChannel: true, SendMessages: true, EmbedLinks: true, ReadMessageHistory: true });
+        // Replace stale role overrides on reused channels to keep the log destination private.
+        await channel.permissionOverwrites.set([
+          { id: i.guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
+          { id: i.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.ReadMessageHistory] },
+          { id: bot.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks, PermissionsBitField.Flags.ReadMessageHistory] }
+        ], 'Enforce private DEMON log channel access');
         service.set(i.guildId, type, channel.id, i.user.id);
       }
       const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Auto Setup Complete')
