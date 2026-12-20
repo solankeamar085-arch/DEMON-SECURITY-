@@ -92,7 +92,7 @@ export function createTicketService(db) {
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
  return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,assign,setPriority,setCategory,addMember,hasMember,listMembers,removeMember,list};
 }
-export function buildTicketPanel(settings,guildName) {
+export async function cleanupTicketChannel(channel,reason) {\n try { await channel.delete(reason); return true; } catch { return false; }\n}\n\nexport function buildTicketPanel(settings,guildName) {
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Support Center').setDescription('Need help? Press Create Ticket below. A private support channel will be created.').setFooter({text:guildName});
  const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:open').setLabel('Create Ticket').setStyle(ButtonStyle.Danger).setEmoji('🎫'));
  return {embeds:[embed],components:[row]};
@@ -145,7 +145,7 @@ async function createTicketChannel(i,client,settings) {
   await channel.delete('Rolling back ticket channel because its database reservation failed').catch(()=>{});
   return reply({content:'The ticket record could not be saved. DEMON removed the unused channel; please try again.'});
  }
- if(!ticket){await channel.delete('Ticket limit reached while this ticket was being created').catch(()=>{});return reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.'});}
+ if(!ticket){const removed=await cleanupTicketChannel(channel,'Ticket limit reached while this ticket was being created');return reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.'+(removed?'': ' DEMON could not remove the extra private channel '+channel.toString()+'; ask an administrator to remove it.')});}
  const controls=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:claim').setLabel('Claim').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('demon:ticket:close').setLabel('Close').setStyle(ButtonStyle.Danger));
  const intro=new EmbedBuilder().setColor(0x9f1239).setTitle('Ticket #'+ticket.ticket_id).setDescription('Hello <@'+i.user.id+'>. Describe your issue and our support team will help you.\n\nOpener: <@'+i.user.id+'>\nStatus: Open').setTimestamp();
  try {
