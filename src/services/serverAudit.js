@@ -111,8 +111,35 @@ export async function runServerAudit(guild, client) {
   }
 
   const rules = getRow(db, 'SELECT channel_id FROM rules_panels WHERE guild_id=?', guild.id);
-  if (rules && !guild.channels.cache.has(rules.channel_id)) add(checks, 'medium', 'Rules', 'The saved rules channel is missing.', 'Open /rules setup and select a valid channel.');
-  else if (rules) add(checks, 'ok', 'Rules', 'Rules destination exists.');
+  if (rules) {
+    const rulesChannel = guild.channels.cache.get(rules.channel_id);
+    if (!rulesChannel) add(checks, 'medium', 'Rules', 'The saved rules channel is missing.', 'Open /rules setup and select a valid channel.');
+    else if (!hasBotPermissions(rulesChannel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'medium', 'Rules', 'DEMON cannot publish the rules panel in its saved channel.', 'Grant View Channel, Send Messages and Embed Links in that channel.');
+    else add(checks, 'ok', 'Rules', 'Rules destination exists and bot access is valid.');
+  }
+
+  const suggestion = getRow(db, 'SELECT channel_id FROM suggestion_settings WHERE guild_id=?', guild.id);
+  if (suggestion) {
+    const channel = guild.channels.cache.get(suggestion.channel_id);
+    if (!channel) add(checks, 'medium', 'Community', 'The suggestion channel is missing.', 'Open /community setup and choose a valid suggestion channel.');
+    else if (!hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'medium', 'Community', 'DEMON cannot publish suggestions in the saved channel.', 'Grant View Channel, Send Messages and Embed Links in that channel.');
+  }
+  const openPolls = getRows(db, "SELECT DISTINCT channel_id FROM community_polls WHERE guild_id=? AND status='open'", guild.id);
+  for (const row of openPolls) {
+    const channel = guild.channels.cache.get(row.channel_id);
+    if (!channel) add(checks, 'medium', 'Community', 'An open poll points to a missing channel.', 'Poll channel ID ' + row.channel_id + ' no longer exists.');
+    else if (!hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'medium', 'Community', 'DEMON cannot access an open poll channel.', 'Review View Channel, Send Messages and Embed Links for DEMON.');
+  }
+  const publishedEmbeds = getRows(db, 'SELECT DISTINCT published_channel_id FROM embed_templates WHERE guild_id=? AND published_channel_id IS NOT NULL', guild.id);
+  for (const row of publishedEmbeds) {
+    const channel = guild.channels.cache.get(row.published_channel_id);
+    if (!channel) add(checks, 'medium', 'Embeds', 'A published embed points to a missing channel.', 'Review the template and publish it to a valid channel.');
+    else if (!hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'medium', 'Embeds', 'DEMON cannot send embeds to a saved publish channel.', 'Grant View Channel, Send Messages and Embed Links.');
+  }
 
   const autoRole = getRow(db, 'SELECT role_id,enabled FROM auto_roles WHERE guild_id=?', guild.id);
   if (autoRole?.enabled && !client.options?.intents?.has?.(GatewayIntentBits.GuildMembers)) {
@@ -125,8 +152,45 @@ export async function runServerAudit(guild, client) {
   if (autoRole?.enabled && !guild.roles.cache.has(autoRole.role_id)) add(checks, 'high', 'Roles', 'The enabled AutoRole points to a deleted role.', 'Open /roles setup and select a valid AutoRole or disable it.');
 
   const rolePanels = getRows(db, 'SELECT panel_id,channel_id FROM role_panels WHERE guild_id=?', guild.id);
-  for (const panel of rolePanels) if (panel.channel_id && !guild.channels.cache.has(panel.channel_id))
-    add(checks, 'medium', 'Roles', 'Role panel ' + panel.panel_id + ' points to a missing channel.', 'Review the role panel using /roles rolepanel list.');
+  for (const panel of rolePanels) {
+    const channel = panel.channel_id ? guild.channels.cache.get(panel.channel_id) : null;
+    if (panel.channel_id && !channel) add(checks, 'medium', 'Roles', 'Role panel ' + panel.panel_id + ' points to a missing channel.', 'Review the role panel using /roles rolepanel list.');
+    else if (channel && !hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'medium', 'Roles', 'DEMON cannot publish or update role panel ' + panel.panel_id + '.', 'Grant View Channel, Send Messages and Embed Links in its channel.');
+    const roleRows = db.prepare('SELECT role_id FROM role_panel_roles WHERE guild_id=? AND panel_id=?').all(guild.id, panel.panel_id);
+    for (const row of roleRows) {
+      const role = guild.roles.cache.get(row.role_id);
+      if (!role) add(checks, 'medium', 'Roles', 'A role panel option points to a missing role.', 'Panel ' + panel.panel_id + ' has stale role ID ' + row.role_id + '.');
+      else if (botMember && role.position >= botMember.roles.highest.position) add(checks, 'high', 'Roles', 'A role panel option is at or above DEMON’s highest role.', 'Move that self-assignable role below DEMON or remove it from the panel.');
+    }
+  }
+
+  const reactionRoles = getRows(db, 'SELECT channel_id,role_id FROM reaction_roles WHERE guild_id=?', guild.id);
+  if (reactionRoles.length && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles))
+    add(checks, 'high', 'Roles', 'DEMON lacks Manage Roles for reaction roles.', 'Reaction-role assignments cannot be applied.', 'Grant Manage Roles and keep target roles below DEMON.');
+  for (const mapping of reactionRoles) {
+    const channel = guild.channels.cache.get(mapping.channel_id);
+    const role = guild.roles.cache.get(mapping.role_id);
+    if (!channel) add(checks, 'medium', 'Roles', 'A reaction-role mapping points to a missing channel.', 'Review /roles reactionrole list.');
+    else if (!hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory]))
+      add(checks, 'medium', 'Roles', 'DEMON cannot read the reaction-role source channel.', 'Grant View Channel and Read Message History.');
+    if (!role) add(checks, 'medium', 'Roles', 'A reaction-role mapping points to a missing role.', 'Review /roles reactionrole list.');
+    else if (botMember && role.position >= botMember.roles.highest.position) add(checks, 'high', 'Roles', 'A reaction-role target is at or above DEMON’s highest role.', 'Move the role below DEMON or remove the mapping.');
+  }
+
+  const starboard = getRow(db, 'SELECT channel_id,enabled FROM starboard_settings WHERE guild_id=?', guild.id);
+  if (starboard?.enabled) {
+    const channel = guild.channels.cache.get(starboard.channel_id);
+    if (!channel) add(checks, 'medium', 'Community', 'The starboard destination is missing.', 'Open /starboard setup and select a valid channel.');
+    else if (!hasBotPermissions(channel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
+      add(checks, 'medium', 'Community', 'DEMON cannot publish starboard messages.', 'Grant View Channel, Send Messages and Embed Links in the destination.');
+    if (!client.options?.intents?.has?.(GatewayIntentBits.GuildMessageReactions))
+      add(checks, 'high', 'Intents', 'Message Reactions intent is required for Starboard.', 'Enable Guild Message Reactions in DEMON startup intents.');
+    if (!client.options?.intents?.has?.(GatewayIntentBits.MessageContent))
+      add(checks, 'high', 'Intents', 'Message Content intent is required for Starboard previews.', 'Enable Message Content Intent in the Discord Developer Portal and DEMON startup intents.');
+  }
+  if (reactionRoles.length && !client.options?.intents?.has?.(GatewayIntentBits.GuildMessageReactions))
+    add(checks, 'high', 'Intents', 'Message Reactions intent is required for reaction roles.', 'Enable Guild Message Reactions in DEMON startup intents.');
 
   const autoMod = getRow(db, 'SELECT enabled FROM automod_settings WHERE guild_id=?', guild.id);
   if (enabledModules.some(key => ['anti_nuke','anti_webhook'].includes(key)) && botMember &&
