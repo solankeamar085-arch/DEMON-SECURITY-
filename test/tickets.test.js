@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -223,4 +223,15 @@ test('ticket bot requires Manage Channels and Manage Roles server permissions',(
  assert.equal(hasTicketBotPermissions({permissions:channelsOnly}),false);
  assert.equal(hasTicketBotPermissions({permissions:rolesOnly}),false);
  assert.equal(hasTicketBotPermissions(null),false);
+});
+
+test('ticket staff access matches private-channel support role or Administrator access',()=>{
+ const manageOnly={memberPermissions:new PermissionsBitField([PermissionsBitField.Flags.ManageChannels])};
+ const admin={memberPermissions:new PermissionsBitField([PermissionsBitField.Flags.Administrator])};
+ const support={member:{roles:{cache:new Map([['support-role',{}]])}},memberPermissions:new PermissionsBitField([])};
+ const ordinary={memberPermissions:new PermissionsBitField([]),member:{roles:{cache:new Map()}}};
+ assert.equal(isTicketStaff(manageOnly,'support-role'),false);
+ assert.equal(isTicketStaff(admin,'support-role'),true);
+ assert.equal(isTicketStaff(support,'support-role'),true);
+ assert.equal(isTicketStaff(ordinary,'support-role'),false);
 });
