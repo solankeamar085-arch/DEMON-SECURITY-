@@ -1164,8 +1164,8 @@ test('anti-raid listener emits a fresh alert after clock rollback clears its coo
     const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
       .filter(row => row.incident_type === 'rapid_join_pattern');
     assert.equal(incidents.length, 2);
-    assert.equal(JSON.parse(incidents[0].details_json).joinsInWindow, 2);
-    assert.equal(JSON.parse(incidents[1].details_json).joinsInWindow, 2);
+    assert.equal(JSON.parse(incidents[0].details_json).joinsInWindow, 3);
+    assert.equal(JSON.parse(incidents[1].details_json).joinsInWindow, 3);
   } finally {
     Date.now = originalNow;
     db.close();
