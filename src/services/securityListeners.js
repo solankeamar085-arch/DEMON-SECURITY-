@@ -127,8 +127,8 @@ export function registerSecurityListeners(client) {
       entries.push({ joinedAt: now, accountAgeHours });
       setBounded(joinWindows, guildId, entries);
       const count = entries.length;
-      const lastAlert = raidCooldowns.get(guildId) || 0;
-      if (count >= raidConfig.threshold && now - lastAlert >= 60_000) {
+      const lastAlert = raidCooldowns.get(guildId);
+      if (count >= raidConfig.threshold && cooldownElapsed(now, lastAlert, 60_000)) {
         setBounded(raidCooldowns, guildId, now);
         const recentNewAccounts = entries.filter(item => item.accountAgeHours < raidConfig.minAccountAgeHours).length;
         recordIncident({
@@ -190,8 +190,8 @@ export function registerSecurityListeners(client) {
       const auditEntries = pushAuditWindow(auditWindows, key, now, actionName, entry.targetId, config.windowSeconds * 1000);
       const count = auditEntries.length;
       const cooldownKey = key;
-      const lastAlert = nukeCooldowns.get(cooldownKey) || 0;
-      if (count >= config.threshold && now - lastAlert >= 60_000) {
+      const lastAlert = nukeCooldowns.get(cooldownKey);
+      if (count >= config.threshold && cooldownElapsed(now, lastAlert, 60_000)) {
         setBounded(nukeCooldowns, cooldownKey, now);
         recordIncident({
           guildId,
@@ -230,8 +230,8 @@ export function registerSecurityListeners(client) {
           if (dangerous.length) {
             const roleId = entry.targetId || 'unknown';
             const key = guildId + ':' + roleId;
-            const lastAlert = rolePermissionCooldowns.get(key) || 0;
-            if (now - lastAlert >= 30_000) {
+            const lastAlert = rolePermissionCooldowns.get(key);
+            if (cooldownElapsed(now, lastAlert, 30_000)) {
               setBounded(rolePermissionCooldowns, key, now);
               recordIncident({
                 guildId,
