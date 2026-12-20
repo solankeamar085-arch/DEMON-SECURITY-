@@ -207,3 +207,73 @@ export async function handleTicketSetupPanel(i, client) {
     }
   }
 }
+
+// Recover interrupted panel publishes after a process restart. Never send a new
+// panel during recovery: adopt an existing bot-authored panel when it can be
+// found, otherwise release the stale lock only after the channel was checked.
+export async function recoverTicketPanelPublishes(client) {
+  const pending = client.database.prepare(
+    'SELECT guild_id, panel_channel_id, panel_message_id FROM ticket_settings WHERE panel_publishing=1'
+  ).all();
+  const results = { recovered: 0, released: 0, deferred: 0 };
+  for (const row of pending) {
+    const service = createTicketService(client.database);
+    try {
+      const guild = client.guilds.cache.get(row.guild_id) || await client.guilds.fetch(row.guild_id);
+      const channel = await guild.channels.fetch(row.panel_channel_id);
+      if (!channel || channel.guild?.id !== row.guild_id || !channel.messages) {
+        results.deferred++;
+        continue;
+      }
+
+      let saved = null;
+      if (row.panel_message_id) {
+        saved = await channel.messages.fetch(row.panel_message_id).catch(error => {
+          if (error?.code === 10008) return null;
+          throw error;
+        });
+      }
+
+      if (!saved) {
+        const recent = await channel.messages.fetch({ limit: 50 });
+        const matches = [...recent.values()].filter(message =>
+          message.author?.id === client.user.id &&
+          message.components?.some(actionRow =>
+            actionRow.components?.some(component => component.customId === 'demon:ticket:open')
+          )
+        ).sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+        if (matches.length) {
+          saved = matches[0];
+          if (matches.length > 1) {
+            client.logger?.warn?.('Multiple DEMON ticket panels found during recovery; newest panel reference adopted.', {
+              guildId: row.guild_id, channelId: row.panel_channel_id, count: matches.length
+            });
+          }
+        }
+      }
+
+      const ok = service.setPanelMessage(row.guild_id, saved?.id ?? null, 'system-recovery');
+      if (ok) {
+        if (saved) results.recovered++;
+        else results.released++;
+      } else {
+        results.deferred++;
+      }
+    } catch (error) {
+      if (error?.code === 10003) {
+        // The configured channel no longer exists, so no panel can be active there.
+        const ok = service.setPanelMessage(row.guild_id, null, 'system-recovery');
+        if (ok) results.released++;
+        else results.deferred++;
+      } else {
+        results.deferred++;
+        client.logger?.warn?.('Ticket panel publish recovery deferred; lock retained because Discord state could not be verified.', {
+          guildId: row.guild_id, error: error?.message || String(error)
+        });
+      }
+    }
+  }
+  client.logger?.info?.('Ticket panel recovery completed', results);
+  return results;
+}
+
