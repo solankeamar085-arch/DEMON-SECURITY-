@@ -23,7 +23,7 @@ export const SETUP_CATEGORIES = [
   ['anti_mass_mention','Anti-Mass Mention','Detect messages with many user or role mentions.','/security module · incidents · whitelist-add'],
   ['anti_everyone','Anti-Everyone/Here','Detect @everyone and @here message attempts.','/security module · incidents · whitelist-add'],
   ['anti_alt','Anti-Alt','Flag accounts younger than the configured account-age threshold.','/security module · incidents · whitelist-add'],
-  ['tickets','Tickets','Ticket panel, support role, categories and transcripts.','/tickets setup · status · list · claim · close · reopen · transcript'],
+  ['tickets','Tickets','Ticket panel, support role, categories and transcripts.','/ticket setup · status · list · claim · close · reopen · transcript'],
   ['verification','Verification','Verified/unverified roles and verification panel.','/verification setup · status · enable · disable'],
   ['moderation','Moderation','Ban, kick, timeout, warn, purge and case history.','/moderation ban · kick · timeout · warn · purge · warnings · modlog'],
   ['automod','AutoMod','Configure Discord AutoMod rules and exemptions.','/moderation automod status · enable · disable · filter · exempt-add · exempt-remove'],
