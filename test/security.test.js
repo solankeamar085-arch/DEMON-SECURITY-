@@ -466,3 +466,31 @@ test('delegated HIGH role can open security panel while support role cannot', as
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test('security listener contains incident database failures without throwing from the event handler',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-security-db-failure-'));
+ const realDb=createDatabase(join(dir,'test.sqlite'));
+ const errors=[];
+ const guildId='20000000000000001',actorId='50000000000000001';
+ const wrappedDb={
+  prepare(sql){
+   if(sql.startsWith('INSERT INTO security_incidents'))return {run(){throw new Error('database write unavailable');}};
+   return realDb.prepare(sql);
+  }
+ };
+ const client=new EventEmitter();
+ client.database=wrappedDb;
+ client.logger={error(message,meta){errors.push({message,meta});}};
+ try{
+  createSecurityService(realDb).setModule(guildId,'anti_everyone',true,actorId);
+  registerSecurityListeners(client);
+  assert.doesNotThrow(()=>client.emit(Events.MessageCreate,{
+   guild:{id:guildId},guildId,author:{id:actorId,bot:false},
+   member:null,channelId:'60000000000000001',id:'70000000000000001',
+   content:'@everyone please read',mentions:{users:new Map(),roles:new Map()}
+  }));
+  assert.equal(errors.length,1);
+  assert.match(errors[0].message,/Security incident could not be stored/);
+ }finally{realDb.close();rmSync(dir,{recursive:true,force:true});}
+});
