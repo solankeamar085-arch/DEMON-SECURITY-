@@ -41,3 +41,26 @@ export async function validateVerificationSetup(guild, cfg, db) {
   }
   return { ok: true, channel, verified, unverified: unverified || null, bot };
 }
+
+
+export async function validateVerificationLogChannel(guild, channelId) {
+  if (!channelId) return { ok: true, channel: null };
+  let channel, bot;
+  try {
+    [channel, bot] = await Promise.all([
+      guild.channels.fetch(channelId),
+      guild.members.fetchMe()
+    ]);
+  } catch {
+    return { ok: false, reason: 'DEMON could not access the configured verification log channel.' };
+  }
+  if (!channel || channel.guild?.id !== guild.id ||
+      ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) {
+    return { ok: false, reason: 'Choose a text or announcement log channel from this server.' };
+  }
+  const required = [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages];
+  if (!channel.permissionsFor(bot)?.has(required)) {
+    return { ok: false, reason: 'DEMON needs View Channel and Send Messages in the verification log channel.' };
+  }
+  return { ok: true, channel };
+}
