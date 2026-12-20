@@ -31,7 +31,7 @@ export const SETUP_CATEGORIES = [
   ['community','Community','Suggestions, polls, giveaways, invite tracking and starboard.','/community · /giveaway · /invites · /starboard'],
   ['embeds','Embeds','Reusable embeds, fields, images, URL buttons and dropdowns.','/embeds setup · create · edit · preview · publish · list · delete'],
   ['logs','Logs','Security, moderation, member, message, role, channel, voice and ticket logs.','/logs setup · set · status · /setup start · /setup status'],
-  ['backup','Backup','Create, list, restore and delete configuration snapshots.','/backup create · list · restore · delete'],
+  ['backup','Backup','Create, list, restore and delete configuration snapshots.','/backup setup · create · list · restore · delete'],
   ['rules','Rules','Configure, publish and review server rules acceptance.','/rules setup · status · publish'],
   ['utility','Utility','Server, member, role, channel and avatar information.','/utility avatar · userinfo · serverinfo · servericon · channelinfo'],
   ['general','General','Bot information, help, ping and server setup status.','/general botinfo · help · ping']
