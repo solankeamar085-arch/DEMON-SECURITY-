@@ -92,7 +92,11 @@ export function createTicketService(db) {
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
  return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,assign,setPriority,setCategory,addMember,hasMember,listMembers,removeMember,list};
 }
-export async function cleanupTicketChannel(channel,reason) {\n try { await channel.delete(reason); return true; } catch { return false; }\n}\n\nexport function buildTicketPanel(settings,guildName) {
+export async function cleanupTicketChannel(channel,reason) {
+ try { await channel.delete(reason); return true; } catch { return false; }
+}
+
+export function buildTicketPanel(settings,guildName) {
  const embed=new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Support Center').setDescription('Need help? Press Create Ticket below. A private support channel will be created.').setFooter({text:guildName});
  const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:open').setLabel('Create Ticket').setStyle(ButtonStyle.Danger).setEmoji('🎫'));
  return {embeds:[embed],components:[row]};
