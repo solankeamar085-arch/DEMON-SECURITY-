@@ -66,7 +66,7 @@ test('phishing URL detector evaluates hostnames and avoids matching URL paths', 
   assert.equal(isSuspiciousPhishingUrl('https://discord-gift.com/claim'), true);
   assert.equal(isSuspiciousPhishingUrl('https://sub.discord.gift/claim'), true);
   assert.equal(isSuspiciousPhishingUrl('https://nitro-claim.example/claim'), true);
-  assert.equal(isSuspiciousPhishingUrl('https://steamcommunity.com/login'), true);
+  assert.equal(isSuspiciousPhishingUrl('https://steamcommunity.com/login'), false);
   assert.equal(isSuspiciousPhishingUrl('https://free-nitro.example/redeem'), true);
   assert.equal(isSuspiciousPhishingUrl('https://example.com/discord-gift/claim'), false);
   assert.equal(isSuspiciousPhishingUrl('https://example.com/?next=nitro-claim'), false);
@@ -1533,7 +1533,7 @@ test('anti-phishing listener detects suspicious hosts but ignores matching words
     emit('Normal host https://steamcommunity.com/login', '80000000000000014');
     const incidents = service.listIncidents(guild, { status: 'all', limit: 20 })
       .filter(row => row.incident_type === 'suspected_phishing_link');
-    assert.equal(incidents.length, 2, 'configured suspicious host patterns should be detected');
+    assert.equal(incidents.length, 1, 'only the configured suspicious hostname should be detected');
     assert.ok(incidents.every(row => row.actor_id === actor));
     assert.ok(incidents.every(row => JSON.parse(row.details_json).channelId === '60000000000000001'));
   } finally {
