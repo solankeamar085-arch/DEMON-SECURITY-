@@ -1,7 +1,8 @@
 import {SlashCommandBuilder,PermissionsBitField,EmbedBuilder,ChannelType} from 'discord.js';
 import {createAutoModService} from '../../services/automod.js';
 import {buildAutoModSetupPanel} from '../../services/autoModSetupPanel.js';
-const canManage=i=>i.user.id===i.guild.ownerId||i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild);
+import {hasGuildPermission} from '../../services/access.js';
+const canManage=(i,client)=>hasGuildPermission(i.member,PermissionsBitField.Flags.ManageGuild,client.database);
 const filterChoices=[['Discord invite links','invite_links'],['External links','external_links'],['Mass mentions','mass_mentions'],['Excessive caps','caps'],['Repeated messages','repeated_text']];
 export default {
  category:'moderation',
@@ -25,7 +26,7 @@ export default {
  .addSubcommand(s=>s.setName('channel-exempt-list').setDescription('List channels exempt from AutoMod.')),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
-  if(!canManage(i))return i.reply({content:'Server owner or Manage Server permission required.',ephemeral:true});
+  if(!canManage(i,client))return i.reply({content:'Server owner or Manage Server permission required.',ephemeral:true});
   const svc=createAutoModService(client.database),sub=i.options.getSubcommand();
   if(sub==='setup')return i.reply(buildAutoModSetupPanel(i,client));
   if(sub==='status'){
