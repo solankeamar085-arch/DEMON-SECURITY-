@@ -19,6 +19,7 @@ import { registerStarboardListeners } from './services/starboard.js';
 import { registerInviteTracking, initializeInviteTracking } from './services/inviteTracking.js';
 import { resumeTemporaryRoles, scheduleTemporaryRoleExpiry } from './services/temporaryRoles.js';
 import { createEmbedService, getEmbedSelectResponse } from './services/embeds.js';
+import { handleSetupInteraction } from './commands/setup/setup.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -60,6 +61,16 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:setup:')) {
+    try { await handleSetupInteraction(interaction, client); }
+    catch (error) {
+      logger.error('Setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'Setup action failed. Please try again.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith('demon:embed:select:')) {
     try {
       const [, , , guildId, rawTemplateId] = interaction.customId.split(':');
