@@ -147,8 +147,8 @@ async function createTicketChannel(i,client,settings) {
  try {
   ticket=service.createIfBelowLimit({guildId:i.guildId,channelId:channel.id,openerId:i.user.id},maxOpen);
  } catch(error) {
-  await channel.delete('Rolling back ticket channel because its database reservation failed').catch(()=>{});
-  return reply({content:'The ticket record could not be saved. DEMON removed the unused channel; please try again.'});
+  const removed=await cleanupTicketChannel(channel,'Rolling back ticket channel because its database reservation failed');
+  return reply({content:'The ticket record could not be saved. '+(removed?'DEMON removed the unused channel.':'DEMON could not remove the unused private channel '+channel.toString()+'; ask an administrator to remove it.')+' Please try again.'});
  }
  if(!ticket){const removed=await cleanupTicketChannel(channel,'Ticket limit reached while this ticket was being created');return reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.'+(removed?'': ' DEMON could not remove the extra private channel '+channel.toString()+'; ask an administrator to remove it.')});}
  const controls=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:claim').setLabel('Claim').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('demon:ticket:close').setLabel('Close').setStyle(ButtonStyle.Danger));
@@ -157,8 +157,8 @@ async function createTicketChannel(i,client,settings) {
   await channel.send({content:(supportRole?'<@&'+supportRole.id+'> ':'')+'<@'+i.user.id+'>',embeds:[intro],components:[controls],allowedMentions:{users:[i.user.id],roles:supportRole?[supportRole.id]:[]}});
  } catch(error) {
   service.setStatus(ticket.ticket_id,i.guildId,'closed','system','open');
-  await channel.delete('Ticket setup message could not be delivered; rolling back ticket creation').catch(()=>{});
-  return reply({content:'The ticket channel was created, but DEMON could not post its setup message. The ticket was rolled back. Check Send Messages and Embed Links permissions in the ticket category.'});
+  const removed=await cleanupTicketChannel(channel,'Ticket setup message could not be delivered; rolling back ticket creation');
+  return reply({content:'The ticket channel was created, but DEMON could not post its setup message. The ticket record was rolled back. '+(removed?'The unused channel was removed.':'DEMON could not remove the unused private channel '+channel.toString()+'; ask an administrator to remove it.')+' Check Send Messages and Embed Links permissions in the ticket category.'});
  }
  await reply({content:'Your ticket is ready: '+channel});
  void sendGuildLog(client,i.guildId,'tickets',{content:'🎫 Ticket #'+ticket.ticket_id+' opened by <@'+i.user.id+'> in '+channel+'.'});
