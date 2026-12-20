@@ -8,9 +8,17 @@ export function hasTicketSupportRole(interaction, roleId) {
   return Array.isArray(roles) && roles.includes(roleId);
 }
 
-export function isPrivateTranscriptArchive(channel, guildId, everyoneRoleId) {
-  const overwrite = channel?.permissionOverwrites?.cache?.get(everyoneRoleId);
-  return channel?.guild?.id === guildId && Boolean(overwrite?.deny?.has(PermissionsBitField.Flags.ViewChannel));
+export function isPrivateTranscriptArchive(channel, guildId, everyoneRoleId, allowedRoleIds = [], allowedMemberIds = []) {
+  const overwrites = channel?.permissionOverwrites?.cache;
+  const everyone = overwrites?.get(everyoneRoleId);
+  if (channel?.guild?.id !== guildId || !everyone?.deny?.has(PermissionsBitField.Flags.ViewChannel)) return false;
+  for (const [id, overwrite] of overwrites) {
+    if (!overwrite.allow?.has(PermissionsBitField.Flags.ViewChannel)) continue;
+    if (overwrite.type === 0 && !allowedRoleIds.includes(id)) return false;
+    if (overwrite.type === 1 && !allowedMemberIds.includes(id)) return false;
+    if (overwrite.type !== 0 && overwrite.type !== 1) return false;
+  }
+  return true;
 }
 
 export async function clearTicketParticipantAccess(channel, userId) {
@@ -92,8 +100,8 @@ export async function archiveTicketTranscript(guild,settings,ticket,sourceChanne
  if(!archiveId)return {ok:false,reason:'Transcript archive is not configured.'};
  const archive=await guild.channels.fetch(archiveId).catch(()=>null);
  if(!archive||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(archive.type))return {ok:false,reason:'Transcript archive channel is unavailable.'};
- if(!isPrivateTranscriptArchive(archive,guild.id,guild.roles.everyone.id))return {ok:false,reason:'Transcript archive must deny View Channel to @everyone. Choose a private archive channel before exporting transcripts.'};
  const bot=await guild.members.fetchMe();
+ if(!isPrivateTranscriptArchive(archive,guild.id,guild.roles.everyone.id,settings.support_role_id?[settings.support_role_id]:[],[bot.id]))return {ok:false,reason:'Transcript archive must deny @everyone and grant View Channel only to the configured support role and DEMON. Review archive channel overwrites before exporting transcripts.'};
  const required=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles];
  if(!archive.permissionsFor(bot)?.has(required))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Attach Files in the transcript archive.'};
  try {
