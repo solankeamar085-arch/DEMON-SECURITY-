@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createEmbedService, buildCustomEmbed, buildEmbedComponents, parseFields, parseSelectOptions } from '../../services/embeds.js';
 import { buildEmbedSetupPanel } from '../../services/embedSetupPanel.js';
+import { hasGuildPermission } from '../../services/access.js';
 const manage=PermissionsBitField.Flags.ManageMessages;
 function attachmentUrl(i,key){const a=i.options.getAttachment(key);if(!a)return undefined;if(!/^https:\/\//i.test(a.url)||!/^image\//i.test(a.contentType||''))throw new TypeError('Upload a valid image attachment.');if(a.size>8*1024*1024)throw new TypeError('Image must be 8 MB or smaller.');return a.url;}
 export default {
@@ -54,7 +55,7 @@ export default {
    .addIntegerOption(o=>o.setName('id').setDescription('Template ID').setRequired(true).setMinValue(1))),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
-  if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Messages permission.',ephemeral:true});
+  if(!hasGuildPermission(i.member,manage,client.database))return i.reply({content:'You need Manage Messages permission.',ephemeral:true});
   const svc=createEmbedService(client.database),sub=i.options.getSubcommand();
   if(sub==='setup')return i.reply(buildEmbedSetupPanel(i,client));
   if(sub==='create'){
