@@ -173,7 +173,7 @@ export async function handleSecuritySetupPanel(i, client) {
   }
   if (i.isStringSelectMenu() && action === 'remove-whitelist') {
     const [subjectType, subjectId, moduleKey] = i.values[0].split(':');
-    if (!['user', 'role', 'channel'].includes(subjectType) || !/^\\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
+    if (!['user', 'role', 'channel'].includes(subjectType) || !/^\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
       return i.reply({ content: 'That trusted-list entry is invalid or no longer available.', ephemeral: true });
     }
     const removed = subjectType === 'channel'
@@ -205,7 +205,7 @@ export async function handleSecuritySetupPanel(i, client) {
   if (action === 'incidents') {
     const rows = service.listIncidents(i.guildId, { status: 'all', limit: 10 });
     const description = rows.length
-      ? rows.map(row => '**#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.status.toUpperCase() + '**\\n' + row.incident_type + (row.actor_id ? ' • <@' + row.actor_id + '>' : '')).join('\\n\\n').slice(0, 3900)
+      ? rows.map(row => '**#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.status.toUpperCase() + '**\n' + row.incident_type + (row.actor_id ? ' • <@' + row.actor_id + '>' : '')).join('\n\n').slice(0, 3900)
       : 'No recent incidents.';
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Recent Security Incidents').setDescription(description).setFooter({ text: 'Incident review only • No automatic punishment.' });
     return i.reply({ embeds: [embed], ephemeral: true, allowedMentions: { parse: [] } });
