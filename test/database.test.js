@@ -22,6 +22,9 @@ test('database creates isolated guild settings and audit tables', () => {
   assert.ok(tables.includes('log_channels'));
   assert.ok(tables.includes('reaction_roles'));
   assert.ok(tables.includes('member_messages'));
+  const giveawayColumns = db.prepare('PRAGMA table_info(giveaways)').all().map(row => row.name);
+  assert.ok(giveawayColumns.includes('result_message_updated'));
+  assert.ok(giveawayColumns.includes('result_announcement_sent'));
   db.close();
   rmSync(directory, { recursive: true, force: true });
 });
