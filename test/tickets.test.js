@@ -240,7 +240,7 @@ test('ticket transcript handles missing author and attachment metadata safely',a
  let fetched=false;
  const channel={messages:{fetch:async()=>{if(fetched)return new Map();fetched=true;return new Map([['m1',message]]);}}};
  const transcript=await buildTicketTranscript(channel);
- assert.match(transcript,/Unknown user \(unknown\): Hello/);
+ assert.ok(transcript.includes('Unknown user (unknown): Hello'));
 });
 
 test('ticket claim is exclusive and cannot be overwritten by another staff member',()=>{
