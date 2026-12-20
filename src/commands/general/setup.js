@@ -81,8 +81,6 @@ export default {
             reason: 'DEMON initial private log setup'
           });
           created.push(channelName);
-        } else {
-          reused.push(channelName);
         }
         // Never rewrite permissions on an existing channel. Reuse only a destination
         // that is already private to @everyone; otherwise create a new private channel.
@@ -101,6 +99,8 @@ export default {
             reason: 'DEMON initial private log setup'
           });
           created.push(channelName);
+        } else if (!created.includes(channelName)) {
+          reused.push(channelName);
         }
         if (!channel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks])) {
           throw new Error('DEMON lacks access to the log destination ' + channelName);
