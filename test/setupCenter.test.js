@@ -126,3 +126,42 @@ test('role setup assigns a safe automatic member role and exposes valid action r
     rmSync(directory,{recursive:true,force:true});
   }
 });
+
+test('delegated support staff can open tickets but cannot open security configuration', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-delegated-setup-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '30000000000000001';
+  const ownerId = '20000000000000001';
+  const staffId = '20000000000000002';
+  const staffRoleId = '40000000000000001';
+  const roleService = createRoleService(db);
+  roleService.grantStaff({ guildId, subjectId: staffRoleId, grantType: 'role', level: 'support', actorId: ownerId });
+  const client = { database: db };
+  let updated = false;
+  let denied = false;
+  const makeInteraction = category => ({
+    customId: 'demon:setup:category',
+    values: [category],
+    user: { id: staffId },
+    guild: { id: guildId, ownerId, name: 'Test Server' },
+    guildId,
+    member: { roles: { cache: new Map([[staffRoleId, {}]]) } },
+    memberPermissions: { has: () => false },
+    inGuild: () => true,
+    isStringSelectMenu: () => true,
+    isButton: () => false,
+    update: async () => { updated = true; },
+    reply: async payload => { denied = /does not include/.test(payload.content); }
+  });
+  try {
+    assert.equal(await handleSetupInteraction(makeInteraction('tickets'), client), true);
+    assert.equal(updated, true);
+    updated = false;
+    assert.equal(await handleSetupInteraction(makeInteraction('anti_nuke'), client), true);
+    assert.equal(updated, false);
+    assert.equal(denied, true);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
