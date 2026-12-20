@@ -9,7 +9,7 @@ const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed', tickets: 'ticket' };
 
 const EXPECTED_CATEGORIES = [
   'backup', 'community', 'embeds', 'general', 'moderation', 'roles',
-  'rules', 'security', 'setup', 'tickets', 'utility', 'verification', 'welcome'
+  'rules', 'security', 'setup', 'ticket', 'utility', 'verification', 'welcome'
 ].sort();
 
 test('all legacy modules are preserved behind category slash commands', async () => {
@@ -20,6 +20,7 @@ test('all legacy modules are preserved behind category slash commands', async ()
     await loadCommands(client, new URL('../src/commands/', import.meta.url).pathname);
     assert.deepEqual([...client.commands.keys()].sort(), EXPECTED_CATEGORIES);
     assert.equal(client.commands.size, EXPECTED_CATEGORIES.length);
+    assert.ok(client.commands.has('ticket'), 'ticket setup must be exposed as /ticket');
     assert.equal(client.legacyCommands.size, 44);
     assert.equal(typeof handlePrefixMessage, 'function');
     for (const category of EXPECTED_CATEGORIES) {
