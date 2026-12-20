@@ -5,7 +5,7 @@ import {
   TextInputStyle, UserSelectMenuBuilder
 } from 'discord.js';
 import { createAutoModService, AUTOMOD_FILTERS } from './automod.js';
-import { hasGuildPermission } from './access.js';
+import { hasInteractionPermission } from './access.js';
 
 const PREFIX='demon:automodpanel:';
 const MANAGE=PermissionsBitField.Flags.ManageGuild;
@@ -47,7 +47,7 @@ function panelPayload(i,client,notice=''){
 export function buildAutoModSetupPanel(i,client){return panelPayload(i,client);}
 
 export async function handleAutoModSetupPanel(i,client){
- if(!i.inGuild()||!hasGuildPermission(i.member,MANAGE,client.database)){
+ if(!i.inGuild()||!hasInteractionPermission(i,MANAGE,client.database)){
   const payload={content:'You need Manage Server permission to control AutoMod.',ephemeral:true};
   if(i.deferred||i.replied)return i.followUp(payload);
   return i.reply(payload);
