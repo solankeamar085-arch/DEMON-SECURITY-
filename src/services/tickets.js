@@ -1,6 +1,10 @@
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, PermissionsBitField } from 'discord.js';
 import { sendGuildLog } from './logChannels.js';
 
+export function hasTicketBotPermissions(member) {
+ return Boolean(member?.permissions?.has?.([PermissionsBitField.Flags.ManageChannels,PermissionsBitField.Flags.ManageRoles]));
+}
+
 export function hasTicketSupportRole(interaction, roleId) {
   if (!roleId) return false;
   const roles = interaction?.member?.roles;
@@ -108,7 +112,7 @@ async function createTicketChannel(i,client,settings) {
  } catch {
   return reply({content:'DEMON could not load the ticket category or support settings from Discord. Please try again.'});
  }
- if(!bot.permissions.has(PermissionsBitField.Flags.ManageChannels)) return reply({content:'DEMON needs Manage Channels to create tickets.'});
+ if(!hasTicketBotPermissions(bot)) return reply({content:'DEMON needs both Manage Channels and Manage Roles server permissions to create and manage private tickets. Please update its role permissions.'});
  if(settings.category_id&&(!category||category.guild?.id!==i.guildId||category.type!==ChannelType.GuildCategory))return reply({content:'The saved ticket category is missing or invalid. Ask an administrator to update /ticket setup.'});
  if(settings.support_role_id&&(!supportRole||supportRole.guild?.id!==i.guildId||supportRole.id===i.guildId))return reply({content:'The saved support role no longer exists or is invalid. Ask an administrator to update /ticket setup.'});
  let channel;
