@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createTicketService, archiveTicketTranscript, isTicketStaff, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots } from '../../services/tickets.js';
+import { createTicketService, archiveTicketTranscript, isTicketStaff, hasTicketBotPermissions, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots } from '../../services/tickets.js';
 import { buildTicketSetupPanel } from '../../services/ticketSetupPanel.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageChannels;
@@ -76,7 +76,9 @@ export default {
   if(sub==='close'){
    if(t.opener_id!==i.user.id&&!staff)return i.reply({content:'Only opener or support staff can close this ticket.',ephemeral:true});
    if(t.status==='closed')return i.reply({content:'Ticket is already closed.',ephemeral:true});
-   await i.deferReply();
+   await i.deferReply({ephemeral:true});
+   const bot=await i.guild.members.fetchMe().catch(()=>null);
+   if(!hasTicketBotPermissions(bot))return i.editReply({content:'DEMON needs server-level Manage Channels and Manage Roles permissions to safely close this ticket.',ephemeral:true});
    if(!svc.beginTransition(t.ticket_id,i.guildId,'open'))return i.editReply({content:'This ticket is already being closed or has changed state. Please refresh and try again.'});
    const affected=[...new Set([t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)])],snapshots=new Map();
    for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{SendMessages:false}).then(()=>true).catch(()=>false);if(!ok){const restored=await restoreTicketAccessSnapshots(i.channel,snapshots);if(restored)svc.abortTransition(t.ticket_id,i.guildId,'open');return i.editReply({content:'Ticket could not be closed because DEMON could not lock opener/participant access. Previous permissions were restored where possible; the ticket remains open.',ephemeral:true});}}
@@ -90,6 +92,8 @@ export default {
    if(!staff)return i.reply({content:'Only support staff can reopen tickets.',ephemeral:true});
    if(t.status==='open')return i.reply({content:'Ticket is already open.',ephemeral:true});
    await i.deferReply({ephemeral:true});
+   const bot=await i.guild.members.fetchMe().catch(()=>null);
+   if(!hasTicketBotPermissions(bot))return i.editReply({content:'DEMON needs server-level Manage Channels and Manage Roles permissions to safely reopen this ticket.',ephemeral:true});
    if(!svc.beginTransition(t.ticket_id,i.guildId,'closed'))return i.editReply({content:'This ticket is already being reopened or has changed state. Please refresh and try again.',ephemeral:true});
    const affected=[...new Set([t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)])],snapshots=new Map();
    for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}).then(()=>true).catch(()=>false);if(!ok){const restored=await restoreTicketAccessSnapshots(i.channel,snapshots);if(restored)svc.abortTransition(t.ticket_id,i.guildId,'closed');return i.editReply({content:'Could not restore opener/participant access. Previous permissions were restored where possible; ticket remains closed.',ephemeral:true});}}
