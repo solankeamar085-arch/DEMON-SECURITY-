@@ -2311,3 +2311,62 @@ test('anti-alt suppresses duplicate alerts for the same member until its cooldow
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('anti-nuke severity escalates from high at threshold to critical at twice threshold', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-severity-boundary-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 1_800_000_000_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 180 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    let sequence = 0;
+    const emitAudit = () => {
+      sequence += 1;
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        id: String(90000000000000000n + BigInt(sequence)),
+        action: [AuditLogEvent.ChannelDelete, AuditLogEvent.RoleDelete,
+          AuditLogEvent.MemberBanAdd, AuditLogEvent.ChannelCreate][sequence - 1],
+        executorId: actorId,
+        targetId: String(70000000000000000n + BigInt(sequence))
+      }, { id: guildId });
+    };
+    const incidents = () => service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'suspicious_admin_activity');
+
+    emitAudit();
+    emitAudit();
+    let rows = incidents();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].severity, 'high',
+      'the configured threshold itself is high severity');
+    assert.equal(JSON.parse(rows[0].details_json).actionsInWindow, 2);
+
+    now += 60_000;
+    emitAudit();
+    rows = incidents();
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].severity, 'high',
+      'activity above threshold but below twice threshold remains high');
+
+    now += 60_000;
+    emitAudit();
+    rows = incidents();
+    assert.equal(rows.length, 3);
+    assert.equal(rows[2].severity, 'critical',
+      'twice the configured threshold escalates to critical');
+    assert.equal(JSON.parse(rows[2].details_json).actionsInWindow, 4);
+    assert.equal(rows[2].actor_id, actorId);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
