@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole } from '../src/services/tickets.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -81,4 +81,13 @@ test('ticket setup has no slash options and opens an independent panel',()=>{
   assert.ok(ids.includes('demon:ticketpanel:support-role'));
   assert.ok(ids.includes('demon:ticketpanel:publish'));
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('ticket support-role checks handle both raw Discord interaction members and cached GuildMembers',()=>{
+ const roleId='60000000000000001';
+ assert.equal(hasTicketSupportRole({member:{roles:[roleId]}},roleId),true);
+ assert.equal(hasTicketSupportRole({member:{roles:['70000000000000001']}},roleId),false);
+ assert.equal(hasTicketSupportRole({member:{roles:{cache:new Map([[roleId,{}]])}}},roleId),true);
+ assert.equal(hasTicketSupportRole({member:{roles:{cache:new Map()}}},roleId),false);
+ assert.equal(hasTicketSupportRole({member:{roles:[roleId]}},null),false);
 });
