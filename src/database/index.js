@@ -363,6 +363,27 @@ export function createDatabase(databasePath) {
   if (!ticketColumns.has('transitioning')) db.exec('ALTER TABLE tickets ADD COLUMN transitioning INTEGER NOT NULL DEFAULT 0 CHECK (transitioning IN (0,1))');
   if (!ticketColumns.has('priority')) db.exec("ALTER TABLE tickets ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'");
   if (!ticketColumns.has('category_key')) db.exec("ALTER TABLE tickets ADD COLUMN category_key TEXT NOT NULL DEFAULT 'general'");
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS ticket_members_guild_insert_guard
+    BEFORE INSERT ON ticket_members
+    WHEN NOT EXISTS (
+      SELECT 1 FROM tickets
+      WHERE ticket_id = NEW.ticket_id AND guild_id = NEW.guild_id
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'ticket_members guild_id must match parent ticket');
+    END;
+    CREATE TRIGGER IF NOT EXISTS ticket_members_guild_update_guard
+    BEFORE UPDATE OF ticket_id, guild_id ON ticket_members
+    WHEN NOT EXISTS (
+      SELECT 1 FROM tickets
+      WHERE ticket_id = NEW.ticket_id AND guild_id = NEW.guild_id
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'ticket_members guild_id must match parent ticket');
+    END;
+  `);
+
   const embedColumns = new Set(db.prepare('PRAGMA table_info(embed_templates)').all().map(column => column.name));
   if (!embedColumns.has('components_json')) db.exec("ALTER TABLE embed_templates ADD COLUMN components_json TEXT NOT NULL DEFAULT '{}'");
   return db;
