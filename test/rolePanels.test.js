@@ -46,6 +46,20 @@ test('role panels persist per guild and published message metadata', () => {
   ctx.close();
 });
 
+test('role panel builder updates only the matching guild panel text', () => {
+  const ctx = setup();
+  try {
+    const service = createRolePanelService(ctx.db);
+    const id = service.create({ guildId: '20000000000000001', title: 'Old title', description: 'Old text', creatorId: '30000000000000001', roles: [{ roleId: '40000000000000001', label: 'Member' }] });
+    assert.equal(service.updateDetails(id, '50000000000000001', 'Wrong guild', 'No update'), false);
+    assert.equal(service.updateDetails(id, '20000000000000001', 'New title', 'New instructions'), true);
+    const updated = service.get(id, '20000000000000001');
+    assert.equal(updated.title, 'New title');
+    assert.equal(updated.description, 'New instructions');
+    assert.equal(updated.roles.length, 1);
+  } finally { ctx.close(); }
+});
+
 test('auto-role configuration is isolated and can be disabled', () => {
   const ctx = setup();
   const service = createAutoRoleService(ctx.db);
@@ -170,7 +184,9 @@ test('Role Panel has an independent setup command and private review panel', asy
   assert.equal(panel.ephemeral,true);
   assert.equal(panel.embeds[0].data.title,'DEMON • Role Panel Control Center');
   assert.match(panel.embeds[0].data.fields[3].value,/rolepanel create/);
-  assert.equal(panel.components.length,1);
+  assert.equal(panel.components.length,4);
+  assert.equal(panel.components[0].toJSON().components[0].type,6);
+  assert.equal(panel.components[1].toJSON().components[0].disabled,true);
   assert.equal(typeof buildRolePanelSetupPanel,'function');
  } finally {ctx.close();}
 });
