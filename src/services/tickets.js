@@ -21,6 +21,16 @@ export function isPrivateTranscriptArchive(channel, guildId, everyoneRoleId, all
   return true;
 }
 
+export function buildTicketChannelOverwrites(guild, opener, bot, supportRole = null) {
+ const overwrites=[
+  {id:guild.roles.everyone.id,deny:[PermissionsBitField.Flags.ViewChannel]},
+  {id:opener.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.AttachFiles]},
+  {id:bot.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.ManageChannels,PermissionsBitField.Flags.AttachFiles]}
+ ];
+ if(supportRole) overwrites.push({id:supportRole.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory]});
+ return overwrites;
+}
+
 export async function clearTicketParticipantAccess(channel, userId) {
   try {
     await channel.permissionOverwrites.edit(userId, {
@@ -63,36 +73,63 @@ export function buildTicketPanel(settings,guildName) {
 }
 async function createTicketChannel(i,client,settings) {
  const service=createTicketService(client.database);
+ if(!i.deferred&&!i.replied) await i.deferReply({ephemeral:true});
+ const reply=payload=>i.editReply(payload);
  const oldTicket=client.database.prepare("SELECT * FROM tickets WHERE guild_id=? AND opener_id=? AND status='open' ORDER BY ticket_id DESC LIMIT 1").get(i.guildId,i.user.id);
- if(oldTicket) { const old=await i.guild.channels.fetch(oldTicket.channel_id).catch(()=>null); if(old) return i.reply({content:'You already have an open ticket: '+old,ephemeral:true}); service.setStatus(oldTicket.ticket_id,i.guildId,'closed','system'); }
+ if(oldTicket) {
+  let old=null;
+  try { old=await i.guild.channels.fetch(oldTicket.channel_id); }
+  catch(error) {
+   if(error?.code!==10003) return reply({content:'DEMON could not verify your existing ticket because Discord returned an error. Please try again shortly.'});
+  }
+  if(old) return reply({content:'You already have an open ticket: '+old});
+  service.setStatus(oldTicket.ticket_id,i.guildId,'closed','system','open');
+ }
  const maxOpen=settings.max_open_tickets ?? 1;
- const bot=await i.guild.members.fetchMe();
- if(!bot.permissions.has(PermissionsBitField.Flags.ManageChannels)) return i.reply({content:'DEMON needs Manage Channels to create tickets.',ephemeral:true});
- const [category,supportRole]=await Promise.all([
-  settings.category_id?i.guild.channels.fetch(settings.category_id).catch(()=>null):Promise.resolve(null),
-  settings.support_role_id?i.guild.roles.fetch(settings.support_role_id).catch(()=>null):Promise.resolve(null)
- ]);
- if(settings.category_id&&(!category||category.type!==ChannelType.GuildCategory))return i.reply({content:'The saved ticket category is missing or invalid. Ask an administrator to update /ticket setup.',ephemeral:true});
- if(settings.support_role_id&&!supportRole)return i.reply({content:'The saved support role no longer exists. Ask an administrator to update /ticket setup.',ephemeral:true});
- const overwrites=[
-  {id:i.guild.roles.everyone.id,deny:[PermissionsBitField.Flags.ViewChannel]},
-  {id:i.user.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.AttachFiles]},
-  {id:bot.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.ManageChannels,PermissionsBitField.Flags.AttachFiles]}
- ];
- if(supportRole) overwrites.push({id:supportRole.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory]});
- const channel=await i.guild.channels.create({name:'ticket-'+(i.user.username.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,16)||'member'),type:ChannelType.GuildText,parent:category?.id,permissionOverwrites:overwrites,topic:'DEMON ticket • opener:'+i.user.id,reason:'DEMON ticket opened'});
- const ticket=service.createIfBelowLimit({guildId:i.guildId,channelId:channel.id,openerId:i.user.id},maxOpen);
- if(!ticket){await channel.delete('Ticket limit reached while this ticket was being created').catch(()=>{});return i.reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.',ephemeral:true});}
+ let bot,category,supportRole;
+ try {
+  bot=await i.guild.members.fetchMe();
+  [category,supportRole]=await Promise.all([
+   settings.category_id?i.guild.channels.fetch(settings.category_id):Promise.resolve(null),
+   settings.support_role_id?i.guild.roles.fetch(settings.support_role_id):Promise.resolve(null)
+  ]);
+ } catch {
+  return reply({content:'DEMON could not load the ticket category or support settings from Discord. Please try again.'});
+ }
+ if(!bot.permissions.has(PermissionsBitField.Flags.ManageChannels)) return reply({content:'DEMON needs Manage Channels to create tickets.'});
+ if(settings.category_id&&(!category||category.guild?.id!==i.guildId||category.type!==ChannelType.GuildCategory))return reply({content:'The saved ticket category is missing or invalid. Ask an administrator to update /ticket setup.'});
+ if(settings.support_role_id&&(!supportRole||supportRole.guild?.id!==i.guildId||supportRole.id===i.guildId))return reply({content:'The saved support role no longer exists or is invalid. Ask an administrator to update /ticket setup.'});
+ let channel;
+ try {
+  channel=await i.guild.channels.create({
+   name:'ticket-'+(i.user.username.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,16)||'member'),
+   type:ChannelType.GuildText,
+   parent:category?.id,
+   permissionOverwrites:buildTicketChannelOverwrites(i.guild,i.user,bot,supportRole),
+   topic:'DEMON ticket • opener:'+i.user.id,
+   reason:'DEMON ticket opened'
+  });
+ } catch(error) {
+  return reply({content:'DEMON could not create the ticket channel. Check Manage Channels and the selected category settings, then try again.'});
+ }
+ let ticket;
+ try {
+  ticket=service.createIfBelowLimit({guildId:i.guildId,channelId:channel.id,openerId:i.user.id},maxOpen);
+ } catch(error) {
+  await channel.delete('Rolling back ticket channel because its database reservation failed').catch(()=>{});
+  return reply({content:'The ticket record could not be saved. DEMON removed the unused channel; please try again.'});
+ }
+ if(!ticket){await channel.delete('Ticket limit reached while this ticket was being created').catch(()=>{});return reply({content:'You have reached this server’s limit of '+maxOpen+' open ticket(s). Close an existing ticket before opening another.'});}
  const controls=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:ticket:claim').setLabel('Claim').setStyle(ButtonStyle.Primary),new ButtonBuilder().setCustomId('demon:ticket:close').setLabel('Close').setStyle(ButtonStyle.Danger));
  const intro=new EmbedBuilder().setColor(0x9f1239).setTitle('Ticket #'+ticket.ticket_id).setDescription('Hello <@'+i.user.id+'>. Describe your issue and our support team will help you.\n\nOpener: <@'+i.user.id+'>\nStatus: Open').setTimestamp();
  try {
   await channel.send({content:(supportRole?'<@&'+supportRole.id+'> ':'')+'<@'+i.user.id+'>',embeds:[intro],components:[controls],allowedMentions:{users:[i.user.id],roles:supportRole?[supportRole.id]:[]}});
  } catch(error) {
-  service.setStatus(ticket.ticket_id,i.guildId,'closed','system');
+  service.setStatus(ticket.ticket_id,i.guildId,'closed','system','open');
   await channel.delete('Ticket setup message could not be delivered; rolling back ticket creation').catch(()=>{});
-  return i.reply({content:'The ticket channel was created, but DEMON could not post its setup message. The ticket was rolled back. Check Send Messages and Embed Links permissions in the ticket category.',ephemeral:true});
+  return reply({content:'The ticket channel was created, but DEMON could not post its setup message. The ticket was rolled back. Check Send Messages and Embed Links permissions in the ticket category.'});
  }
- await i.reply({content:'Your ticket is ready: '+channel,ephemeral:true});
+ await reply({content:'Your ticket is ready: '+channel});
  void sendGuildLog(client,i.guildId,'tickets',{content:'🎫 Ticket #'+ticket.ticket_id+' opened by <@'+i.user.id+'> in '+channel+'.'});
 }
 export async function archiveTicketTranscript(guild,settings,ticket,sourceChannel,requestedBy) {
