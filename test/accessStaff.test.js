@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hasGuildPermission, hasInteractionPermission, getStaffLevel } from '../src/services/access.js';
+import kickCommand from '../src/commands/moderation/kick.js';
+import modlogCommand from '../src/commands/moderation/modlog.js';
+import purgeCommand from '../src/commands/moderation/purge.js';
+import timeoutCommand from '../src/commands/moderation/timeout.js';
+import unbanCommand from '../src/commands/moderation/unban.js';
+import untimeoutCommand from '../src/commands/moderation/untimeout.js';
+import warnconfigCommand from '../src/commands/moderation/warnconfig.js';
+import warningsCommand from '../src/commands/moderation/warnings.js';
+import autoModCommand from '../src/commands/moderation/automod.js';
+import scanCommand from '../src/commands/security/scan.js';
 
 function makeMember(id, roleIds = []) {
   return {
@@ -52,4 +62,11 @@ test('interaction permission helper normalizes raw Discord member role arrays fo
   assert.equal(hasInteractionPermission(interaction, 'ManageGuild', db), true);
   assert.equal(hasInteractionPermission(interaction, 'ManageMessages', db), true);
   assert.equal(hasInteractionPermission(interaction, 'Administrator', db), false);
+});
+
+test('commands using delegated staff permissions remain visible and enforce access at runtime', () => {
+  const delegatedCommands = [kickCommand, modlogCommand, purgeCommand, timeoutCommand, unbanCommand, untimeoutCommand, warnconfigCommand, warningsCommand, autoModCommand, scanCommand];
+  for (const command of delegatedCommands) {
+    assert.ok(!command.data.toJSON().default_member_permissions, command.data.name + ' should not hide itself from delegated DEMON staff');
+  }
 });
