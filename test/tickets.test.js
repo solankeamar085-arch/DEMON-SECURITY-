@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction } from '../src/services/tickets.js';
+import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -616,6 +616,16 @@ test('slash and button close flows lock participant messaging before transcript 
  }
 });
 
+
+test('ticket creation cleanup still runs when closing the failed database record throws',async()=>{
+ let deleted=false;
+ const service={setStatus(){throw new Error('database unavailable');}};
+ const ticket={ticket_id:9};
+ const channel={toString:()=>'<#ticket-channel>',delete:async()=>{deleted=true;}};
+ const result=await rollbackTicketCreation(service,ticket,'g1',channel,'intro failed');
+ assert.deepEqual(result,{recordClosed:false,channelRemoved:true});
+ assert.equal(deleted,true);
+});
 
 test('ticket channel cleanup reports success and failures without hiding orphan channels',async()=>{
  let deleted=false;
