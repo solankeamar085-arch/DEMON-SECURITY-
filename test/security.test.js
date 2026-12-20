@@ -166,7 +166,7 @@ test('anti-raid listener records one configurable join-burst incident without me
     service.setModule(guildId, 'anti_raid', true, actor);
     registerSecurityListeners(client);
     for (let index = 0; index < 3; index += 1) {
-      const memberId = String(60000000000000001 + index);
+      const memberId = `6000000000000000${index + 1}`;
       client.emit(Events.GuildMemberAdd, {
         id: memberId,
         guild: { id: guildId },
@@ -1733,7 +1733,7 @@ test('anti-raid listener emits a fresh alert after clock rollback clears its coo
     let memberCounter = 0;
     const emitJoin = () => {
       memberCounter += 1;
-      const memberId = String(60000000000000000 + memberCounter);
+      const memberId = `6000000000000000${memberCounter}`;
       client.emit(Events.GuildMemberAdd, {
         id: memberId,
         guild: { id: guildId },
