@@ -31,6 +31,18 @@ export function buildTicketChannelOverwrites(guild, opener, bot, supportRole = n
  return overwrites;
 }
 
+const TICKET_ACCESS_FLAGS = ['ViewChannel','SendMessages','ReadMessageHistory'];
+export function captureTicketAccessOverwrite(channel,userId) {
+ const overwrite=channel?.permissionOverwrites?.cache?.get(userId);
+ return Object.fromEntries(TICKET_ACCESS_FLAGS.map(flag=>[flag,overwrite?.allow?.has(PermissionsBitField.Flags[flag])?true:overwrite?.deny?.has(PermissionsBitField.Flags[flag])?false:null]));
+}
+export async function restoreTicketAccessOverwrite(channel,userId,snapshot) {
+ try {
+  await channel.permissionOverwrites.edit(userId,Object.fromEntries(TICKET_ACCESS_FLAGS.map(flag=>[flag,snapshot?.[flag]??null])));
+  return true;
+ } catch { return false; }
+}
+
 export async function clearTicketParticipantAccess(channel, userId) {
   try {
     await channel.permissionOverwrites.edit(userId, {
