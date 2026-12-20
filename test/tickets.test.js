@@ -17,7 +17,7 @@ function fakeDb(){
    if(sql.includes('SET assigned_to=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open');if(x)x.assigned_to=a[0];return {changes:x?1:0};}
    if(sql.includes('SET category_key=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(x)x.category_key=a[0];return {changes:x?1:0};}
    if(sql.includes('SET status=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(t)t.status=a[0];return {changes:t?1:0};}
-   if(sql.includes('SET claimed_by=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open');if(t)t.claimed_by=a[0];return {changes:t?1:0};}
+   if(sql.includes('SET claimed_by=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open'&&x.claimed_by===null);if(t)t.claimed_by=a[0];return {changes:t?1:0};}
    if(sql.includes('INSERT OR IGNORE INTO ticket_members')){rows.members.push(a);return {changes:1};}
    return {changes:0};
   },
@@ -104,8 +104,16 @@ test('ticket transcript exports messages in chronological order with attachment 
   {id:'1',createdTimestamp:1000,author:{tag:'Member#0001',id:'u1'},cleanContent:'First',attachments:new Map([['a',{url:'https://cdn.example/file.png'}]])}
  ];
  let fetched=false;
- const channel={messages:{fetch:async()=>{if(fetched)return new Map();fetched=true;const map=new Map(messages.map(m=>[m.id,m]));map.size=2;return map;}}};
+ const channel={messages:{fetch:async()=>{if(fetched)return new Map();fetched=true;return new Map(messages.map(m=>[m.id,m]));}}};
  const transcript=await buildTicketTranscript(channel);
  assert.ok(transcript.indexOf('First')<transcript.indexOf('Second'));
  assert.match(transcript,/https:\/\/cdn\.example\/file\.png/);
+});
+
+
+test('ticket claim is exclusive and cannot be overwritten by another staff member',()=>{
+ const s=createTicketService(fakeDb()),t=s.create({guildId:'g1',channelId:'c1',openerId:'u1'});
+ assert.equal(s.claim(t.ticket_id,'g1','staff1'),true);
+ assert.equal(s.claim(t.ticket_id,'g1','staff2'),false);
+ assert.equal(s.getById(t.ticket_id,'g1').claimed_by,'staff1');
 });
