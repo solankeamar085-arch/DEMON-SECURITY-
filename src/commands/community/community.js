@@ -32,7 +32,11 @@ export default {
   }
   if(sub==='suggestion-setup'){
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
-   const channel=i.options.getChannel('channel',true);svc.setSuggestionChannel(i.guildId,channel.id,i.user.id);
+   const channel=i.options.getChannel('channel',true),bot=await i.guild.members.fetchMe();
+   if(channel.guildId!==i.guildId)return i.reply({content:'Choose a text channel from this server.',ephemeral:true});
+   const perms=channel.permissionsFor(bot);
+   if(!perms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in the suggestion channel.',ephemeral:true});
+   svc.setSuggestionChannel(i.guildId,channel.id,i.user.id);
    return i.reply({content:'Suggestion channel set to '+channel+'.',ephemeral:true});
   }
   if(sub==='suggest'){
@@ -40,6 +44,8 @@ export default {
    await i.deferReply({ephemeral:true});
    const channel=await i.guild.channels.fetch(cfg.channel_id).catch(()=>null);
    if(!channel?.isTextBased())return i.editReply('Suggestion channel is unavailable. Ask an administrator to configure it again.');
+   const bot=await i.guild.members.fetchMe(),perms=channel.permissionsFor(bot);
+   if(!perms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.editReply('DEMON is missing View Channel, Send Messages or Embed Links in the suggestion channel. Ask an administrator to fix channel permissions.');
    const row=svc.createSuggestion({guildId:i.guildId,channelId:channel.id,authorId:i.user.id,content:i.options.getString('idea',true)});
    const sent=await channel.send({embeds:[buildSuggestionEmbed(row)],allowedMentions:{parse:[]}});
    client.database.prepare('UPDATE suggestions SET message_id=? WHERE suggestion_id=? AND guild_id=?').run(sent.id,row.suggestion_id,i.guildId);
@@ -65,6 +71,8 @@ export default {
    if(options.length<2||options.length>5||options.some(x=>x.length>80)||new Set(options.map(x=>x.toLowerCase())).size!==options.length)return i.reply({content:'Provide 2–5 unique options separated by semicolons; each must be 1–80 characters.',ephemeral:true});
    const hours=i.options.getInteger('duration'),endsAt=hours?new Date(Date.now()+hours*3600000).toISOString():null;
    const row=svc.createPoll({guildId:i.guildId,channelId:i.channelId,creatorId:i.user.id,question,options,endsAt});
+   const pollPerms=i.channel.permissionsFor(await i.guild.members.fetchMe());
+   if(!pollPerms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in this channel to publish polls.',ephemeral:true});
    const sent=await i.channel.send(buildPollPayload(row));
    client.database.prepare('UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=?').run(sent.id,row.poll_id,i.guildId);
    return i.reply({content:'Poll #'+row.poll_id+' published here.',ephemeral:true});
