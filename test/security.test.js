@@ -1533,9 +1533,9 @@ test('anti-phishing listener detects suspicious hosts but ignores matching words
     emit('Normal host https://steamcommunity.com/login', '80000000000000014');
     const incidents = service.listIncidents(guild, { status: 'all', limit: 20 })
       .filter(row => row.incident_type === 'suspected_phishing_link');
-    assert.equal(incidents.length, 1);
-    assert.equal(incidents[0].actor_id, actor);
-    assert.equal(JSON.parse(incidents[0].details_json).channelId, '60000000000000001');
+    assert.equal(incidents.length, 2, 'configured suspicious host patterns should be detected');
+    assert.ok(incidents.every(row => row.actor_id === actor));
+    assert.ok(incidents.every(row => JSON.parse(row.details_json).channelId === '60000000000000001'));
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
