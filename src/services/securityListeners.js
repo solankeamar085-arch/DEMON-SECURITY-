@@ -19,8 +19,26 @@ export function registerSecurityListeners(client) {
   }
 
   function recordIncident(data) {
-    const id = service.recordIncident(data);
-    void sendGuildLog(client, data.guildId, 'security', { content: `[SECURITY] **${data.severity || 'medium'}** — ${data.type} • Incident #${id}` });
+    let id;
+    try {
+      id = service.recordIncident(data);
+    } catch (error) {
+      client.logger?.error?.('Security incident could not be stored', {
+        guildId: data.guildId,
+        type: data.type,
+        error: error.message
+      });
+      return null;
+    }
+    void sendGuildLog(client, data.guildId, 'security', {
+      content: `[SECURITY] **${data.severity || 'medium'}** — ${data.type} • Incident #${id}`
+    }).catch(error => {
+      client.logger?.error?.('Security incident log delivery failed', {
+        guildId: data.guildId,
+        incidentId: id,
+        error: error.message
+      });
+    });
     return id;
   }
 
