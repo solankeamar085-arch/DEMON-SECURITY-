@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, handleTicketInteraction, archiveTicketTranscript, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction } from '../src/services/tickets.js';
+import { createTicketService, handleTicketInteraction, archiveTicketTranscript, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction, handleTicketMemberDeparture } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
