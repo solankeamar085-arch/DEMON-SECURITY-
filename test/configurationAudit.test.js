@@ -63,7 +63,7 @@ test('configuration audit reports bot permission gaps and role hierarchy issues'
       roles: { cache: new Map([[roleId, { id: roleId, position: 120 }]]) }
     };
     const botMember = {
-      permissions: { has: flag => flag !== 32n },
+      permissions: { has: () => false },
       roles: { highest: { position: 100 } }
     };
     const report = collectConfigurationFindings({ db, guild, botMember });
