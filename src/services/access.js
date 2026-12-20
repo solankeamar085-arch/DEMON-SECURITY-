@@ -50,8 +50,11 @@ export function getAccessFailure({ member, permissions, target, botMember, db } 
 }
 
 export async function requireGuildAccess(interaction, options = {}) {
+  const member = interaction.member?.permissions?.has
+    ? interaction.member
+    : await interaction.guild?.members?.fetch(interaction.user.id).catch(() => null);
   const failure = getAccessFailure({
-    member: interaction.member,
+    member,
     permissions: options.permissions,
     target: options.target,
     botMember: interaction.guild?.members?.me,
@@ -65,11 +68,12 @@ export async function requireGuildAccess(interaction, options = {}) {
 }
 
 export function hasInteractionPermission(interaction, permissions, db = null) {
-  const member = interaction?.member || {
+  const raw = interaction?.member;
+  const member = raw?.permissions?.has ? raw : {
     id: interaction?.user?.id,
     guild: interaction?.guild,
     permissions: interaction?.memberPermissions,
-    roles: { cache: new Map() }
+    roles: { cache: new Map((Array.isArray(raw?.roles) ? raw.roles : []).map(roleId => [roleId, {}])) }
   };
   return hasGuildPermission(member, permissions, db);
 }
