@@ -1108,3 +1108,21 @@ test('anti-bot records bot joins only and preserves the joining bot identity', (
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('security rolling windows discard future-dated entries after a clock rollback', () => {
+  const messageWindows = new Map([['guild:user', [9000, 11000]]]);
+  const messageCount = pushWindow(messageWindows, 'guild:user', 10000, 5000);
+  assert.equal(messageCount, 2);
+  assert.deepEqual(messageWindows.get('guild:user'), [9000, 10000]);
+
+  const auditWindows = new Map([['guild:actor', [
+    { at: 9000, actionName: 'channel_delete', targetId: 'channel-1' },
+    { at: 11000, actionName: 'role_delete', targetId: 'role-2' }
+  ]]]);
+  const auditEntries = pushAuditWindow(
+    auditWindows, 'guild:actor', 10000, 'member_ban', 'member-3', 5000
+  );
+  assert.deepEqual(auditEntries.map(item => item.actionName), [
+    'channel_delete', 'member_ban'
+  ]);
+});
