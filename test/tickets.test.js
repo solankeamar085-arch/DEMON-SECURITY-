@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -352,4 +352,14 @@ test('slash and button close flows lock participant messaging before transcript 
   const finish=flow.indexOf("finishTransition");
   assert.ok(lock>=0 && transcript>lock && finish>transcript,'close must lock sending, then archive, then commit closed state');
  }
+});
+
+
+test('ticket channel cleanup reports success and failures without hiding orphan channels',async()=>{
+ let deleted=false;
+ const good={delete:async()=>{deleted=true;}};
+ assert.equal(await cleanupTicketChannel(good,'test cleanup'),true);
+ assert.equal(deleted,true);
+ const bad={delete:async()=>{throw new Error('Missing Manage Channels');}};
+ assert.equal(await cleanupTicketChannel(bad,'test cleanup'),false);
 });
