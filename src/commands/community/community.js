@@ -1,9 +1,11 @@
 import {SlashCommandBuilder,PermissionsBitField,ChannelType} from 'discord.js';
 import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../../services/community.js';
+import {buildCommunitySetupPanel} from '../../services/communitySetupPanel.js';
 const manage=PermissionsBitField.Flags.ManageGuild;
 export default {
  category:'community',
  data:new SlashCommandBuilder().setName('community').setDescription('Suggestions and community polls.')
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the Community Control Center.'))
  .addSubcommand(s=>s.setName('suggestion-setup').setDescription('Set the public suggestion channel.')
   .addChannelOption(o=>o.setName('channel').setDescription('Suggestion channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
  .addSubcommand(s=>s.setName('suggest').setDescription('Submit a server suggestion.')
@@ -23,6 +25,10 @@ export default {
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   const svc=createCommunityService(client.database),sub=i.options.getSubcommand();
+  if(sub==='setup'){
+   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
+   return i.reply(buildCommunitySetupPanel(i,client));
+  }
   if(sub==='suggestion-setup'){
    if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
    const channel=i.options.getChannel('channel',true);svc.setSuggestionChannel(i.guildId,channel.id,i.user.id);
