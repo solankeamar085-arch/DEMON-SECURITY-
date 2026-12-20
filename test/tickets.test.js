@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ticketCommand from '../src/commands/tickets/ticket.js';
-import { buildTicketSetupPanel, removePublishedTicketPanel, recoverTicketPanelPublishes } from '../src/services/ticketSetupPanel.js';
+import { buildTicketSetupPanel, removePublishedTicketPanel, recoverTicketPanelPublishes, migrateTicketSupportRoleAccess } from '../src/services/ticketSetupPanel.js';
 function fakeDb(){
  const rows={settings:new Map(),tickets:[],members:[]};
  return {prepare(sql){return {
@@ -142,6 +142,55 @@ test('close and reopen flows do not release transition lock after incomplete per
  const command=readFileSync(new URL('../src/commands/tickets/ticket.js',import.meta.url),'utf8');
  assert.match(command,/const restored=await restoreTicketAccessSnapshots\(i\.channel,snapshots\);if\(restored\)svc\.abortTransition/);
  assert.ok((command.match(/restoreTicketAccessSnapshots\(i\.channel,snapshots\)/g)||[]).length>=4);
+});
+
+function makeSupportRoleMigrationChannel({customNew=false,failNew=false}={}) {
+ const flags=PermissionsBitField.Flags;
+ const cache=new Map();
+ const makeOverwrite=(allowNames=[])=>({allow:new Set(allowNames.map(name=>flags[name])),deny:new Set()});
+ cache.set('old',makeOverwrite(['ViewChannel','SendMessages','ReadMessageHistory','ManageMessages']));
+ if(customNew)cache.set('new',makeOverwrite(['ViewChannel']));
+ const channel={guild:{id:'g1'},permissionOverwrites:{cache,edit:async(roleId,patch)=>{
+  if(roleId==='new'&&failNew&&patch.ViewChannel===true)throw new Error('simulated permission failure');
+  let overwrite=cache.get(roleId)||makeOverwrite();
+  for(const [name,value] of Object.entries(patch)){
+   const flag=flags[name];overwrite.allow.delete(flag);overwrite.deny.delete(flag);
+   if(value===true)overwrite.allow.add(flag);else if(value===false)overwrite.deny.add(flag);
+  }
+  cache.set(roleId,overwrite);
+ }}};
+ return channel;
+}
+
+test('support role migration updates existing ticket access and preserves unrelated overwrite flags',async()=>{
+ const channel=makeSupportRoleMigrationChannel();
+ let saved=false;
+ const result=await migrateTicketSupportRoleAccess({id:'g1',channels:{fetch:async()=>channel}},{listAll:()=>[{channel_id:'ticket-1'}]},'old','new',()=>{saved=true;});
+ assert.equal(result.ok,true);assert.equal(result.changed,1);assert.equal(saved,true);
+ const old=channel.permissionOverwrites.cache.get('old');
+ assert.equal(old.allow.has(PermissionsBitField.Flags.ViewChannel),false);
+ assert.equal(old.allow.has(PermissionsBitField.Flags.ManageMessages),true);
+ const next=channel.permissionOverwrites.cache.get('new');
+ assert.equal(next.allow.has(PermissionsBitField.Flags.ViewChannel),true);
+ assert.equal(next.allow.has(PermissionsBitField.Flags.SendMessages),true);
+});
+
+test('support role migration rolls back the current channel when the new role permission update fails',async()=>{
+ const channel=makeSupportRoleMigrationChannel({failNew:true});
+ let saved=false;
+ const result=await migrateTicketSupportRoleAccess({id:'g1',channels:{fetch:async()=>channel}},{listAll:()=>[{channel_id:'ticket-1'}]},'old','new',()=>{saved=true;});
+ assert.equal(result.ok,false);assert.equal(saved,false);
+ const old=channel.permissionOverwrites.cache.get('old');
+ assert.equal(old.allow.has(PermissionsBitField.Flags.ViewChannel),true);
+ assert.equal(old.allow.has(PermissionsBitField.Flags.SendMessages),true);
+ assert.equal(old.allow.has(PermissionsBitField.Flags.ManageMessages),true);
+});
+
+test('support role migration refuses to overwrite an existing custom permission for the new role',async()=>{
+ const channel=makeSupportRoleMigrationChannel({customNew:true});
+ const result=await migrateTicketSupportRoleAccess({id:'g1',channels:{fetch:async()=>channel}},{listAll:()=>[{channel_id:'ticket-1'}]},'old','new',()=>{throw new Error('must not save');});
+ assert.equal(result.ok,false);
+ assert.equal(channel.permissionOverwrites.cache.get('old').allow.has(PermissionsBitField.Flags.ViewChannel),true);
 });
 
 test('ticket settings and tickets are isolated by guild',()=>{
