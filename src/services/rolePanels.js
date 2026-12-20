@@ -17,6 +17,13 @@ export function isSelfAssignableRole(role, botMember, db = null) {
   return role.position < botMember.roles.highest.position;
 }
 
+// Manage Roles permission alone does not grant authority over roles above the actor.
+export function canManageRoleTarget(role, member) {
+  if (!role || !member || role.guild.id !== member.guild.id) return false;
+  if (member.id === member.guild.ownerId) return true;
+  return role.position < member.roles.highest.position;
+}
+
 export async function deletePublishedRolePanelMessage(guild, panel) {
   if (!panel?.channel_id || !panel?.message_id) return true;
   let channel;
