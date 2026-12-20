@@ -8,8 +8,7 @@ const severityLabel = value => value === 'high' ? '🔴 HIGH' : value === 'mediu
 
 export default {
   category: 'security',
-  data: new SlashCommandBuilder().setName('scan').setDescription('Audit server configuration, permissions and saved resource references.')
-    .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
+  data: new SlashCommandBuilder().setName('scan').setDescription('Audit server configuration, permissions and saved resource references.'),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     if (!hasInteractionPermission(i, PermissionsBitField.Flags.ManageGuild, client.database)) return i.reply({ content: 'Only the server owner or a member with Manage Server can run this scan.', ephemeral: true });
