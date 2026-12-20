@@ -17,7 +17,7 @@ function fakeDb(){
   },
   get(...a){if(sql.includes('COUNT(*) AS count FROM tickets'))return {count:rows.tickets.filter(x=>x.guild_id===a[0]&&x.opener_id===a[1]&&x.status==='open').length};if(sql.includes('FROM ticket_settings'))return rows.settings.get(a[0]);if(sql.includes('WHERE ticket_id=?'))return rows.tickets.find(x=>x.ticket_id===a[0]&&x.guild_id===a[1]);if(sql.includes('WHERE channel_id=?'))return rows.tickets.find(x=>x.channel_id===a[0]&&x.guild_id===a[1]);},
   all(...a){return rows.tickets.filter(x=>x.guild_id===a[0]).slice(0,a[1]);}
- }}};
+ }},transaction(fn){return (...args)=>fn(...args)}};
 }
 test('ticket settings and tickets are isolated by guild',()=>{
  const s=createTicketService(fakeDb());s.configure({guildId:'g1',panelChannelId:'p1',actorId:'u1'});s.configure({guildId:'g2',panelChannelId:'p2',actorId:'u2'});
