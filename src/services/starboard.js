@@ -51,5 +51,32 @@ export function registerStarboardListeners(client){
  client.on('messageReactionAdd',(reaction,user)=>{if(user.bot)return;syncStar(reaction,client).catch(e=>client.logger?.error('Starboard add failed',{error:e.message}));});
  client.on('messageReactionRemove',(reaction,user)=>{if(user.bot)return;syncStar(reaction,client).catch(e=>client.logger?.error('Starboard remove failed',{error:e.message}));});
  client.on('messageUpdate',async(_old,message)=>{try{if(message.partial)message=await message.fetch();if(!message.guild)return;const cfg=createStarboardService(client.database).get(message.guild.id);if(!cfg?.enabled)return;const target=message.reactions.cache.find(r=>(r.emoji.id||r.emoji.name)===cfg.emoji_key);if(target)await syncStar(target,client);}catch(e){client.logger?.error('Starboard message update failed',{error:e.message});}});
- client.on('messageDelete',async message=>{try{if(!message.guild)return;const svc=createStarboardService(client.database),row=svc.entry(message.guild.id,message.id);if(!row)return;const ch=await client.channels.fetch(row.starboard_channel_id).catch(()=>null);if(ch?.isTextBased()){const post=await ch.messages.fetch(row.starboard_message_id).catch(()=>null);if(post)await post.delete();}svc.remove(message.guild.id,message.id);}catch(error){client.logger?.error('Starboard source-delete cleanup failed',{error:error.message});}});
+ client.on('messageDelete',async message=>{
+  try{
+   if(!message.guild)return;
+   const svc=createStarboardService(client.database),row=svc.entry(message.guild.id,message.id);
+   if(!row)return;
+   let ch;
+   try{ch=await client.channels.fetch(row.starboard_channel_id);}
+   catch(error){client.logger?.error('Starboard cleanup could not fetch destination; tracking retained',{guildId:message.guild.id,channelId:row.starboard_channel_id,error:error.message});return;}
+   if(!ch?.isTextBased()||ch.guild?.id!==message.guild.id){
+    client.logger?.warn('Starboard cleanup destination unavailable or belongs to another server; tracking retained',{guildId:message.guild.id,channelId:row.starboard_channel_id});
+    return;
+   }
+   let post;
+   try{post=await ch.messages.fetch(row.starboard_message_id);}
+   catch(error){
+    if(error.code===10008){svc.remove(message.guild.id,message.id);return;}
+    client.logger?.error('Starboard post fetch failed; tracking retained',{guildId:message.guild.id,messageId:row.starboard_message_id,error:error.message});
+    return;
+   }
+   try{await post.delete();}
+   catch(error){
+    if(error.code===10008){svc.remove(message.guild.id,message.id);return;}
+    client.logger?.error('Starboard post deletion failed; tracking retained',{guildId:message.guild.id,messageId:row.starboard_message_id,error:error.message});
+    return;
+   }
+   svc.remove(message.guild.id,message.id);
+  }catch(error){client.logger?.error('Starboard source-delete cleanup failed',{error:error.message});}
+ });
 }
