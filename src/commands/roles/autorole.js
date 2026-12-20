@@ -16,8 +16,9 @@ export default {
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     if (!i.memberPermissions.has(MANAGE)) return i.reply({ content: 'You need Manage Roles permission.', ephemeral: true });
-    const service = createAutoRoleService(client.database);
     const sub = i.options.getSubcommand();
+    if (sub === 'setup') return i.reply(buildAutoRoleSetupPanel(i, client));
+    const service = createAutoRoleService(client.database);
     if (sub === 'set') {
       const role = i.options.getRole('role', true);
       const botMember = await i.guild.members.fetchMe();
