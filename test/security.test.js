@@ -1667,6 +1667,46 @@ test('anti-raid role whitelist only trusts roles actually present on the joining
   }
 });
 
+test('anti-alt role whitelist excludes only members currently holding the trusted role', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-antialt-role-whitelist-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const trustedRoleId = '60000000000000001';
+    service.setRaidConfig(guildId, { threshold: 5, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_alt', true, actorId);
+    service.addWhitelist(guildId, trustedRoleId, 'role', 'anti_alt', actorId);
+    registerSecurityListeners(client);
+
+    const emitJoin = (id, roleIds = []) => client.emit(Events.GuildMemberAdd, {
+      id, guild: { id: guildId },
+      user: { id, bot: false, createdTimestamp: Date.now() - 2 * 3_600_000 },
+      roles: { cache: new Map(roleIds.map(roleId => [roleId, {}])) }
+    });
+
+    emitJoin('70000000000000001', [trustedRoleId]);
+    emitJoin('70000000000000002');
+    let incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'new_account_joined');
+    assert.equal(incidents.length, 1);
+    assert.equal(incidents[0].actor_id, '70000000000000002');
+
+    // A stale whitelist entry cannot exempt a member after the role is removed.
+    emitJoin('70000000000000003');
+    incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'new_account_joined');
+    assert.equal(incidents.length, 2);
+    assert.ok(incidents.some(row => row.actor_id === '70000000000000003'));
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('anti-alt records only accounts younger than the configured age threshold', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-antialt-age-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
