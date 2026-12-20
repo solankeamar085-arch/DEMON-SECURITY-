@@ -839,6 +839,7 @@ test('ticket reconciliation closes only confirmed missing-channel records and pr
   svc.addMember(missing.ticket_id,'guild-a','participant','staff');
   assert.equal(svc.beginTransition(pending.ticket_id,'guild-a','open'),true);
   const guild={id:'guild-a',channels:{fetch:async id=>{
+   if(id===undefined)return new Map();
    if(id==='missing-channel')throw Object.assign(new Error('Unknown Channel'),{code:10003});
    if(id==='unavailable-channel')throw Object.assign(new Error('Missing Access'),{code:50001});
    return {id,guild:{id:'guild-a'}};
