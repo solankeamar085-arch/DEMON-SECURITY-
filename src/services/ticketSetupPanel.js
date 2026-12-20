@@ -3,7 +3,7 @@ import {
   ChannelType, EmbedBuilder, ModalBuilder, PermissionsBitField,
   RoleSelectMenuBuilder, TextInputBuilder, TextInputStyle
 } from 'discord.js';
-import { createTicketService, buildTicketPanel, isPrivateTranscriptArchive } from './tickets.js';
+import { createTicketService, buildTicketPanel, isPrivateTranscriptArchive, hasTicketBotPermissions } from './tickets.js';
 
 const PREFIX = 'demon:ticketpanel:';
 const MANAGE = PermissionsBitField.Flags.ManageChannels;
@@ -84,7 +84,7 @@ export async function handleTicketSetupPanel(i, client) {
 
     if (action === 'panel-channel') {
       if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'Choose a text or announcement channel for the ticket panel.', ephemeral: true });
-      if (!bot.permissions.has(MANAGE) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs Manage Channels, View Channel, Send Messages and Embed Links.', ephemeral: true });
+      if (!hasTicketBotPermissions(bot) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs server-level Manage Channels and Manage Roles, plus View Channel, Send Messages and Embed Links in the panel channel.', ephemeral: true });
       savePatch(service, i.guildId, current, { panelChannelId: channel.id }, i.user.id);
       return i.update(panelPayload(i, client, 'Panel channel saved: ' + channel.toString()));
     }
@@ -134,7 +134,7 @@ export async function handleTicketSetupPanel(i, client) {
       const channel = await i.guild.channels.fetch(current.panel_channel_id).catch(() => null);
       const bot = await i.guild.members.fetchMe();
       if (!channel || channel.guild?.id !== i.guildId || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'The saved panel channel is missing or is no longer a valid text channel.', ephemeral: true });
-      if (!bot.permissions.has(MANAGE) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs Manage Channels plus View Channel, Send Messages and Embed Links in the selected panel channel.', ephemeral: true });
+      if (!hasTicketBotPermissions(bot) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs server-level Manage Channels and Manage Roles, plus View Channel, Send Messages and Embed Links in the selected panel channel.', ephemeral: true });
       let existing = null;
       if (current.panel_message_id) existing = await channel.messages.fetch(current.panel_message_id).catch(() => null);
       if (existing) {
