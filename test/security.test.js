@@ -9,8 +9,19 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
-import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
+import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, isSuspiciousPhishingUrl, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
+
+test('phishing URL detector evaluates hostnames and avoids matching URL paths', () => {
+  assert.equal(isSuspiciousPhishingUrl('https://discord-gift.com/claim'), true);
+  assert.equal(isSuspiciousPhishingUrl('https://sub.discord.gift/claim'), true);
+  assert.equal(isSuspiciousPhishingUrl('https://nitro-claim.example/claim'), true);
+  assert.equal(isSuspiciousPhishingUrl('https://steamcommunity.com/login'), true);
+  assert.equal(isSuspiciousPhishingUrl('https://free-nitro.example/redeem'), true);
+  assert.equal(isSuspiciousPhishingUrl('https://example.com/discord-gift/claim'), false);
+  assert.equal(isSuspiciousPhishingUrl('https://example.com/?next=nitro-claim'), false);
+  assert.equal(isSuspiciousPhishingUrl('not a valid URL'), false);
+});
 
 test('security modules and incidents are isolated per guild', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-security-'));
