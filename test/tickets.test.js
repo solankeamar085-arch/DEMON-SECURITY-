@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ticketCommand from '../src/commands/tickets/ticket.js';
-import { buildTicketSetupPanel } from '../src/services/ticketSetupPanel.js';
+import { buildTicketSetupPanel, removePublishedTicketPanel } from '../src/services/ticketSetupPanel.js';
 function fakeDb(){
  const rows={settings:new Map(),tickets:[],members:[]};
  return {prepare(sql){return {
@@ -283,4 +283,38 @@ test('ticket transition lock can be aborted after Discord permission failure',()
   assert.equal(svc.getById(ticket.ticket_id,'g1').status,'open');
   assert.equal(svc.getById(ticket.ticket_id,'g1').transitioning,0);
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+
+
+test('moving a ticket panel removes the old published message and clears its reference',async()=>{
+ let deleted=false,cleared=null;
+ const message={delete:async()=>{deleted=true;}};
+ const guild={id:'g1',channels:{fetch:async id=>({id,messages:{fetch:async messageId=>{assert.equal(messageId,'m1');return message;}}})}};
+ const service={setPanelMessage:(guildId,messageId,actorId)=>{cleared={guildId,messageId,actorId};return true;}};
+ const result=await removePublishedTicketPanel(guild,{panel_channel_id:'old-channel',panel_message_id:'m1'},service,'owner');
+ assert.deepEqual(result,{ok:true,removed:true});
+ assert.equal(deleted,true);
+ assert.deepEqual(cleared,{guildId:'g1',messageId:null,actorId:'owner'});
+});
+
+test('ticket panel move stops when old panel cannot be deleted',async()=>{
+ let cleared=false;
+ const guild={id:'g1',channels:{fetch:async()=>({messages:{fetch:async()=>({delete:async()=>{throw new Error('missing permission');}})}})}};
+ const service={setPanelMessage:()=>{cleared=true;return true;}};
+ const result=await removePublishedTicketPanel(guild,{panel_channel_id:'old-channel',panel_message_id:'m1'},service,'owner');
+ assert.equal(result.ok,false);
+ assert.match(result.reason,/could not remove the old ticket panel/);
+ assert.equal(cleared,false);
+});
+
+test('ticket panel move clears stale reference when old channel or message is already gone',async()=>{
+ let cleared=0;
+ const service={setPanelMessage:()=>{cleared++;return true;}};
+ const missingChannel={id:'g1',channels:{fetch:async()=>{throw Object.assign(new Error('unknown channel'),{code:10003});}}};
+ const first=await removePublishedTicketPanel(missingChannel,{panel_channel_id:'old-channel',panel_message_id:'m1'},service,'owner');
+ const missingMessage={id:'g1',channels:{fetch:async()=>({messages:{fetch:async()=>{throw Object.assign(new Error('unknown message'),{code:10008});}}})}};
+ const second=await removePublishedTicketPanel(missingMessage,{panel_channel_id:'old-channel',panel_message_id:'m1'},service,'owner');
+ assert.equal(first.ok,true);
+ assert.equal(second.ok,true);
+ assert.equal(cleared,2);
 });
