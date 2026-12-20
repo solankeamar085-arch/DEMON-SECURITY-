@@ -24,7 +24,11 @@ test('all legacy modules are preserved behind category slash commands', async ()
     assert.equal(typeof handlePrefixMessage, 'function');
     for (const category of EXPECTED_CATEGORIES) {
       assert.ok(client.commands.has(category), 'missing category: ' + category);
-      assert.ok(client.commands.get(category).data.toJSON().options.length > 0, 'empty category: ' + category);
+      if (category === 'setup') {
+        assert.equal(client.commands.get(category).data.toJSON().options.length, 0, 'setup must open the interactive panel without slash subcommands');
+      } else {
+        assert.ok(client.commands.get(category).data.toJSON().options.length > 0, 'empty category: ' + category);
+      }
     }
 
     for (const [name, command] of client.commands) {
