@@ -50,7 +50,7 @@ export default {
   }
   if(sub==='channel-exempt-list'){
    const channels=svc.listExemptions(i.guildId).filter(row=>row.subject_type==='channel');
-   const content=channels.length?'**AutoMod channel exemptions**\\n'+channels.map(row=>'<#'+row.subject_id+'>').join('\\n'):'No channels are exempt from AutoMod.';
+   const content=channels.length?'**AutoMod channel exemptions**\n'+channels.map(row=>'<#'+row.subject_id+'>').join('\n'):'No channels are exempt from AutoMod.';
    return i.reply({content,ephemeral:true});
   }
   const channel=i.options.getChannel('channel',true);
