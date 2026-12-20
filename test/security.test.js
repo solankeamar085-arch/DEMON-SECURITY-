@@ -740,8 +740,9 @@ test('anti-alt setup exposes only account age settings and preserves Anti-Raid t
       update: async () => {}
     }, client);
     assert.deepEqual(service.getRaidConfig(guildId), {
-      threshold: 8, windowSeconds: 25, minAccountAgeHours: 96
+      threshold: 8, windowSeconds: 25, minAccountAgeHours: 72
     });
+    assert.deepEqual(service.getAltConfig(guildId), { minAccountAgeHours: 96 });
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
