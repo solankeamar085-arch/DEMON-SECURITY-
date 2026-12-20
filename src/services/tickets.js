@@ -94,6 +94,7 @@ export function createTicketService(db) {
  function finishTransition(id,g,status,actor,expectedStatus) { if(!['open','closed'].includes(status)||!['open','closed'].includes(expectedStatus)) throw new TypeError('Invalid ticket transition state.'); return db.prepare('UPDATE tickets SET status=?,transitioning=0,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status=? AND transitioning=1').run(status,actor,id,g,expectedStatus).changes>0; }
  function abortTransition(id,g,expectedStatus) { return db.prepare('UPDATE tickets SET transitioning=0 WHERE ticket_id=? AND guild_id=? AND status=? AND transitioning=1').run(id,g,expectedStatus).changes>0; }
  function claim(id,g,actor) { return db.prepare("UPDATE tickets SET claimed_by=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open' AND transitioning=0 AND claimed_by IS NULL").run(actor,actor,id,g).changes>0; }
+ function unassign(id,g,actor) { return db.prepare("UPDATE tickets SET assigned_to=NULL,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE ticket_id=? AND guild_id=? AND status='open' AND transitioning=0 AND assigned_to IS NOT NULL").run(actor,id,g).changes>0; }
  function addMember(id,g,user,actor) { return db.prepare("INSERT OR IGNORE INTO ticket_members (ticket_id,guild_id,user_id,added_by) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM tickets WHERE ticket_id=? AND guild_id=? AND status='open' AND transitioning=0)").run(id,g,user,actor,id,g).changes>0; }
  function hasMember(id,g,user) { return Boolean(db.prepare('SELECT 1 FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').get(id,g,user)); }
  function listMembers(id,g) { return db.prepare('SELECT user_id FROM ticket_members WHERE ticket_id=? AND guild_id=?').all(id,g).map(row=>row.user_id); }
@@ -104,7 +105,7 @@ export function createTicketService(db) {
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
  function listAll(g) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC').all(g); }
  function listTransitioning(g) { return db.prepare('SELECT ticket_id,channel_id,opener_id,status FROM tickets WHERE guild_id=? AND transitioning=1 ORDER BY ticket_id').all(g); }
- return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,assign,setPriority,setCategory,addMember,hasMember,listMembers,listMemberTickets,removeMember,removeMemberAfterDeparture,clearDepartedStaff,list,listAll,listTransitioning};
+ return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,unassign,assign,setPriority,setCategory,addMember,hasMember,listMembers,listMemberTickets,removeMember,removeMemberAfterDeparture,clearDepartedStaff,list,listAll,listTransitioning};
 }
 export async function handleTicketMemberDeparture(member, client) {
  const guildId=member?.guild?.id,userId=member?.id;
