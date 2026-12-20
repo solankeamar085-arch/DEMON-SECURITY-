@@ -79,6 +79,7 @@ export function registerSecurityListeners(client) {
   const auditWindows = new Map();
   const processedAuditEntries = new Map();
   const nukeCooldowns = new Map();
+  const nukeCriticalCooldowns = new Map();
   const rolePermissionCooldowns = new Map();
   const mentionCooldowns = new Map();
   const everyoneCooldowns = new Map();
@@ -286,22 +287,30 @@ export function registerSecurityListeners(client) {
       const count = auditEntries.length;
       const cooldownKey = key;
       const lastAlert = nukeCooldowns.get(cooldownKey);
-      if (count >= config.threshold && cooldownElapsed(now, lastAlert, 60_000)) {
-        setBounded(nukeCooldowns, cooldownKey, now);
-        recordIncident({
-          guildId,
-          type: 'suspicious_admin_activity',
-          severity: count >= config.threshold * 2 ? 'critical' : 'high',
-          actorId,
-          details: {
-            actionsInWindow: count,
-            threshold: config.threshold,
-            windowSeconds: config.windowSeconds,
-            actionTypes: [...new Set(auditEntries.map(item => item.actionName))],
-            latestTargetId: auditEntries.at(-1)?.targetId || null,
-            detectionOnly: true
-          }
-        });
+      if (count >= config.threshold) {
+        const severity = count >= config.threshold * 2 ? 'critical' : 'high';
+        const cooldownExpired = cooldownElapsed(now, lastAlert, 60_000);
+        const criticalEscalation = severity === 'critical' &&
+          !cooldownElapsed(now, nukeCriticalCooldowns.get(cooldownKey), 60_000);
+        if (cooldownExpired || (severity === 'critical' && !criticalEscalation)) {
+          if (cooldownExpired) setBounded(nukeCooldowns, cooldownKey, now);
+          if (severity === 'critical') setBounded(nukeCriticalCooldowns, cooldownKey, now);
+          recordIncident({
+            guildId,
+            type: 'suspicious_admin_activity',
+            severity,
+            actorId,
+            details: {
+              actionsInWindow: count,
+              threshold: config.threshold,
+              windowSeconds: config.windowSeconds,
+              actionTypes: [...new Set(auditEntries.map(item => item.actionName))],
+              latestTargetId: auditEntries.at(-1)?.targetId || null,
+              escalation: severity === 'critical' && !cooldownExpired,
+              detectionOnly: true
+            }
+          });
+        }
       }
     }
 
