@@ -129,7 +129,7 @@ client.on(Events.InteractionCreate, async interaction => {
     }
     return;
   }
-  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu()) && interaction.customId.startsWith('demon:rolepanelsetup:')) {
+  if ((interaction.isButton() || interaction.isStringSelectMenu() || interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:rolepanelsetup:')) {
     try { await handleRolePanelSetupPanel(interaction, client); }
     catch (error) {
       logger.error('Role Panel setup interaction failed', { guildId: interaction.guildId, error: error.message });
