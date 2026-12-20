@@ -73,6 +73,8 @@ export function registerSecurityListeners(client) {
   const service = createSecurityService(client.database);
   const messageWindows = new Map();
   const joinWindows = new Map();
+  const raidJoinDedupes = new Map();
+  const antiAltCooldowns = new Map();
   const raidCooldowns = new Map();
   const auditWindows = new Map();
   const nukeCooldowns = new Map();
@@ -173,7 +175,10 @@ export function registerSecurityListeners(client) {
     }
     const raidConfig = service.getRaidConfig(guildId);
     const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
-    if (!isWhitelisted(guildId, member.id, 'anti_raid', member) && service.isEnabled(guildId, 'anti_raid')) {
+    const joinKey = guildId + ':' + member.id;
+    const isDuplicateJoin = !cooldownElapsed(now, raidJoinDedupes.get(joinKey), 10_000);
+    if (!isDuplicateJoin && !isWhitelisted(guildId, member.id, 'anti_raid', member) && service.isEnabled(guildId, 'anti_raid')) {
+      setBounded(raidJoinDedupes, joinKey, now);
       const entries = (joinWindows.get(guildId) || []).filter(item => {
         const age = now - item.joinedAt;
         return age >= 0 && age <= raidConfig.windowSeconds * 1000;
@@ -194,16 +199,22 @@ export function registerSecurityListeners(client) {
             threshold: raidConfig.threshold,
             recentNewAccounts,
             minAccountAgeHours: raidConfig.minAccountAgeHours,
+            duplicateJoinGuardSeconds: 10,
             detectionOnly: true
           }
         });
       }
     }
     if (!isWhitelisted(guildId, member.id, 'anti_alt', member) && service.isEnabled(guildId, 'anti_alt') && accountAgeHours < raidConfig.minAccountAgeHours) {
-      recordIncident({
-        guildId, type: 'new_account_joined', severity: 'low', actorId: member.id,
-        details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: raidConfig.minAccountAgeHours }
-      });
+      const altKey = guildId + ':' + member.id;
+      const lastAltAlert = antiAltCooldowns.get(altKey);
+      if (cooldownElapsed(now, lastAltAlert, 60_000)) {
+        setBounded(antiAltCooldowns, altKey, now);
+        recordIncident({
+          guildId, type: 'new_account_joined', severity: 'low', actorId: member.id,
+          details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: raidConfig.minAccountAgeHours, cooldownSeconds: 60 }
+        });
+      }
     }
     } catch (error) {
       client.logger?.error?.('Security member-join listener failed', { error: error.message, guildId: member.guild?.id || null });
