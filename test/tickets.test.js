@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction } from '../src/services/tickets.js';
+import { createTicketService, handleTicketInteraction, archiveTicketTranscript, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -431,6 +431,23 @@ test('ticket panel message reference can be saved and updated per guild',()=>{
   assert.equal(service.getSettings('g1').panel_message_id,'m2');
   assert.equal(service.setPanelMessage('g2','m3','owner'),false);
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('transcript archive member lookup failure returns a safe result instead of throwing',async()=>{
+ const guild={id:'g1',roles:{everyone:{id:'everyone'}},channels:{fetch:async()=>({id:'archive',guild:{id:'g1'},type:0})},members:{fetchMe:async()=>{throw new Error('Discord unavailable');}}};
+ const result=await archiveTicketTranscript(guild,{transcript_channel_id:'archive',support_role_id:'support'},{ticket_id:7},{},'staff');
+ assert.equal(result.ok,false);
+ assert.match(result.reason,/could not verify its access/);
+});
+
+test('transcript archive permission lookup failure returns a safe result instead of throwing',async()=>{
+ const flags=PermissionsBitField.Flags;
+ const cache=new Map([['everyone',{deny:{has:flag=>flag===flags.ViewChannel},allow:{has:()=>false}}],['bot',{type:1,allow:{has:flag=>flag===flags.ViewChannel},deny:{has:()=>false}}]]);
+ const archive={id:'archive',guild:{id:'g1'},type:0,permissionOverwrites:{cache},permissionsFor(){throw new Error('permission cache unavailable');}};
+ const guild={id:'g1',roles:{everyone:{id:'everyone'}},channels:{fetch:async()=>archive},members:{fetchMe:async()=>({id:'bot'})}};
+ const result=await archiveTicketTranscript(guild,{transcript_channel_id:'archive'}, {ticket_id:8},{},'staff');
+ assert.equal(result.ok,false);
+ assert.match(result.reason,/Transcript could not be completed or uploaded/);
 });
 
 test('transcript archive must deny everyone and restrict explicit view grants to support staff and bot',()=>{
