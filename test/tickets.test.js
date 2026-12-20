@@ -997,3 +997,57 @@ test('ticket database migrations upgrade a legacy schema without losing existing
   assert.equal(ticket.opener_id,'member-a');
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('permission snapshot restoration attempts every affected member even after one Discord failure',async()=>{
+ const calls=[];
+ const channel={permissionOverwrites:{edit:async(userId,permissions)=>{
+  calls.push(userId);
+  if(userId==='member-b')throw new Error('Missing Manage Roles');
+ }}};
+ const snapshots=new Map([
+  ['member-a',{ViewChannel:null,SendMessages:true,ReadMessageHistory:false}],
+  ['member-b',{ViewChannel:true,SendMessages:true,ReadMessageHistory:true}],
+  ['member-c',{ViewChannel:false,SendMessages:false,ReadMessageHistory:null}]
+ ]);
+ const restored=await restoreTicketAccessSnapshots(channel,snapshots);
+ assert.equal(restored,false);
+ assert.deepEqual(calls,['member-a','member-b','member-c']);
+});
+
+test('runtime transcript export rejects public archive access before reading ticket history',async()=>{
+ const view=PermissionsBitField.Flags.ViewChannel;
+ const everyone={type:0,deny:{has:permission=>permission===view},allow:{has:()=>false}};
+ const publicRole={type:0,deny:{has:()=>false},allow:{has:permission=>permission===view}};
+ const archive={
+  id:'archive',guild:{id:'guild-a'},type:0,
+  permissionOverwrites:{cache:new Map([['everyone',everyone],['unexpected-role',publicRole]])},
+  permissionsFor:()=>({has:()=>true}),
+  send:async()=>{throw new Error('must not send');}
+ };
+ const guild={
+  id:'guild-a',roles:{everyone:{id:'everyone'}},
+  channels:{fetch:async()=>archive},
+  members:{fetchMe:async()=>({id:'bot'})}
+ };
+ let historyRead=false;
+ const source={messages:{fetch:async()=>{historyRead=true;return new Map();}}};
+ const result=await archiveTicketTranscript(guild,{transcript_channel_id:'archive',support_role_id:'support'},{ticket_id:44},source,'staff');
+ assert.equal(result.ok,false);
+ assert.match(result.reason,/deny @everyone and grant View Channel only/);
+ assert.equal(historyRead,false);
+});
+
+test('runtime transcript export rejects an archive channel from another guild',async()=>{
+ const archive={id:'archive',guild:{id:'guild-b'},type:0};
+ const guild={
+  id:'guild-a',roles:{everyone:{id:'everyone'}},
+  channels:{fetch:async()=>archive},
+  members:{fetchMe:async()=>({id:'bot'})}
+ };
+ let historyRead=false;
+ const source={messages:{fetch:async()=>{historyRead=true;return new Map();}}};
+ const result=await archiveTicketTranscript(guild,{transcript_channel_id:'archive'},{ticket_id:45},source,'staff');
+ assert.equal(result.ok,false);
+ assert.match(result.reason,/unavailable/);
+ assert.equal(historyRead,false);
+});
