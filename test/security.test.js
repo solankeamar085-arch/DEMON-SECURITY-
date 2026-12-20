@@ -1080,7 +1080,7 @@ test('anti-nuke ignores audit entries without executor identity', async () => {
 });
 
 
-test('anti-nuke counts channel creation and updates in suspicious audit activity', async () => {
+test('anti-nuke counts channel creation, updates and permission overwrite changes', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-channel-audit-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
   try {
@@ -1089,21 +1089,32 @@ test('anti-nuke counts channel creation and updates in suspicious audit activity
     const service = createSecurityService(db);
     const guildId = '20000000000000001';
     const actorId = '50000000000000001';
-    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 10 }, actorId);
+    service.setNukeConfig(guildId, { threshold: 5, windowSeconds: 10 }, actorId);
     service.setModule(guildId, 'anti_nuke', true, actorId);
     registerSecurityListeners(client);
     const guild = { id: guildId, members: { cache: new Map([[actorId, { id: actorId, roles: { cache: new Map() } }]]) } };
-    client.emit(Events.GuildAuditLogEntryCreate, {
-      action: AuditLogEvent.ChannelCreate, executorId: actorId, targetId: '60000000000000001'
-    }, guild);
-    client.emit(Events.GuildAuditLogEntryCreate, {
-      action: AuditLogEvent.ChannelUpdate, executorId: actorId, targetId: '70000000000000001'
-    }, guild);
+    const actions = [
+      AuditLogEvent.ChannelCreate,
+      AuditLogEvent.ChannelUpdate,
+      AuditLogEvent.ChannelOverwriteCreate,
+      AuditLogEvent.ChannelOverwriteUpdate,
+      AuditLogEvent.ChannelOverwriteDelete
+    ];
+    for (const [index, action] of actions.entries()) {
+      client.emit(Events.GuildAuditLogEntryCreate, {
+        action, executorId: actorId, targetId: '6000000000000000' + (index + 1)
+      }, guild);
+    }
     await new Promise(resolve => setImmediate(resolve));
     const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
       .find(row => row.incident_type === 'suspicious_admin_activity');
     assert.ok(incident);
-    assert.equal(JSON.parse(incident.details_json).actionsInWindow, 2);
+    const details = JSON.parse(incident.details_json);
+    assert.equal(details.actionsInWindow, 5);
+    assert.deepEqual(details.actionTypes.sort(), [
+      'channel_created', 'channel_overwrite_created', 'channel_overwrite_deleted',
+      'channel_overwrite_updated', 'channel_updated'
+    ]);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
