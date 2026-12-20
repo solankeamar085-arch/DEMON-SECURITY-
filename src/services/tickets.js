@@ -131,7 +131,7 @@ async function createTicketChannel(i,client,settings) {
    reason:'DEMON ticket opened'
   });
  } catch(error) {
-  return reply({content:'DEMON could not create the ticket channel. Check Manage Channels and the selected category settings, then try again.'});
+  return reply({content:'DEMON could not create the ticket channel. Check server-level Manage Channels and Manage Roles permissions, plus the selected category settings, then try again.'});
  }
  let ticket;
  try {
