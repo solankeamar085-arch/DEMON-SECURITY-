@@ -137,7 +137,7 @@ export function createSecurityService(db){
  function listIncidents(guildId,{status='open',limit=10}={}){
   if(!validId(guildId))return [];
   if(!['open','closed','all'].includes(status))throw new TypeError('Invalid incident status.');
-  const safeLimit=Math.min(25,Math.max(1,Number(limit)||10));
+  const safeLimit=Math.min(25,Math.max(1,Math.trunc(Number(limit)||10)));
   if(status==='all')return db.prepare('SELECT id,incident_type,severity,actor_id,details_json,status,created_at FROM security_incidents WHERE guild_id=? ORDER BY id DESC LIMIT ?').all(guildId,safeLimit);
   return db.prepare('SELECT id,incident_type,severity,actor_id,details_json,status,created_at FROM security_incidents WHERE guild_id=? AND status=? ORDER BY id DESC LIMIT ?').all(guildId,status,safeLimit);
  }
