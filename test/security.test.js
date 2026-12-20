@@ -1779,6 +1779,23 @@ test('security incident persistence retains actor, target details, severity and 
   }
 });
 
+test('security incident list truncates fractional limits to safe integers', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-incident-list-limit-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    for (let index = 0; index < 3; index += 1) {
+      service.recordIncident({ guildId, type: 'test_incident_' + index });
+    }
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 1.9 }).length, 1);
+    assert.equal(service.listIncidents(guildId, { status: 'all', limit: 2.9 }).length, 2);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('security incident details remain valid JSON when oversized metadata is truncated', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-incident-details-size-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
