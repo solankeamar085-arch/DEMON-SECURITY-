@@ -54,8 +54,6 @@ export async function runServerAudit(guild, client) {
   }
 
   for (const kind of ['welcome','goodbye']) {
-    const row = getRow(db, 'SELECT channel_id,enabled FROM member_messages WHERE guild_id=? AND message_type=?', guild.id);
-    // The parameterized lookup above is intentionally repeated with the kind-specific query below.
     const config = db.prepare('SELECT channel_id,enabled FROM member_messages WHERE guild_id=? AND message_type=?').get(guild.id, kind);
     if (!config) { add(checks, 'medium', kind, 'No ' + kind + ' message configuration is saved.', 'Open /' + kind + ' setup to configure this feature.'); continue; }
     const channel = guild.channels.cache.get(config.channel_id);
