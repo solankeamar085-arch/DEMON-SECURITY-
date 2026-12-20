@@ -14,6 +14,7 @@ import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetu
 
 test('web URL validation accepts only valid HTTP and HTTPS URLs', () => {
   assert.equal(isAllowedWebUrl('https://example.com/path'), true);
+  assert.equal(isAllowedWebUrl('https://steamcommunity.com/login'), true);
   assert.equal(isAllowedWebUrl('http://example.com'), true);
   assert.equal(isAllowedWebUrl('javascript:alert(1)'), false);
   assert.equal(isAllowedWebUrl('ftp://example.com/file'), false);
