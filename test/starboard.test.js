@@ -30,7 +30,7 @@ function makeReactionHarness({count=1,fetchError=null,existingPost=null}={}){
  const users=Array.from({length:count},(_,i)=>({id:'voter'+i,bot:false}));
  const reaction={partial:false,message,emoji:{id:null,name:'⭐'},users:{fetch:async()=>({filter:fn=>({size:users.filter(fn).length})})}};
  const logger={error:(...x)=>calls.logs.push(x),warn:(...x)=>calls.logs.push(x)};
- const client=Object.assign(events,{database:db,logger});
+ const client=Object.assign(events,{database:db,logger,channels:{fetch:async()=>channel}});
  registerStarboardListeners(client);
  return {client,db,svc,calls,channel,message,reaction};
 }
