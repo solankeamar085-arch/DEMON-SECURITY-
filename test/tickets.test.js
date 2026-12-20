@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, buildTicketTranscript } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript } from '../src/services/tickets.js';
+import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,11 +19,12 @@ function fakeDb(){
    if(sql.includes('SET category_key=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(x)x.category_key=a[0];return {changes:x?1:0};}
    if(sql.includes('SET status=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(t)t.status=a[0];return {changes:t?1:0};}
    if(sql.includes('SET claimed_by=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open'&&x.claimed_by===null);if(t)t.claimed_by=a[0];return {changes:t?1:0};}
-   if(sql.includes('INSERT OR IGNORE INTO ticket_members')){rows.members.push(a);return {changes:1};}
+   if(sql.includes('INSERT OR IGNORE INTO ticket_members')){if(rows.members.some(m=>m[0]===a[0]&&m[1]===a[1]&&m[2]===a[2]))return {changes:0};rows.members.push(a);return {changes:1};}
+   if(sql.includes('DELETE FROM ticket_members')){const before=rows.members.length;rows.members=rows.members.filter(m=>!(m[0]===a[0]&&m[1]===a[1]&&m[2]===a[2]));return {changes:before-rows.members.length};}
    return {changes:0};
   },
-  get(...a){if(sql.includes('COUNT(*) AS count FROM tickets'))return {count:rows.tickets.filter(x=>x.guild_id===a[0]&&x.opener_id===a[1]&&x.status==='open').length};if(sql.includes('FROM ticket_settings'))return rows.settings.get(a[0]);if(sql.includes('WHERE ticket_id=?'))return rows.tickets.find(x=>x.ticket_id===a[0]&&x.guild_id===a[1]);if(sql.includes('WHERE channel_id=?'))return rows.tickets.find(x=>x.channel_id===a[0]&&x.guild_id===a[1]);},
-  all(...a){return rows.tickets.filter(x=>x.guild_id===a[0]).slice(0,a[1]);}
+  get(...a){if(sql.includes('COUNT(*) AS count FROM tickets'))return {count:rows.tickets.filter(x=>x.guild_id===a[0]&&x.opener_id===a[1]&&x.status==='open').length};if(sql.includes('SELECT 1 FROM ticket_members'))return rows.members.some(m=>m[0]===a[0]&&m[1]===a[1]&&m[2]===a[2])?{1:1}:undefined;if(sql.includes('FROM ticket_settings'))return rows.settings.get(a[0]);if(sql.includes('WHERE ticket_id=?'))return rows.tickets.find(x=>x.ticket_id===a[0]&&x.guild_id===a[1]);if(sql.includes('WHERE channel_id=?'))return rows.tickets.find(x=>x.channel_id===a[0]&&x.guild_id===a[1]);},
+  all(...a){if(sql.includes('FROM ticket_members'))return rows.members.filter(m=>m[0]===a[0]&&m[1]===a[1]).map(m=>({user_id:m[2]}));return rows.tickets.filter(x=>x.guild_id===a[0]).slice(0,a[1]);}
  }},transaction(fn){return (...args)=>fn(...args)}};
 }
 test('ticket settings and tickets are isolated by guild',()=>{
@@ -31,8 +33,8 @@ test('ticket settings and tickets are isolated by guild',()=>{
  const t=s.create({guildId:'g1',channelId:'c1',openerId:'u1'});assert.equal(s.getByChannel('c1','g1').ticket_id,t.ticket_id);assert.equal(s.getByChannel('c1','g2'),null);
  s.setStatus(t.ticket_id,'g1','closed','u1');assert.equal(s.getById(t.ticket_id,'g1').status,'closed');
 });
-test('ticket claim and participant records are supported',()=>{
- const s=createTicketService(fakeDb()),t=s.create({guildId:'g1',channelId:'c1',openerId:'u1'});assert.equal(s.claim(t.ticket_id,'g1','staff'),true);s.addMember(t.ticket_id,'g1','u2','staff');assert.equal(s.list('g1').length,1);
+test('ticket claim and participant records are supported and guild-scoped',()=>{
+ const s=createTicketService(fakeDb()),t=s.create({guildId:'g1',channelId:'c1',openerId:'u1'});assert.equal(s.claim(t.ticket_id,'g1','staff'),true);assert.equal(s.addMember(t.ticket_id,'g1','u2','staff'),true);assert.equal(s.hasMember(t.ticket_id,'g1','u2'),true);assert.deepEqual(s.listMembers(t.ticket_id,'g1'),['u2']);assert.equal(s.hasMember(t.ticket_id,'g2','u2'),false);assert.equal(s.removeMember(t.ticket_id,'g1','u2'),true);assert.equal(s.hasMember(t.ticket_id,'g1','u2'),false);assert.equal(s.list('g1').length,1);
 });
 
 test('ticket priority, assignment and category are guild-scoped and validated',()=>{
@@ -145,4 +147,13 @@ test('ticket panel message reference can be saved and updated per guild',()=>{
   assert.equal(service.getSettings('g1').panel_message_id,'m2');
   assert.equal(service.setPanelMessage('g2','m3','owner'),false);
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('transcript archive must be in the same guild and deny View Channel to everyone',()=>{
+ const deny={has:permission=>permission===PermissionsBitField.Flags.ViewChannel};
+ const privateChannel={guild:{id:'g1'},permissionOverwrites:{cache:new Map([['everyone',{deny}]])}};
+ const publicChannel={guild:{id:'g1'},permissionOverwrites:{cache:new Map()}};
+ assert.equal(isPrivateTranscriptArchive(privateChannel,'g1','everyone'),true);
+ assert.equal(isPrivateTranscriptArchive(publicChannel,'g1','everyone'),false);
+ assert.equal(isPrivateTranscriptArchive(privateChannel,'g2','everyone'),false);
 });
