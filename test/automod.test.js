@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createDatabase} from '../src/database/index.js';
 import {createAutoModService} from '../src/services/automod.js';
+import automodCommand from '../src/commands/moderation/automod.js';
+import {buildAutoModSetupPanel} from '../src/services/autoModSetupPanel.js';
 test('AutoMod settings and filters are isolated per guild',()=>{
  const dir=mkdtempSync(join(tmpdir(),'demon-automod-'));const db=createDatabase(join(dir,'test.sqlite')),s=createAutoModService(db);
  const a='20000000000000001',b='40000000000000001',actor='50000000000000001';
@@ -27,4 +29,21 @@ test('AutoMod rejects invalid filters and identifiers',()=>{
  assert.throws(()=>s.setFilter('bad','unknown',true,'50000000000000001'),/Invalid Discord ID/);
  assert.throws(()=>s.setFilter('20000000000000001','unknown',true,'50000000000000001'),/Unknown AutoMod filter/);
  db.close();rmSync(dir,{recursive:true,force:true});
+});
+
+test('AutoMod setup opens a standalone panel with filter and exemption controls',()=>{
+ const setup=automodCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);assert.deepEqual(setup.options||[],[]);
+ const dir=mkdtempSync(join(tmpdir(),'demon-automod-panel-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const panel=buildAutoModSetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].toJSON().title,'DEMON • AutoMod Control Center');
+  const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+  assert.ok(ids.includes('demon:automodpanel:enable'));
+  assert.ok(ids.includes('demon:automodpanel:filter'));
+  assert.ok(ids.includes('demon:automodpanel:add-user'));
+  assert.ok(ids.includes('demon:automodpanel:add-role'));
+  assert.ok(ids.includes('demon:automodpanel:add-channel'));
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
