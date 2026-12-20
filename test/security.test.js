@@ -2312,7 +2312,8 @@ test('anti-alt suppresses duplicate alerts for the same member until its cooldow
   }
 });
 
-test('anti-nuke severity escalates from high at threshold to critical at twice threshold', () => {
+
+test('anti-nuke severity escalates from high at threshold to critical during cooldown', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-severity-boundary-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
   const originalNow = Date.now;
@@ -2324,7 +2325,7 @@ test('anti-nuke severity escalates from high at threshold to critical at twice t
     const service = createSecurityService(db);
     const guildId = '20000000000000001';
     const actorId = '50000000000000001';
-    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 180 }, actorId);
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 60 }, actorId);
     service.setModule(guildId, 'anti_nuke', true, actorId);
     registerSecurityListeners(client);
     let sequence = 0;
@@ -2345,25 +2346,18 @@ test('anti-nuke severity escalates from high at threshold to critical at twice t
     emitAudit();
     let rows = incidents();
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].severity, 'high',
-      'the configured threshold itself is high severity');
+    assert.equal(rows[0].severity, 'high');
     assert.equal(JSON.parse(rows[0].details_json).actionsInWindow, 2);
 
-    now += 60_000;
+    emitAudit();
     emitAudit();
     rows = incidents();
-    assert.equal(rows.length, 2);
-    assert.equal(rows[1].severity, 'high',
-      'activity above threshold but below twice threshold remains high');
-
-    now += 60_000;
-    emitAudit();
-    rows = incidents();
-    assert.equal(rows.length, 3);
-    assert.equal(rows[2].severity, 'critical',
-      'twice the configured threshold escalates to critical');
-    assert.equal(JSON.parse(rows[2].details_json).actionsInWindow, 4);
-    assert.equal(rows[2].actor_id, actorId);
+    assert.equal(rows.length, 2,
+      'critical escalation must be recorded even while the normal alert cooldown is active');
+    assert.equal(rows[1].severity, 'critical');
+    assert.equal(JSON.parse(rows[1].details_json).actionsInWindow, 4);
+    assert.equal(JSON.parse(rows[1].details_json).escalation, true);
+    assert.equal(rows[1].actor_id, actorId);
   } finally {
     Date.now = originalNow;
     db.close();
