@@ -12,6 +12,8 @@ const CATEGORY_MAP = {
   tickets: ['ticket']
 };
 
+const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed', tickets: 'ticket' };
+
 const ROOT_DESCRIPTIONS = {
   moderation: 'Moderation tools and automoderation settings.',
   roles: 'Role management, staff access and role panels.',
@@ -102,6 +104,7 @@ export function buildCategoryCommands(client) {
     const rootOptions = [];
     const directRoot = legacyCommands.get(category);
     let directRootJson = null;
+    let directRootCommandName = category;
 
     for (const name of commandNames) {
       const command = legacyCommands.get(name);
@@ -109,8 +112,9 @@ export function buildCategoryCommands(client) {
       const json = command.data.toJSON();
       claimed.add(name);
 
-      if (name === category && isSubcommandCommand(json)) {
+      if ((name === category || FLATTENED_CATEGORY_ALIASES[category] === name) && isSubcommandCommand(json)) {
         directRootJson = json;
+        directRootCommandName = name;
         rootOptions.push(...(json.options || []));
       } else {
         rootOptions.push(actionOption(name, json));
@@ -131,7 +135,7 @@ export function buildCategoryCommands(client) {
         const group = interaction.options.getSubcommandGroup(false);
         const selected = interaction.options.getSubcommand(false);
         const directRootAction = Boolean(directRootJson?.options?.some(option => option.type === SUB_COMMAND && option.name === selected));
-        const legacyName = group || (directRootAction ? category : selected);
+        const legacyName = group || (directRootAction ? directRootCommandName : selected);
         const legacy = legacyCommands.get(legacyName);
         if (!legacy) {
           return interaction.reply({ content: 'This category action is not available.', ephemeral: true });
