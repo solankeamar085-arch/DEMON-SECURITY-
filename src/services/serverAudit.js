@@ -39,7 +39,7 @@ export async function runServerAudit(guild, client) {
   const memberModules = ['anti_raid','anti_alt','anti_bot'];
   const memberFeatures = ['welcome','goodbye'];
   const hasMemberFeature = memberFeatures.some(kind => Boolean(db.prepare('SELECT 1 FROM member_messages WHERE guild_id=? AND message_type=?').get(guild.id, kind)));
-  if ((enabledModules.some(key => memberModules.includes(key)) || hasMemberFeature || Boolean(autoRole?.enabled)) &&
+  if ((enabledModules.some(key => memberModules.includes(key)) || hasMemberFeature ) &&
       !client.options?.intents?.has?.(GatewayIntentBits.GuildMembers)) {
     add(checks, 'high', 'Intents', 'Server Members intent is not enabled in DEMON.', 'Join/leave events, AutoRole and member-based security checks may not work.', 'Enable Server Members Intent in the Discord Developer Portal and in DEMON startup intents.');
   }
@@ -115,6 +115,9 @@ export async function runServerAudit(guild, client) {
   else if (rules) add(checks, 'ok', 'Rules', 'Rules destination exists.');
 
   const autoRole = getRow(db, 'SELECT role_id,enabled FROM auto_roles WHERE guild_id=?', guild.id);
+  if (autoRole?.enabled && !client.options?.intents?.has?.(GatewayIntentBits.GuildMembers)) {
+    add(checks, 'high', 'Intents', 'Server Members intent is required for AutoRole.', 'New member join events may not be delivered to DEMON.', 'Enable Server Members Intent in the Discord Developer Portal and in DEMON startup intents.');
+  }
   if (autoRole?.enabled && guild.roles.cache.has(autoRole.role_id) && botMember &&
       guild.roles.cache.get(autoRole.role_id).position >= botMember.roles.highest.position) {
     add(checks, 'high', 'Roles', 'The enabled AutoRole is at or above DEMON’s highest role.', 'DEMON cannot assign this role to new members.', 'Move the AutoRole below DEMON or select another role in /roles setup.');
