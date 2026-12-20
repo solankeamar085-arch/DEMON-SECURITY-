@@ -357,6 +357,7 @@ export function createDatabase(databasePath) {
   const ticketSettingColumns = new Set(db.prepare('PRAGMA table_info(ticket_settings)').all().map(column => column.name));
   if (!ticketSettingColumns.has('max_open_tickets')) db.exec('ALTER TABLE ticket_settings ADD COLUMN max_open_tickets INTEGER NOT NULL DEFAULT 1');
   if (!ticketSettingColumns.has('panel_message_id')) db.exec('ALTER TABLE ticket_settings ADD COLUMN panel_message_id TEXT');
+  if (!ticketSettingColumns.has('panel_publishing')) db.exec('ALTER TABLE ticket_settings ADD COLUMN panel_publishing INTEGER NOT NULL DEFAULT 0 CHECK (panel_publishing IN (0,1))');
   const ticketColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map(column => column.name));
   if (!ticketColumns.has('assigned_to')) db.exec('ALTER TABLE tickets ADD COLUMN assigned_to TEXT');
   if (!ticketColumns.has('transitioning')) db.exec('ALTER TABLE tickets ADD COLUMN transitioning INTEGER NOT NULL DEFAULT 0 CHECK (transitioning IN (0,1))');
