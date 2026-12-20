@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createRolePanelService, isSelfAssignableRole, handleRolePanelButton, deletePublishedRolePanelMessage } from '../src/services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, handleRolePanelButton, deletePublishedRolePanelMessage } from '../src/services/rolePanels.js';
 import { createAutoRoleService } from '../src/services/autoRoles.js';
 import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
@@ -323,4 +323,18 @@ test('staff list is restricted to the server owner', async () => {
     assert.match(response.content, /Only the Server Owner/);
     assert.equal(response.embeds, undefined);
   } finally { ctx.close(); }
+});
+
+
+test('role management helper enforces actor hierarchy and server-owner authority', () => {
+  const guild = { id: '20000000000000001', ownerId: '30000000000000001' };
+  const role = { id: '40000000000000001', guild, position: 5 };
+  const below = { id: '50000000000000001', guild, roles: { highest: { position: 6 } } };
+  const equal = { id: '50000000000000002', guild, roles: { highest: { position: 5 } } };
+  const owner = { id: guild.ownerId, guild, roles: { highest: { position: 1 } } };
+  const otherGuild = { id: '50000000000000003', guild: { ...guild, id: '60000000000000001' }, roles: { highest: { position: 10 } } };
+  assert.equal(canManageRoleTarget(role, below), true);
+  assert.equal(canManageRoleTarget(role, equal), false);
+  assert.equal(canManageRoleTarget(role, owner), true);
+  assert.equal(canManageRoleTarget(role, otherGuild), false);
 });
