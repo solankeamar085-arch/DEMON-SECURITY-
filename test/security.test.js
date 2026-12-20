@@ -2048,7 +2048,7 @@ test('anti-alt suppresses duplicate alerts for the same member until its cooldow
     const guildId = '20000000000000001';
     const actorId = '50000000000000001';
     const memberId = '60000000000000001';
-    service.setRaidConfig(guildId, { threshold: 5, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setAltConfig(guildId, { minAccountAgeHours: 72 }, actorId);
     service.setModule(guildId, 'anti_alt', true, actorId);
     registerSecurityListeners(client);
     const emitJoin = () => client.emit(Events.GuildMemberAdd, {
