@@ -1,0 +1,184 @@
+import {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder,
+  PermissionsBitField, RoleSelectMenuBuilder, StringSelectMenuBuilder,
+  TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, SlashCommandBuilder
+} from 'discord.js';
+import { createSecurityService } from './security.js';
+
+const PREFIX = 'demon:securitypanel:';
+const MANAGE = PermissionsBitField.Flags.ManageGuild;
+const MODULES = {
+  antinuke: { key: 'anti_nuke', label: 'Anti-Nuke', description: 'Detect suspicious destructive administrator activity.', config: 'nuke' },
+  antiraid: { key: 'anti_raid', label: 'Anti-Raid', description: 'Detect rapid joins and new-account join patterns.', config: 'raid' },
+  antibot: { key: 'anti_bot', label: 'Anti-Bot', description: 'Record bot joins for administrator review.' },
+  antispam: { key: 'anti_spam', label: 'Anti-Spam', description: 'Detect repeated message patterns.' },
+  antilink: { key: 'anti_link', label: 'Anti-Link', description: 'Detect messages containing HTTP or HTTPS links.' },
+  antiphishing: { key: 'anti_phishing', label: 'Anti-Phishing', description: 'Flag selected suspicious link patterns.' },
+  antiwebhook: { key: 'anti_webhook', label: 'Anti-Webhook', description: 'Record webhook creation and deletion events.' },
+  antieveryone: { key: 'anti_everyone', label: 'Anti-Everyone/Here', description: 'Detect @everyone and @here message attempts.' },
+  antimassmention: { key: 'anti_mass_mention', label: 'Anti-Mass Mention', description: 'Detect messages containing many user or role mentions.' },
+  antialt: { key: 'anti_alt', label: 'Anti-Alt', description: 'Flag accounts younger than the configured account-age threshold.', config: 'age' }
+};
+const customId = (command, action) => PREFIX + command + ':' + action;
+
+function configDescription(service, guildId, module) {
+  if (module.config === 'nuke') {
+    const cfg = service.getNukeConfig(guildId);
+    return cfg.threshold + ' sensitive audit actions / ' + cfg.windowSeconds + ' seconds';
+  }
+  if (module.config === 'raid' || module.config === 'age') {
+    const cfg = service.getRaidConfig(guildId);
+    return cfg.threshold + ' joins / ' + cfg.windowSeconds + ' seconds • new-account threshold ' + cfg.minAccountAgeHours + ' hours';
+  }
+  return 'Detector uses its current built-in thresholds.';
+}
+
+function panelPayload(i, client, command, notice = '') {
+  const module = MODULES[command];
+  const service = createSecurityService(client.database);
+  const enabled = service.isEnabled(i.guildId, module.key);
+  const entries = service.listWhitelist(i.guildId, { moduleKey: module.key, limit: 10 });
+  const whitelist = entries.length
+    ? entries.map(row => (row.subject_type === 'user' ? 'User ' : 'Role ') + row.subject_id + ' • ' + row.module_key).join('\n').slice(0, 900)
+    : 'No trusted users or roles configured.';
+  const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • ' + module.label + ' Control Center')
+    .setDescription((notice ? notice + '\n\n' : '') + module.description + '\n\n**Detection and incident alerts only.** This module does not automatically punish members or roll back server changes.')
+    .addFields(
+      { name: 'Protection state', value: enabled ? '🟢 ENABLED' : '⚪ DISABLED', inline: true },
+      { name: 'Configuration', value: configDescription(service, i.guildId, module), inline: true },
+      { name: 'Trusted users / roles', value: whitelist }
+    ).setFooter({ text: i.guild.name + ' • Manage Server permission required.' });
+
+  const controls = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(customId(command, 'toggle')).setLabel(enabled ? 'Disable Protection' : 'Enable Protection').setStyle(enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(customId(command, 'config')).setLabel('Detection Settings').setStyle(ButtonStyle.Primary).setDisabled(!module.config),
+    new ButtonBuilder().setCustomId(customId(command, 'incidents')).setLabel('Recent Incidents').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(customId(command, 'whitelist')).setLabel('Refresh Trusted List').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(customId(command, 'refresh')).setLabel('Refresh').setStyle(ButtonStyle.Secondary)
+  );
+  const userSelect = new UserSelectMenuBuilder().setCustomId(customId(command, 'add-user'))
+    .setPlaceholder('Add a trusted user').setMinValues(1).setMaxValues(1);
+  const roleSelect = new RoleSelectMenuBuilder().setCustomId(customId(command, 'add-role'))
+    .setPlaceholder('Add a trusted role').setMinValues(1).setMaxValues(1);
+  const removeMenu = new StringSelectMenuBuilder().setCustomId(customId(command, 'remove-whitelist'))
+    .setPlaceholder('Remove a trusted user or role');
+  if (entries.length) {
+    removeMenu.addOptions(entries.slice(0, 25).map(row => ({
+      label: ((row.subject_type === 'user' ? 'User ' : 'Role ') + row.subject_id).slice(0, 100),
+      value: row.subject_type + ':' + row.subject_id + ':' + row.module_key,
+      description: 'Scope: ' + row.module_key
+    })));
+  } else {
+    removeMenu.addOptions({ label: 'No trusted entries', value: 'none', description: 'Add a user or role above.' }).setDisabled(true);
+  }
+  return { embeds: [embed], components: [
+    controls,
+    new ActionRowBuilder().addComponents(userSelect),
+    new ActionRowBuilder().addComponents(roleSelect),
+    new ActionRowBuilder().addComponents(removeMenu)
+  ], ephemeral: true };
+}
+
+function makeConfigModal(command, module, service, guildId) {
+  const modal = new ModalBuilder().setCustomId(customId(command, 'config-modal')).setTitle(module.label + ' Detection Settings');
+  const fields = [];
+  if (module.config === 'nuke') {
+    const cfg = service.getNukeConfig(guildId);
+    fields.push(
+      { id: 'threshold', label: 'Sensitive audit actions (2–15)', value: String(cfg.threshold), max: 2 },
+      { id: 'window', label: 'Detection window seconds (5–60)', value: String(cfg.windowSeconds), max: 2 }
+    );
+  } else {
+    const cfg = service.getRaidConfig(guildId);
+    fields.push(
+      { id: 'threshold', label: 'Join threshold (3–30)', value: String(cfg.threshold), max: 2 },
+      { id: 'window', label: 'Detection window seconds (5–120)', value: String(cfg.windowSeconds), max: 3 },
+      { id: 'age', label: 'Minimum account age hours (0–720)', value: String(cfg.minAccountAgeHours), max: 3 }
+    );
+  }
+  modal.addComponents(...fields.map(field => new ActionRowBuilder().addComponents(
+    new TextInputBuilder().setCustomId(field.id).setLabel(field.label).setStyle(TextInputStyle.Short)
+      .setRequired(true).setMinLength(1).setMaxLength(field.max).setValue(field.value)
+  )));
+  return modal;
+}
+
+export function buildSecuritySetupPanel(i, client, command) {
+  if (!MODULES[command]) throw new TypeError('Unknown security panel.');
+  return panelPayload(i, client, command);
+}
+
+export function createSecuritySetupCommand(command) {
+  const module = MODULES[command];
+  if (!module) throw new TypeError('Unknown security command.');
+  return {
+    category: 'security',
+    data: new SlashCommandBuilder().setName(command).setDescription(module.description)
+      .addSubcommand(s => s.setName('setup').setDescription('Open the ' + module.label + ' Control Center.')),
+    async execute(i, client) {
+      if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
+      if (!i.memberPermissions?.has(MANAGE)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
+      return i.reply(buildSecuritySetupPanel(i, client, command));
+    }
+  };
+}
+
+export async function handleSecuritySetupPanel(i, client) {
+  const [, , command, action] = i.customId.split(':');
+  const module = MODULES[command];
+  if (!module) return;
+  if (!i.inGuild() || !i.memberPermissions?.has(MANAGE)) {
+    const payload = { content: 'You need Manage Server permission to control this protection.', ephemeral: true };
+    if (i.deferred || i.replied) return i.followUp(payload);
+    return i.reply(payload);
+  }
+  const service = createSecurityService(client.database);
+  if (i.isUserSelectMenu() && action === 'add-user') {
+    const added = service.addWhitelist(i.guildId, i.values[0], 'user', module.key, i.user.id);
+    return i.update(panelPayload(i, client, command, added ? 'User added to this protection’s trusted list.' : 'That user is already trusted.'));
+  }
+  if (i.isRoleSelectMenu() && action === 'add-role') {
+    const role = await i.guild.roles.fetch(i.values[0]).catch(() => null);
+    if (!role || role.id === i.guildId || role.managed || role.guild.id !== i.guildId) return i.reply({ content: 'Choose a normal, non-managed role other than @everyone.', ephemeral: true });
+    const added = service.addWhitelist(i.guildId, role.id, 'role', module.key, i.user.id);
+    return i.update(panelPayload(i, client, command, added ? 'Role added to this protection’s trusted list.' : 'That role is already trusted.'));
+  }
+  if (i.isStringSelectMenu() && action === 'remove-whitelist') {
+    const [subjectType, subjectId, moduleKey] = i.values[0].split(':');
+    if (!['user', 'role'].includes(subjectType) || !/^\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
+      return i.reply({ content: 'That trusted-list entry is invalid or no longer available.', ephemeral: true });
+    }
+    const removed = service.removeWhitelist(i.guildId, subjectId, subjectType, moduleKey, i.user.id);
+    return i.update(panelPayload(i, client, command, removed ? 'Trusted entry removed.' : 'That entry was already removed.'));
+  }
+  if (i.isModalSubmit() && action === 'config-modal') {
+    const threshold = Number(i.fields.getTextInputValue('threshold'));
+    const windowSeconds = Number(i.fields.getTextInputValue('window'));
+    try {
+      if (module.config === 'nuke') service.setNukeConfig(i.guildId, { threshold, windowSeconds }, i.user.id);
+      else service.setRaidConfig(i.guildId, { threshold, windowSeconds, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
+    } catch (error) {
+      return i.reply({ content: error.message, ephemeral: true });
+    }
+    return i.update(panelPayload(i, client, command, 'Detection settings saved. Protection enable/disable state was not changed.'));
+  }
+  if (!i.isButton()) return;
+  if (action === 'toggle') {
+    const enabled = !service.isEnabled(i.guildId, module.key);
+    service.setModule(i.guildId, module.key, enabled, i.user.id);
+    return i.update(panelPayload(i, client, command, module.label + ' is now ' + (enabled ? 'ENABLED' : 'DISABLED') + '.'));
+  }
+  if (action === 'config') {
+    if (!module.config) return i.reply({ content: 'This detector does not yet have configurable thresholds.', ephemeral: true });
+    return i.showModal(makeConfigModal(command, module, service, i.guildId));
+  }
+  if (action === 'incidents') {
+    const rows = service.listIncidents(i.guildId, { status: 'all', limit: 10 });
+    const description = rows.length
+      ? rows.map(row => '**#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.status.toUpperCase() + '**\n' + row.incident_type + (row.actor_id ? ' • <@' + row.actor_id + '>' : '')).join('\n\n').slice(0, 3900)
+      : 'No recent incidents.';
+    const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Recent Security Incidents').setDescription(description).setFooter({ text: 'Incident review only • No automatic punishment.' });
+    return i.reply({ embeds: [embed], ephemeral: true, allowedMentions: { parse: [] } });
+  }
+  if (action === 'whitelist' || action === 'refresh') return i.update(panelPayload(i, client, command));
+}
