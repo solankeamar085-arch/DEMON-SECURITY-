@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createLogChannelService, LOG_TYPES } from '../../services/logChannels.js';
 import { buildLogsSetupPanel } from '../../services/logSetupPanel.js';
-import { hasGuildPermission } from '../../services/access.js';
+import { hasInteractionPermission } from '../../services/access.js';
 
 const descriptions = {
   security: 'Security incidents and detection events',
@@ -25,7 +25,7 @@ export default {
     .addSubcommand(s => s.setName('status').setDescription('View all configured log channels.')),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
-    if (!hasGuildPermission(i.member, PermissionsBitField.Flags.ManageGuild, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
+    if (!hasInteractionPermission(i, PermissionsBitField.Flags.ManageGuild, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
     const service = createLogChannelService(client.database);
     if (i.options.getSubcommand() === 'setup') return i.reply(buildLogsSetupPanel(i, client));
     if (i.options.getSubcommand() === 'set') {
