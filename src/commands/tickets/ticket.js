@@ -61,19 +61,21 @@ export default {
   }
   if(sub==='transcript'){
    if(!staff&&t.opener_id!==i.user.id)return i.reply({content:'Only the opener or support staff can export this transcript.',ephemeral:true});
+   await i.deferReply({ephemeral:true});
    const result=await archiveTicketTranscript(i.guild,s,t,i.channel,i.user.id);
-   if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
-   return i.reply({content:'Transcript exported to <#'+result.channelId+'>.',ephemeral:true});
+   if(!result.ok)return i.editReply({content:result.reason});
+   return i.editReply({content:'Transcript exported to <#'+result.channelId+'>.'});
   }
   if(sub==='close'){
    if(t.opener_id!==i.user.id&&!staff)return i.reply({content:'Only opener or support staff can close this ticket.',ephemeral:true});
    if(t.status==='closed')return i.reply({content:'Ticket is already closed.',ephemeral:true});
+   await i.deferReply();
    const archived=await archiveTicketTranscript(i.guild,s,t,i.channel,i.user.id);
    const affected=[...new Set([t.opener_id,...svc.listMembers(t.ticket_id,i.guildId)])],snapshots=new Map();
-   for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{SendMessages:false}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);return i.reply({content:'Ticket could not be closed because DEMON could not lock opener/participant access. Previous permissions were restored where possible; the ticket remains open.',ephemeral:true});}}
+   for(const userId of affected){snapshots.set(userId,captureTicketAccessOverwrite(i.channel,userId));const ok=await i.channel.permissionOverwrites.edit(userId,{SendMessages:false}).then(()=>true).catch(()=>false);if(!ok){for(const [changedId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,changedId,snapshot);return i.editReply({content:'Ticket could not be closed because DEMON could not lock opener/participant access. Previous permissions were restored where possible; the ticket remains open.',ephemeral:true});}}
    let closed=false;try{closed=svc.setStatus(t.ticket_id,i.guildId,'closed',i.user.id,'open');}catch{}
-   if(!closed){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='closed')for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);return i.reply({content:latest?.status==='closed'?'This ticket was already closed by another action.':'Ticket status could not be updated; previous permissions were restored where possible and the ticket remains open.',ephemeral:true});}
-   await i.reply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+' Staff can reopen it with /ticket reopen.'});
+   if(!closed){const latest=svc.getById(t.ticket_id,i.guildId);if(latest?.status!=='closed')for(const [userId,snapshot] of snapshots)await restoreTicketAccessOverwrite(i.channel,userId,snapshot);return i.editReply({content:latest?.status==='closed'?'This ticket was already closed by another action.':'Ticket status could not be updated; previous permissions were restored where possible and the ticket remains open.',ephemeral:true});}
+   await i.editReply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+' Staff can reopen it with /ticket reopen.'});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' closed by <@'+i.user.id+'>.'});return;
   }
   if(sub==='reopen'){
