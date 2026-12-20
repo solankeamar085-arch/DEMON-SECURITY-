@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createDatabase} from '../src/database/index.js';
 import {createBackupService} from '../src/services/backups.js';
+import {createSecurityService} from '../src/services/security.js';
 import backupCommand from '../src/commands/backup/backup.js';
 import {buildBackupSetupPanel} from '../src/services/backupSetupPanel.js';
 test('configuration backups are guild isolated and restore saved settings',()=>{
@@ -59,4 +60,32 @@ test('backup setup opens an owner-only control center without slash options',()=
   const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
   assert.ok(ids.includes('demon:backuppanel:create:0'));
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('configuration backups preserve security channel whitelists and restore legacy snapshots safely', () => {
+ const dir=mkdtempSync(join(tmpdir(),'demon-backup-channel-whitelist-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ const guild='20000000000000001',actor='50000000000000001',channel='60000000000000001';
+ try {
+  const svc=createBackupService(db);
+  const security=createSecurityService(db);
+  security.addChannelWhitelist(guild,channel,'anti_link',actor);
+  const backup=svc.create(guild,actor);
+  security.removeChannelWhitelist(guild,channel,'anti_link',actor);
+  assert.equal(security.isChannelWhitelisted(guild,channel,'anti_link'),false);
+  svc.restore(guild,backup.id,actor);
+  assert.equal(security.isChannelWhitelisted(guild,channel,'anti_link'),true);
+
+  const legacy=svc.create(guild,actor);
+  const payload=JSON.parse(svc.get(guild,legacy.id).data_json);
+  delete payload.tables.security_channel_whitelist;
+  db.prepare('UPDATE guild_backups SET data_json=? WHERE backup_id=?').run(JSON.stringify(payload),legacy.id);
+  const extraChannel='70000000000000001';
+  security.addChannelWhitelist(guild,extraChannel,'anti_spam',actor);
+  svc.restore(guild,legacy.id,actor);
+  assert.equal(security.isChannelWhitelisted(guild,extraChannel,'anti_spam'),true,'legacy restore preserves channel whitelist rows absent from the old snapshot');
+ } finally {
+  db.close();
+  rmSync(dir,{recursive:true,force:true});
+ }
 });
