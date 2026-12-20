@@ -2,6 +2,8 @@ import { SlashCommandBuilder, PermissionsBitField } from 'discord.js';
 import { createAutoRoleService } from '../../services/autoRoles.js';
 import { isSelfAssignableRole } from '../../services/rolePanels.js';
 
+const MANAGE = PermissionsBitField.Flags.ManageRoles;
+
 export default {
   category: 'roles',
   data: new SlashCommandBuilder().setName('autorole').setDescription('Configure the automatic role for new members.')
@@ -11,12 +13,13 @@ export default {
     .addSubcommand(s => s.setName('status').setDescription('View automatic role settings.')),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
-    if (!i.memberPermissions.has(PermissionsBitField.Flags.ManageRoles)) return i.reply({ content: 'You need Manage Roles permission.', ephemeral: true });
+    if (!i.memberPermissions.has(MANAGE)) return i.reply({ content: 'You need Manage Roles permission.', ephemeral: true });
     const service = createAutoRoleService(client.database);
     const sub = i.options.getSubcommand();
     if (sub === 'set') {
       const role = i.options.getRole('role', true);
       const botMember = await i.guild.members.fetchMe();
+      if (!botMember.permissions.has(MANAGE)) return i.reply({ content: 'DEMON needs Manage Roles permission before Auto Role can be enabled.', ephemeral: true });
       if (!isSelfAssignableRole(role, botMember, client.database)) return i.reply({ content: 'That role is unsafe for automatic assignment or is above the bot role.', ephemeral: true });
       service.set(i.guildId, role.id, i.user.id);
       return i.reply({ content: `Auto Role enabled. New members will receive ${role}.`, ephemeral: true });
