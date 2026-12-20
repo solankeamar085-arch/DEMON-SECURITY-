@@ -356,6 +356,7 @@ export function createDatabase(databasePath) {
   if (!giveawayColumns.has('result_announcement_sent')) db.exec('ALTER TABLE giveaways ADD COLUMN result_announcement_sent INTEGER NOT NULL DEFAULT 0');
   const ticketSettingColumns = new Set(db.prepare('PRAGMA table_info(ticket_settings)').all().map(column => column.name));
   if (!ticketSettingColumns.has('max_open_tickets')) db.exec('ALTER TABLE ticket_settings ADD COLUMN max_open_tickets INTEGER NOT NULL DEFAULT 1');
+  if (!ticketSettingColumns.has('panel_message_id')) db.exec('ALTER TABLE ticket_settings ADD COLUMN panel_message_id TEXT');
   const ticketColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map(column => column.name));
   if (!ticketColumns.has('assigned_to')) db.exec('ALTER TABLE tickets ADD COLUMN assigned_to TEXT');
   if (!ticketColumns.has('priority')) db.exec("ALTER TABLE tickets ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'");
