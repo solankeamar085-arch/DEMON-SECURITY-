@@ -100,8 +100,16 @@ export async function runServerAudit(guild, client) {
     if (!verifyChannel) add(checks, 'high', 'Verification', 'The verification channel is missing.', 'Select a valid channel in /verification setup.');
     else if (!hasBotPermissions(verifyChannel, botMember, [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks]))
       add(checks, 'high', 'Verification', 'DEMON cannot publish the verification panel in its saved channel.', 'Grant View Channel, Send Messages and Embed Links in that channel.');
-    if (!guild.roles.cache.has(verification.verified_role_id)) add(checks, 'high', 'Verification', 'The verified role is missing.', 'Select a valid verified role in /verification setup.');
-    if (verification.unverified_role_id && !guild.roles.cache.has(verification.unverified_role_id)) add(checks, 'medium', 'Verification', 'The unverified role is missing.', 'Review the optional unverified role in /verification setup.');
+    const verifiedRole = guild.roles.cache.get(verification.verified_role_id);
+    if (!verifiedRole) add(checks, 'high', 'Verification', 'The verified role is missing.', 'Select a valid verified role in /verification setup.');
+    else if (verifiedRole.id === guild.id || verifiedRole.managed) add(checks, 'high', 'Verification', 'The configured verified role cannot be assigned by DEMON.', 'Choose a normal, non-managed role.');
+    else if (botMember && verifiedRole.position >= botMember.roles.highest.position) add(checks, 'high', 'Verification', 'The verified role is at or above DEMON’s highest role.', 'Move the verified role below DEMON in Server Settings → Roles.');
+    if (verification.unverified_role_id) {
+      const pendingRole = guild.roles.cache.get(verification.unverified_role_id);
+      if (!pendingRole) add(checks, 'medium', 'Verification', 'The unverified role is missing.', 'Review the optional unverified role in /verification setup.');
+      else if (pendingRole.id === guild.id || pendingRole.managed || (botMember && pendingRole.position >= botMember.roles.highest.position))
+        add(checks, 'medium', 'Verification', 'The unverified role cannot be safely removed by DEMON.', 'Move it below DEMON or clear the optional unverified role.');
+    }
     if (verification.log_channel_id) {
       const verifyLog = guild.channels.cache.get(verification.log_channel_id);
       if (!verifyLog) add(checks, 'medium', 'Verification', 'The verification log channel is missing.', 'Choose a valid log channel in /verification setup.');
@@ -222,6 +230,10 @@ export async function runServerAudit(guild, client) {
     add(checks, 'high', 'Roles', 'DEMON lacks Manage Roles for AutoRole.', 'New members will not receive the configured role.', 'Grant Manage Roles and keep the AutoRole below DEMON.');
   }
 
+  const protectedRoles = getRows(db, 'SELECT role_id FROM protected_roles WHERE guild_id=?', guild.id);
+  for (const row of protectedRoles) if (!guild.roles.cache.has(row.role_id)) {
+    add(checks, 'medium', 'Roles', 'A protected-role record points to a deleted role.', 'Saved protected role ID ' + row.role_id + ' is stale.', 'Remove the stale protected-role record in /roles setup.');
+  }
   const trustedRoles = getRows(db, "SELECT subject_id FROM whitelist_entries WHERE guild_id=? AND subject_type='role'", guild.id);
   for (const row of trustedRoles) if (!guild.roles.cache.has(row.subject_id)) {
     add(checks, 'medium', 'Whitelist', 'A trusted security role no longer exists.', 'Saved trusted role ID ' + row.subject_id + ' is stale.', 'Remove the stale entry in the matching security setup panel.');
