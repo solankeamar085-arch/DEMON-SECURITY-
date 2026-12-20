@@ -329,3 +329,58 @@ test('ticket setup center saves panel, category, support role and transcript des
     rmSync(directory,{recursive:true,force:true});
   }
 });
+
+
+test('ticket open limit is validated, persisted and enforced per member', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-ticket-limit-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId = '30000000000000001';
+  const ownerId = '20000000000000001';
+  const service = createTicketService(db);
+  try {
+    service.configure({guildId,panelChannelId:'40000000000000001',actorId:ownerId});
+    assert.equal(service.getSettings(guildId).max_open_tickets,1);
+    assert.equal(service.setMaxOpenTickets(guildId,3,ownerId),true);
+    assert.equal(service.getSettings(guildId).max_open_tickets,3);
+    service.configure({guildId,panelChannelId:'40000000000000002',actorId:ownerId});
+    assert.equal(service.getSettings(guildId).max_open_tickets,3);
+    service.create({guildId,channelId:'50000000000000001',openerId:'20000000000000002'});
+    service.create({guildId,channelId:'50000000000000002',openerId:'20000000000000002'});
+    assert.equal(service.countOpenForUser(guildId,'20000000000000002'),2);
+    assert.throws(()=>service.setMaxOpenTickets(guildId,6,ownerId),/between 1 and 5/);
+    assert.equal(service.countOpenForUser('40000000000000001','20000000000000002'),0);
+  } finally {
+    db.close();
+    rmSync(directory,{recursive:true,force:true});
+  }
+});
+
+test('ticket setup limit modal saves only validated values', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-ticket-limit-modal-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const guildId='30000000000000001', ownerId='20000000000000001';
+  const service=createTicketService(db);
+  service.configure({guildId,panelChannelId:'40000000000000001',actorId:ownerId});
+  const client={database:db};
+  let response='';
+  const base={
+    customId:'demon:setup:ticket-limit-modal',
+    user:{id:ownerId},
+    guild:{id:guildId,ownerId,name:'Ticket Test Server'},
+    guildId,memberPermissions:{has:()=>false},inGuild:()=>true,
+    isModalSubmit:()=>true,isButton:()=>false,isStringSelectMenu:()=>false,
+    isRoleSelectMenu:()=>false,isChannelSelectMenu:()=>false,
+    reply:async payload=>{response=payload.content;}
+  };
+  try {
+    await handleSetupInteraction({...base,fields:{getTextInputValue:()=> '4'}},client);
+    assert.match(response,/limit saved: 4/);
+    assert.equal(service.getSettings(guildId).max_open_tickets,4);
+    await handleSetupInteraction({...base,fields:{getTextInputValue:()=> '9'}},client);
+    assert.match(response,/not saved/);
+    assert.equal(service.getSettings(guildId).max_open_tickets,4);
+  } finally {
+    db.close();
+    rmSync(directory,{recursive:true,force:true});
+  }
+});
