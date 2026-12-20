@@ -252,3 +252,32 @@ test('anti-nuke reports newly granted Administrator permission on a role', async
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('anti-mass-mention counts both user and role mentions', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-mass-mention-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setModule(guildId, 'anti_mass_mention', true, actorId);
+    registerSecurityListeners(client);
+    client.emit(Events.MessageCreate, {
+      guild: { id: guildId }, guildId, author: { id: actorId, bot: false },
+      member: null, channelId: '60000000000000001', id: '70000000000000001', content: 'hello',
+      mentions: { users: { size: 2 }, roles: { size: 3 } }
+    });
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'mass_mention_attempt');
+    assert.ok(incident);
+    const details = JSON.parse(incident.details_json);
+    assert.equal(details.userMentions, 2);
+    assert.equal(details.roleMentions, 3);
+    assert.equal(details.count, 5);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
