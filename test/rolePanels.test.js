@@ -15,6 +15,9 @@ import { buildRolePanelSetupPanel } from '../src/services/rolePanelSetupPanel.js
 import reactionRoleCommand from '../src/commands/roles/reactionrole.js';
 import { createReactionRoleService } from '../src/services/reactionRoles.js';
 import { buildReactionRoleSetupPanel, handleReactionRoleSetupPanel } from '../src/services/reactionRoleSetupPanel.js';
+import temporaryRoleCommand from '../src/commands/roles/temprole.js';
+import { createTemporaryRoleService } from '../src/services/temporaryRoles.js';
+import { buildTemporaryRoleSetupPanel } from '../src/services/temporaryRoleSetupPanel.js';
 
 function setup() {
   const directory = mkdtempSync(join(tmpdir(), 'demon-panels-'));
@@ -196,5 +199,22 @@ test('ReactionRole has an independent setup panel and removes only the selected 
   };
   await handleReactionRoleSetupPanel(removeInteraction,client);
   assert.equal(service.list(guildId).length,0);
+ } finally {ctx.close();}
+});
+
+test('TemporaryRole has an independent setup command and private assignment panel', () => {
+ const ctx=setup();
+ try {
+  const guildId='20000000000000001';
+  createTemporaryRoleService(ctx.db).add({guildId,userId:'50000000000000001',roleId:'40000000000000001',expiresAt:Date.now()+60000,actorId:'30000000000000001',reason:'Test'});
+  const json=temporaryRoleCommand.data.toJSON();
+  assert.ok(json.options.some(option=>option.name==='setup'&&option.type===1));
+  const interaction={inGuild:()=>true,guildId,guild:{name:'Test Guild'},memberPermissions:{has:()=>true}};
+  const panel=buildTemporaryRoleSetupPanel(interaction,{database:ctx.db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].data.title,'DEMON • TemporaryRole Control Center');
+  assert.equal(panel.components.length,2);
+  assert.equal(panel.components[1].components[0].data.disabled,true);
+  assert.equal(panel.components[0].components[0].data.options.length,1);
  } finally {ctx.close();}
 });
