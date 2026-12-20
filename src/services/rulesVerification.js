@@ -5,10 +5,14 @@ import { createRoleService } from './roles.js';
 export function createRulesVerificationService(db) {
   const getRules = guildId => db.prepare('SELECT * FROM rules_panels WHERE guild_id=?').get(guildId) || null;
   const saveRules = v => {
+    const previous = getRules(v.guildId);
     db.prepare(`INSERT INTO rules_panels (guild_id,channel_id,title,description,banner_url,updated_by)
       VALUES (?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,title=excluded.title,
       description=excluded.description,banner_url=excluded.banner_url,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
       .run(v.guildId,v.channelId,v.title,v.description,v.bannerUrl||null,v.actorId);
+    if (previous && (previous.title !== v.title || previous.description !== v.description)) {
+      db.prepare('DELETE FROM rules_acceptances WHERE guild_id=?').run(v.guildId);
+    }
     return getRules(v.guildId);
   };
   const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
