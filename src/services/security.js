@@ -67,6 +67,7 @@ export function createSecurityService(db){
  function setModule(guildId,moduleKey,enabled,actorId){
   if(!validId(guildId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
   if(!MODULES.includes(moduleKey))throw new TypeError('Unknown security module.');
+  if(typeof enabled!=='boolean')throw new TypeError('Security module enabled state must be a boolean.');
   db.prepare(`INSERT INTO guild_module_settings(guild_id,module_key,enabled,updated_by) VALUES(?,?,?,?) ON CONFLICT(guild_id,module_key) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(guildId,moduleKey,enabled?1:0,actorId);
   db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.module_changed',?)").run(guildId,actorId,JSON.stringify({moduleKey,enabled:Boolean(enabled)}));
  }
