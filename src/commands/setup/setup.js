@@ -1,9 +1,10 @@
-import { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
+import { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, RoleSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
 import { createSecurityService } from '../../services/security.js';
 import { createMemberMessageService } from '../../services/memberMessages.js';
 import { createTicketService } from '../../services/tickets.js';
 import { createRulesVerificationService } from '../../services/rulesVerification.js';
 import { createLogChannelService } from '../../services/logChannels.js';
+import { createRoleService } from '../../services/roles.js';
 
 export const SETUP_CATEGORIES = [
   ['welcome','Welcome','Welcome messages, channel, banner and preview.','/welcome setup · edit · preview · status · enable · disable'],
@@ -65,6 +66,12 @@ function categoryPayload(interaction, category, client) {
     const cfg = createRulesVerificationService(client.database).getVerification(interaction.guildId);
     enabled = cfg ? Boolean(cfg.enabled) : null;
     fields.unshift({name:'Current state',value:cfg?(cfg.enabled?'🟢 ENABLED':'⚪ DISABLED')+' · <#'+cfg.channel_id+'>':'Not configured'});
+  } else if (category === 'roles') {
+    const roleService = createRoleService(client.database);
+    const grants = roleService.listStaff(interaction.guildId);
+    const protectedRoles = roleService.listProtectedRoles(interaction.guildId);
+    fields.unshift({name:'Delegated staff roles',value:grants.length?grants.map(row=>'• <@&'+row.subject_id+'> — '+row.access_level.toUpperCase()).join('\\n'):'No staff roles delegated'});
+    fields.push({name:'Protected roles',value:protectedRoles.length?protectedRoles.map(row=>'• <@&'+row.role_id+'>').join('\\n'):'No protected roles'});
   } else if (category === 'logs') {
     const rows = createLogChannelService(client.database).list(interaction.guildId);
     fields.unshift({name:'Configured destinations',value:rows.length?rows.map(row=>'• '+row.log_type+': <#'+row.channel_id+'>').join('\n'):'No log destinations configured'});
@@ -74,6 +81,11 @@ function categoryPayload(interaction, category, client) {
     .setFooter({text:'Server-specific setup • Use Back to return to categories'});
   const buttons = [];
   if (enabled !== null) buttons.push(new ButtonBuilder().setCustomId('demon:setup:toggle:'+category).setLabel(enabled?'Turn Off':'Turn On').setStyle(enabled?ButtonStyle.Danger:ButtonStyle.Success));
+  if (category === 'roles') {
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:role-protect').setLabel('Protect Role').setStyle(ButtonStyle.Primary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:role-unprotect').setLabel('Unprotect Role').setStyle(ButtonStyle.Secondary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:staff-grant').setLabel('Grant Staff Role').setStyle(ButtonStyle.Success));
+  }
   buttons.push(new ButtonBuilder().setCustomId('demon:setup:back').setLabel('Back to Categories').setStyle(ButtonStyle.Secondary));
   return {embeds:[embed],components:[new ActionRowBuilder().addComponents(buttons)]};
 }
@@ -99,7 +111,62 @@ export async function handleSetupInteraction(i,client) {
     return true;
   }
   if (i.isButton() && action==='back') {
-    await i.update(mainPayload(i.guild.name));
+    const target = parts[3];
+    await i.update(target && CATEGORY_MAP.has(target) ? categoryPayload(i,target,client) : mainPayload(i.guild.name));
+    return true;
+  }
+  if (i.isButton() && action==='role-protect') {
+    if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can protect roles.',ephemeral:true}); return true; }
+    const menu = new RoleSelectMenuBuilder().setCustomId('demon:setup:role:protect').setPlaceholder('Choose a role to protect').setMinValues(1).setMaxValues(1);
+    await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Protect a Role').setDescription('Select a role. Protected roles are excluded from supported DEMON role-management/security actions.')],components:[new ActionRowBuilder().addComponents(menu),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:roles').setLabel('Back to Roles').setStyle(ButtonStyle.Secondary))]});
+    return true;
+  }
+  if (i.isButton() && action==='role-unprotect') {
+    if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can unprotect roles.',ephemeral:true}); return true; }
+    const menu = new RoleSelectMenuBuilder().setCustomId('demon:setup:role:unprotect').setPlaceholder('Choose a protected role').setMinValues(1).setMaxValues(1);
+    await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Unprotect a Role').setDescription('Select the role whose protection should be removed.')],components:[new ActionRowBuilder().addComponents(menu),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:roles').setLabel('Back to Roles').setStyle(ButtonStyle.Secondary))]});
+    return true;
+  }
+  if (i.isButton() && action==='staff-grant') {
+    if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can delegate DEMON staff access.',ephemeral:true}); return true; }
+    const menu = new RoleSelectMenuBuilder().setCustomId('demon:setup:staff:select').setPlaceholder('Choose a staff role').setMinValues(1).setMaxValues(1);
+    await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Delegate Staff Access').setDescription('Select a role. You will then choose its access level. DEMON does not grant Discord permissions to this role.')],components:[new ActionRowBuilder().addComponents(menu),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:roles').setLabel('Back to Roles').setStyle(ButtonStyle.Secondary))]});
+    return true;
+  }
+  if (i.isRoleSelectMenu() && action==='role') {
+    if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can change protected roles.',ephemeral:true}); return true; }
+    const roleId=i.values[0], role=await i.guild.roles.fetch(roleId).catch(()=>null);
+    if (!role || role.id===i.guild.id || role.managed) { await i.reply({content:'Choose a normal server role, not @everyone or a managed integration role.',ephemeral:true}); return true; }
+    const service=createRoleService(client.database);
+    if (parts[3]==='protect') {
+      service.protectRole(i.guildId,role.id,'Protected from supported DEMON role-management actions',i.user.id);
+      await i.update(categoryPayload(i,'roles',client));
+      return true;
+    }
+    if (parts[3]==='unprotect') {
+      service.unprotectRole(i.guildId,role.id,i.user.id);
+      await i.update(categoryPayload(i,'roles',client));
+      return true;
+    }
+  }
+  if (i.isRoleSelectMenu() && action==='staff' && parts[3]==='select') {
+    if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can delegate DEMON staff access.',ephemeral:true}); return true; }
+    const roleId=i.values[0], role=await i.guild.roles.fetch(roleId).catch(()=>null);
+    if (!role || role.id===i.guild.id || role.managed) { await i.reply({content:'Choose a normal server role, not @everyone or a managed integration role.',ephemeral:true}); return true; }
+    const tier=new StringSelectMenuBuilder().setCustomId('demon:setup:staff:tier:'+roleId).setPlaceholder('Choose staff access level').addOptions(
+      {label:'Support',value:'support',description:'Ticket/support workflows only'},
+      {label:'Moderator',value:'moderator',description:'Routine moderation actions'},
+      {label:'High',value:'high',description:'Advanced DEMON management access'}
+    );
+    await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Choose Staff Access').setDescription('Selected role: <@&'+roleId+'>\\nChoose the minimum access this role needs.')],components:[new ActionRowBuilder().addComponents(tier),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:roles').setLabel('Back to Roles').setStyle(ButtonStyle.Secondary))]});
+    return true;
+  }
+  if (i.isStringSelectMenu() && action==='staff' && parts[3]==='tier') {
+    if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can delegate DEMON staff access.',ephemeral:true}); return true; }
+    const roleId=parts[4], role=await i.guild.roles.fetch(roleId).catch(()=>null);
+    if (!role || role.managed || role.id===i.guild.id) { await i.reply({content:'The selected role is no longer available.',ephemeral:true}); return true; }
+    createRoleService(client.database).grantStaff({guildId:i.guildId,subjectId:roleId,grantType:'role',level:i.values[0],actorId:i.user.id});
+    await i.update(categoryPayload(i,'roles',client));
     return true;
   }
   if (i.isButton() && action==='toggle') {
