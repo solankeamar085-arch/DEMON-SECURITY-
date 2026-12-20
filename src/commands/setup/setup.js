@@ -97,7 +97,8 @@ function categoryPayload(interaction, category, client) {
     fields.push({name:'Ticket category',value:cfg?.category_id?'<#'+cfg.category_id+'>':'Default server channels'});
     fields.push({name:'Support role',value:cfg?.support_role_id?'<@&'+cfg.support_role_id+'>':'Not configured'});
     fields.push({name:'Transcript archive',value:cfg?.transcript_channel_id?'<#'+cfg.transcript_channel_id+'>':'Not configured'});
-    fields.push({name:'Setup note',value:'Choose a panel channel first. Then configure the optional category, support role and transcript archive.'});
+    fields.push({name:'Maximum open tickets per member',value:String(cfg?.max_open_tickets ?? 1)});
+    fields.push({name:'Setup note',value:'Choose a panel channel first. Then configure the optional category, support role, transcript archive and member ticket limit.'});
   } else if (category === 'verification') {
     const cfg = createRulesVerificationService(client.database).getVerification(interaction.guildId);
     enabled = cfg ? Boolean(cfg.enabled) : null;
@@ -134,6 +135,7 @@ function categoryPayload(interaction, category, client) {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-support').setLabel('Support Role').setStyle(ButtonStyle.Secondary));
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-transcript').setLabel('Transcript Channel').setStyle(ButtonStyle.Secondary));
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-publish-panel').setLabel('Publish Ticket Panel').setStyle(ButtonStyle.Success));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-limit-config').setLabel('Open Ticket Limit').setStyle(ButtonStyle.Primary));
   }
   if (category === 'roles') {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:role-protect').setLabel('Protect Role').setStyle(ButtonStyle.Primary));
@@ -197,6 +199,33 @@ export async function handleSetupInteraction(i,client) {
       else service.setRaidConfig(i.guildId,{threshold,windowSeconds,minAccountAgeHours:number('age')},i.user.id);
       await i.reply({content:'Settings saved. These values control detection thresholds only. DEMON records incidents and alerts; it does not automatically punish members or roll back server changes.',ephemeral:true});
     } catch(error) { await i.reply({content:'Settings were not saved: '+error.message,ephemeral:true}); }
+    return true;
+  }
+  if (i.isButton() && action === 'ticket-limit-config') {
+    if (i.user.id !== i.guild.ownerId && !i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) && staffLevelFor(i,client) !== 'high') {
+      await i.reply({content:'Ticket configuration requires Manage Channels permission or High DEMON staff access.',ephemeral:true});
+      return true;
+    }
+    const cfg=createTicketService(client.database).getSettings(i.guildId);
+    if (!cfg) { await i.reply({content:'Set the Ticket Panel Channel first, then configure the open-ticket limit.',ephemeral:true}); return true; }
+    const modal=new ModalBuilder().setCustomId('demon:setup:ticket-limit-modal').setTitle('Member Open Ticket Limit');
+    modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('limit').setLabel('Maximum open tickets per member (1–5)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(1).setValue(String(cfg.max_open_tickets ?? 1))));
+    await i.showModal(modal);
+    return true;
+  }
+  if (typeof i.isModalSubmit === 'function' && i.isModalSubmit() && action === 'ticket-limit-modal') {
+    if (i.user.id !== i.guild.ownerId && !i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) && staffLevelFor(i,client) !== 'high') {
+      await i.reply({content:'Ticket configuration requires Manage Channels permission or High DEMON staff access.',ephemeral:true});
+      return true;
+    }
+    const raw=i.fields.getTextInputValue('limit').trim();
+    const value=/^[1-5]$/.test(raw)?Number(raw):NaN;
+    try {
+      const service=createTicketService(client.database), cfg=service.getSettings(i.guildId);
+      if (!cfg) throw new Error('Set the Ticket Panel Channel first.');
+      if (!service.setMaxOpenTickets(i.guildId,value,i.user.id)) throw new Error('Ticket settings were not found.');
+      await i.reply({content:'Member open-ticket limit saved: '+value+'. Existing open tickets are not closed when you lower this limit.',ephemeral:true});
+    } catch(error) { await i.reply({content:'Limit was not saved: '+error.message,ephemeral:true}); }
     return true;
   }
   if (i.isButton() && action === 'ticket-publish-panel') {
