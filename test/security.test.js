@@ -668,3 +668,34 @@ test('anti-nuke ignores audit entries without executor identity', async () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test('anti-nuke counts channel creation and updates in suspicious audit activity', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-nuke-channel-audit-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 2, windowSeconds: 10 }, actorId);
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    registerSecurityListeners(client);
+    const guild = { id: guildId, members: { cache: new Map([[actorId, { id: actorId, roles: { cache: new Map() } }]]) } };
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.ChannelCreate, executorId: actorId, targetId: '60000000000000001'
+    }, guild);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.ChannelUpdate, executorId: actorId, targetId: '70000000000000001'
+    }, guild);
+    await new Promise(resolve => setImmediate(resolve));
+    const incident = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .find(row => row.incident_type === 'suspicious_admin_activity');
+    assert.ok(incident);
+    assert.equal(JSON.parse(incident.details_json).actionsInWindow, 2);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
