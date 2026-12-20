@@ -400,3 +400,28 @@ test('security channel whitelist selector is routed by the main interaction hand
   const source = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.match(source, /interaction\.isChannelSelectMenu\(\).*demon:securitypanel:/);
 });
+
+test('trusted role skips its scoped security detector for all members with that role', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-role-whitelist-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const role = '60000000000000001', channel = '70000000000000001';
+    service.setModule(guild, 'anti_link', true, actor);
+    service.addWhitelist(guild, role, 'role', 'anti_link', actor);
+    registerSecurityListeners(client);
+    client.emit(Events.MessageCreate, {
+      guild: { id: guild }, guildId: guild, author: { id: '80000000000000001', bot: false },
+      member: { roles: { cache: new Map([[role, {}]]) } },
+      channelId: channel, id: '90000000000000001', content: 'https://example.com',
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    assert.equal(service.listIncidents(guild, { status: 'all', limit: 10 }).filter(row => row.incident_type === 'link_posted').length, 0);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
