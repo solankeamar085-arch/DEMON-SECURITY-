@@ -5,11 +5,12 @@ import { loadCommands } from '../src/commands/loader.js';
 import { handlePrefixMessage } from '../src/commands/prefixRouter.js';
 import { CATEGORY_COMMAND_MAP } from '../src/commands/categoryRouter.js';
 
-const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed', tickets: 'ticket' };
+const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
 
 const EXPECTED_CATEGORIES = [
   'backup', 'community', 'embeds', 'general', 'moderation', 'roles',
-  'rules', 'security', 'setup', 'ticket', 'utility', 'verification', 'welcome'
+  'rules', 'security', 'setup', 'ticket', 'utility', 'verification', 'welcome',
+  'antinuke', 'antiraid', 'antibot', 'antispam', 'antilink', 'antiphishing', 'antiwebhook', 'antieveryone', 'antimassmention', 'antialt'
 ].sort();
 
 test('all legacy modules are preserved behind category slash commands', async () => {
@@ -21,7 +22,7 @@ test('all legacy modules are preserved behind category slash commands', async ()
     assert.deepEqual([...client.commands.keys()].sort(), EXPECTED_CATEGORIES);
     assert.equal(client.commands.size, EXPECTED_CATEGORIES.length);
     assert.ok(client.commands.has('ticket'), 'ticket setup must be exposed as /ticket');
-    assert.equal(client.legacyCommands.size, 44);
+    assert.equal(client.legacyCommands.size, 54);
     assert.equal(typeof handlePrefixMessage, 'function');
     for (const category of EXPECTED_CATEGORIES) {
       assert.ok(client.commands.has(category), 'missing category: ' + category);
