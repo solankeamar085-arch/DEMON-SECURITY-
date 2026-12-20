@@ -33,6 +33,7 @@ import { handleCommunitySetupPanel } from './services/communitySetupPanel.js';
 import { handleRolesSetupPanel } from './services/rolesSetupPanel.js';
 import { handleAutoRoleSetupPanel } from './services/autoRoleSetupPanel.js';
 import { handleRolePanelSetupPanel } from './services/rolePanelSetupPanel.js';
+import { handleReactionRoleSetupPanel } from './services/reactionRoleSetupPanel.js';
 import { handleFixInteraction } from './commands/security/fix.js';
 
 const db = createDatabase(config.databasePath);
@@ -80,6 +81,16 @@ client.on(Events.InteractionCreate, async interaction => {
     catch (error) {
       logger.error('Safe fix interaction failed', { guildId: interaction.guildId, error: error.message });
       const payload = { content: 'The safe repair could not be completed. No further action was taken.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+    }
+    return;
+  }
+  if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('demon:reactionrolesetup:')) {
+    try { await handleReactionRoleSetupPanel(interaction, client); }
+    catch (error) {
+      logger.error('ReactionRole setup panel interaction failed', { guildId: interaction.guildId, error: error.message });
+      const payload = { content: 'ReactionRole setup action failed. Please try again.', ephemeral: true };
       if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
       else await interaction.reply(payload).catch(() => {});
     }
