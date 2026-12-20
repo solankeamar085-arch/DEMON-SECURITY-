@@ -56,12 +56,14 @@ function categoryPayload(interaction, category, client) {
     fields.push({name:'Current implementation note',value:'This module currently records detections/incidents. It does not automatically delete messages, punish members, or roll back server changes.'});
   } else if (category === 'welcome' || category === 'goodbye') {
     const cfg = createMemberMessageService(client.database).get(interaction.guildId,category);
+    enabled = cfg ? Boolean(cfg.enabled) : null;
     fields.unshift({name:'Current state',value:cfg?(cfg.enabled?'🟢 ENABLED':'⚪ DISABLED')+' · <#'+cfg.channel_id+'>':'Not configured'});
   } else if (category === 'tickets') {
     const cfg = createTicketService(client.database).getSettings(interaction.guildId);
     fields.unshift({name:'Current state',value:cfg?'Configured · Panel <#'+cfg.panel_channel_id+'>':'Not configured'});
   } else if (category === 'verification') {
     const cfg = createRulesVerificationService(client.database).getVerification(interaction.guildId);
+    enabled = cfg ? Boolean(cfg.enabled) : null;
     fields.unshift({name:'Current state',value:cfg?(cfg.enabled?'🟢 ENABLED':'⚪ DISABLED')+' · <#'+cfg.channel_id+'>':'Not configured'});
   } else if (category === 'logs') {
     const rows = createLogChannelService(client.database).list(interaction.guildId);
@@ -102,11 +104,30 @@ export async function handleSetupInteraction(i,client) {
   }
   if (i.isButton() && action==='toggle') {
     const moduleKey=parts[3];
-    if (!MODULE_KEYS.has(moduleKey)) { await i.reply({content:'Unknown protection module.',ephemeral:true}); return true; }
-    const service=createSecurityService(client.database);
-    const next=!service.isEnabled(i.guildId,moduleKey);
-    service.setModule(i.guildId,moduleKey,next,i.user.id);
-    await i.update(categoryPayload(i,moduleKey,client));
+    if (MODULE_KEYS.has(moduleKey)) {
+      const service=createSecurityService(client.database);
+      const next=!service.isEnabled(i.guildId,moduleKey);
+      service.setModule(i.guildId,moduleKey,next,i.user.id);
+      await i.update(categoryPayload(i,moduleKey,client));
+      return true;
+    }
+    if (moduleKey==='welcome' || moduleKey==='goodbye') {
+      const service=createMemberMessageService(client.database);
+      const cfg=service.get(i.guildId,moduleKey);
+      if (!cfg) { await i.reply({content:'Configure this message feature first using /'+moduleKey+' setup.',ephemeral:true}); return true; }
+      if (cfg.enabled) service.disable(i.guildId,moduleKey,i.user.id); else service.enable(i.guildId,moduleKey,i.user.id);
+      await i.update(categoryPayload(i,moduleKey,client));
+      return true;
+    }
+    if (moduleKey==='verification') {
+      const service=createRulesVerificationService(client.database);
+      const cfg=service.getVerification(i.guildId);
+      if (!cfg) { await i.reply({content:'Configure verification first using /verification setup.',ephemeral:true}); return true; }
+      service.setVerificationEnabled(i.guildId,!cfg.enabled,i.user.id);
+      await i.update(categoryPayload(i,moduleKey,client));
+      return true;
+    }
+    await i.reply({content:'This category does not have a direct toggle yet.',ephemeral:true});
     return true;
   }
   return false;
