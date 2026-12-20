@@ -28,10 +28,10 @@ export default {
 
     if (sub === 'setup') return i.reply(buildMemberMessagePanel(i, client, 'welcome'));
 
-    if (sub === 'setup' || sub === 'edit') {
+    if (sub === 'edit') {
       const current = service.get(i.guildId, TYPE);
       if (sub === 'edit' && !current) return i.reply({ content: 'No welcome configuration exists. Run /welcome setup first.', ephemeral: true });
-      const channel = i.options.getChannel('channel') || (sub === 'setup' ? null : await i.guild.channels.fetch(current.channel_id).catch(() => null));
+      const channel = i.options.getChannel('channel') || await i.guild.channels.fetch(current.channel_id).catch(() => null);
       if (!channel) return i.reply({ content: 'Select a destination channel.', ephemeral: true });
       const message = i.options.getString('message');
       const attachment = i.options.getAttachment('banner');
