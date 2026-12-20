@@ -558,7 +558,7 @@ test('anti-everyone and anti-phishing listeners record detections without taking
       author: { id: actor, bot: false }, member: null,
       channelId: '60000000000000001', id,
       content, delete: async () => { deleteCalls += 1; },
-      mentions: { everyone: content.startsWith('@everyone'), users: { size: 0 }, roles: { size: 0 } }
+      mentions: { everyone: content === '@everyone please check this update', users: { size: 0 }, roles: { size: 0 } }
     });
     emit('@everyone please check this update', '80000000000000001');
     emit('A message literally says @everyone in its instructions', '80000000000000004');
@@ -747,7 +747,7 @@ test('security listener contains incident database failures without throwing fro
   assert.doesNotThrow(()=>client.emit(Events.MessageCreate,{
    guild:{id:guildId},guildId,author:{id:actorId,bot:false},
    member:null,channelId:'60000000000000001',id:'70000000000000001',
-   content:'@everyone please read',mentions:{users:new Map(),roles:new Map()}
+   content:'@everyone please read',mentions:{everyone:true,users:new Map(),roles:new Map()}
   }));
   assert.equal(errors.length,1);
   assert.match(errors[0].message,/Security incident could not be stored/);
