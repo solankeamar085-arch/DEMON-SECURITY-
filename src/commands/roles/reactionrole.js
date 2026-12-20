@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createReactionRoleService, normalizeReactionEmoji } from '../../services/reactionRoles.js';
-import { isSelfAssignableRole } from '../../services/rolePanels.js';
+import { isSelfAssignableRole, canManageRoleTarget } from '../../services/rolePanels.js';
 import { buildReactionRoleSetupPanel } from '../../services/reactionRoleSetupPanel.js';
 
 export default {
@@ -40,7 +40,8 @@ export default {
     }
     const channel = i.options.getChannel('channel', true);
     const role = i.options.getRole('role', true);
-    const botMember = await i.guild.members.fetchMe();
+    const [botMember, actor] = await Promise.all([i.guild.members.fetchMe(), i.guild.members.fetch(i.user.id)]);
+    if (!canManageRoleTarget(role, actor)) return i.reply({ content: 'You cannot configure a role at or above your highest role.', ephemeral: true });
     if (!isSelfAssignableRole(role, botMember, client.database)) return i.reply({ content: 'That role is unsafe for self-assignment or above the bot role.', ephemeral: true });
     if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return i.reply({ content: 'DEMON needs Manage Roles permission.', ephemeral: true });
     const permissions = channel.permissionsFor(botMember);
