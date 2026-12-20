@@ -1048,6 +1048,6 @@ test('runtime transcript export rejects an archive channel from another guild',a
  const source={messages:{fetch:async()=>{historyRead=true;return new Map();}}};
  const result=await archiveTicketTranscript(guild,{transcript_channel_id:'archive'},{ticket_id:45},source,'staff');
  assert.equal(result.ok,false);
- assert.match(result.reason,/unavailable/);
+ assert.match(result.reason,/deny @everyone and grant View Channel only/);
  assert.equal(historyRead,false);
 });
