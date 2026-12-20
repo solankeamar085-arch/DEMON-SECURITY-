@@ -186,6 +186,27 @@ test('support role migration rolls back the current channel when the new role pe
  assert.equal(old.allow.has(PermissionsBitField.Flags.ManageMessages),true);
 });
 
+test('support role migration updates private transcript archive visibility without granting send access',async()=>{
+ const flags=PermissionsBitField.Flags;
+ const cache=new Map([
+  ['everyone',{type:0,allow:new Set(),deny:new Set([flags.ViewChannel])}],
+  ['old',{type:0,allow:new Set([flags.ViewChannel]),deny:new Set()}],
+  ['bot',{type:1,allow:new Set([flags.ViewChannel]),deny:new Set()}]
+ ]);
+ const archive={guild:{id:'g1'},permissionOverwrites:{cache,edit:async(roleId,patch)=>{
+  const overwrite=cache.get(roleId)||{type:0,allow:new Set(),deny:new Set()};
+  for(const [name,value] of Object.entries(patch)){const flag=flags[name];overwrite.allow.delete(flag);overwrite.deny.delete(flag);if(value===true)overwrite.allow.add(flag);else if(value===false)overwrite.deny.add(flag);}
+  cache.set(roleId,overwrite);
+ },delete:async(roleId)=>{cache.delete(roleId);}}};
+ const guild={id:'g1',roles:{everyone:{id:'everyone'}},members:{fetchMe:async()=>({id:'bot'})},channels:{fetch:async()=>archive}};
+ const service={listAll:()=>[],getSettings:()=>({transcript_channel_id:'archive'})};
+ const result=await migrateTicketSupportRoleAccess(guild,service,'old','new',()=>{});
+ assert.equal(result.ok,true);
+ assert.equal(cache.get('old').allow.has(flags.ViewChannel),false);
+ assert.equal(cache.get('new').allow.has(flags.ViewChannel),true);
+ assert.equal(cache.get('new').allow.has(flags.SendMessages),false);
+});
+
 test('support role migration refuses to overwrite an existing custom permission for the new role',async()=>{
  const channel=makeSupportRoleMigrationChannel({customNew:true});
  const result=await migrateTicketSupportRoleAccess({id:'g1',channels:{fetch:async()=>channel}},{listAll:()=>[{channel_id:'ticket-1'}]},'old','new',()=>{throw new Error('must not save');});
