@@ -132,3 +132,17 @@ test('ticket status transitions require the expected current state',()=>{
   assert.equal(service.getById(ticket.ticket_id,'g1').status,'open');
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
 });
+
+test('ticket panel message reference can be saved and updated per guild',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-panel-ref-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  service.configure({guildId:'g1',panelChannelId:'p1',actorId:'owner'});
+  assert.equal(service.setPanelMessage('g1','m1','owner'),true);
+  assert.equal(service.getSettings('g1').panel_message_id,'m1');
+  assert.equal(service.setPanelMessage('g1','m2','owner2'),true);
+  assert.equal(service.getSettings('g1').panel_message_id,'m2');
+  assert.equal(service.setPanelMessage('g2','m3','owner'),false);
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
