@@ -19,7 +19,7 @@ function fakeDb(){
    if(sql.includes('SET category_key=')){const x=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(x)x.category_key=a[0];return {changes:x?1:0};}
    if(sql.includes('SET status=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]);if(t)t.status=a[0];return {changes:t?1:0};}
    if(sql.includes('SET claimed_by=')){const t=rows.tickets.find(x=>x.ticket_id===a[2]&&x.guild_id===a[3]&&x.status==='open'&&x.claimed_by===null);if(t)t.claimed_by=a[0];return {changes:t?1:0};}
-   if(sql.includes('INSERT OR IGNORE INTO ticket_members')){if(rows.members.some(m=>m[0]===a[0]&&m[1]===a[1]&&m[2]===a[2]))return {changes:0};rows.members.push(a);return {changes:1};}
+   if(sql.includes('INSERT OR IGNORE INTO ticket_members')){const ticket=rows.tickets.find(t=>t.ticket_id===a[0]&&t.guild_id===a[1]&&t.status==='open');if(!ticket||rows.members.some(m=>m[0]===a[0]&&m[1]===a[1]&&m[2]===a[2]))return {changes:0};rows.members.push(a.slice(0,4));return {changes:1};}
    if(sql.includes('DELETE FROM ticket_members')){const before=rows.members.length;rows.members=rows.members.filter(m=>!(m[0]===a[0]&&m[1]===a[1]&&m[2]===a[2]));return {changes:before-rows.members.length};}
    return {changes:0};
   },
@@ -234,4 +234,13 @@ test('ticket staff access matches private-channel support role or Administrator 
  assert.equal(isTicketStaff(admin,'support-role'),true);
  assert.equal(isTicketStaff(support,'support-role'),true);
  assert.equal(isTicketStaff(ordinary,'support-role'),false);
+});
+
+test('ticket participants cannot be added after the ticket is closed',()=>{
+ const db=fakeDb(),svc=createTicketService(db);
+ const ticket=svc.create({guildId:'g1',channelId:'c1',openerId:'u1'});
+ assert.equal(svc.addMember(ticket.ticket_id,'g1','u2','staff'),true);
+ assert.equal(svc.setStatus(ticket.ticket_id,'g1','closed','staff','open'),true);
+ assert.equal(svc.addMember(ticket.ticket_id,'g1','u3','staff'),false);
+ assert.deepEqual(svc.listMembers(ticket.ticket_id,'g1'),['u2']);
 });
