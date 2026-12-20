@@ -5,6 +5,7 @@ import { createTicketService } from '../../services/tickets.js';
 import { createRulesVerificationService } from '../../services/rulesVerification.js';
 import { createLogChannelService } from '../../services/logChannels.js';
 import { createRoleService } from '../../services/roles.js';
+import autoSetupLogsCommand from '../general/setup.js';
 
 export const SETUP_CATEGORIES = [
   ['welcome','Welcome','Welcome messages, channel, banner and preview.','/welcome setup · edit · preview · status · enable · disable'],
@@ -43,7 +44,10 @@ function mainPayload(guildName) {
     .setFooter({text:guildName+' • DEMON Advanced Setup'});
   const menu = new StringSelectMenuBuilder().setCustomId('demon:setup:category').setPlaceholder('Select a setup category')
     .addOptions(SETUP_CATEGORIES.map(item=>({label:item.label,value:item.key,description:item.description.slice(0,100)})));
-  return {embeds:[embed],components:[new ActionRowBuilder().addComponents(menu)]};
+  return {embeds:[embed],components:[
+    new ActionRowBuilder().addComponents(menu),
+    new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:auto-logs').setLabel('Auto Setup • Logs').setStyle(ButtonStyle.Success))
+  ]};
 }
 
 function categoryPayload(interaction, category, client) {
@@ -108,6 +112,16 @@ export async function handleSetupInteraction(i,client) {
   const action=parts[2];
   if (i.isStringSelectMenu() && action==='category') {
     await i.update(categoryPayload(i,i.values[0],client));
+    return true;
+  }
+  if (i.isButton() && action==='auto-logs') {
+    if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can run the initial log Auto Setup.',ephemeral:true}); return true; }
+    const adapted = new Proxy(i, { get(target, property) {
+      if (property === 'options') return { getSubcommand: () => 'start' };
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    }});
+    await autoSetupLogsCommand.execute(adapted, client);
     return true;
   }
   if (i.isButton() && action==='back') {
