@@ -43,7 +43,6 @@ export function isSuspiciousPhishingUrl(rawUrl) {
     return /(?:^|\.)discord-gift\./.test(hostname) ||
       /(?:^|\.)discord\.gift$/.test(hostname) ||
       /(?:^|\.)nitro-claim\./.test(hostname) ||
-      /(?:^|\.)steamcommunit\w*\.(?:com|net)$/.test(hostname) ||
       /(?:^|\.)free-nitro\./.test(hostname);
   } catch {
     return false;
