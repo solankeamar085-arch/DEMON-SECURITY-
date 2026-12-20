@@ -56,7 +56,8 @@ test('anti-nuke critical escalation cooldown expires at the exact 60-second boun
     rows = incidents();
     assert.equal(rows.length, 3, 'critical escalation should be allowed at exact 60-second boundary');
     assert.equal(rows[0].severity, 'critical');
-    assert.equal(JSON.parse(rows[0].details_json).escalation, false,\n      'at the exact boundary the normal cooldown has also expired, so this is a fresh critical alert');
+    assert.equal(JSON.parse(rows[0].details_json).escalation, false,
+      'at the exact boundary the normal cooldown has also expired, so this is a fresh critical alert');
     assert.equal(rows[0].actor_id, actorId);
   } finally {
     Date.now = originalNow;
