@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ticketCommand from '../src/commands/tickets/ticket.js';
@@ -338,4 +338,18 @@ test('ticket panel publishing lock prevents duplicate concurrent publishes and r
   assert.equal(svc.getSettings('g1').panel_message_id,null);
   assert.equal(svc.getSettings('g1').panel_publishing,0);
  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+
+
+test('slash and button close flows lock participant messaging before transcript capture',()=>{
+ const command=readFileSync(new URL('../src/commands/tickets/ticket.js',import.meta.url),'utf8');
+ const service=readFileSync(new URL('../src/services/tickets.js',import.meta.url),'utf8');
+ const slashClose=command.slice(command.indexOf("if(sub==='close')"),command.indexOf("if(sub==='reopen')"));
+ const buttonClose=service.slice(service.indexOf("if(action==='close')"),service.indexOf(" return false;",service.indexOf("if(action==='close')")));
+ for(const flow of [slashClose,buttonClose]){
+  const lock=flow.indexOf("permissionOverwrites.edit");
+  const transcript=flow.indexOf("archiveTicketTranscript");
+  const finish=flow.indexOf("finishTransition");
+  assert.ok(lock>=0 && transcript>lock && finish>transcript,'close must lock sending, then archive, then commit closed state');
+ }
 });
