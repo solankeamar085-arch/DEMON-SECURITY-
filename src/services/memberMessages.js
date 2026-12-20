@@ -1,4 +1,4 @@
-import { EmbedBuilder } from 'discord.js';
+import { EmbedBuilder, ChannelType, PermissionsBitField } from 'discord.js';
 
 const DEFAULTS = {
   welcome: 'Welcome {user} to **{server}**! You are member #{memberCount}.',
@@ -73,7 +73,17 @@ export async function sendMemberMessage(client, member, type) {
   if (!config || !config.enabled) return false;
   try {
     const channel = await member.guild.channels.fetch(config.channel_id);
-    if (!channel || !channel.isTextBased() || !channel.guild || channel.guild.id !== member.guild.id) return false;
+    if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type) || !channel.guild || channel.guild.id !== member.guild.id) return false;
+    const bot = await member.guild.members.fetchMe();
+    const needed = [
+      PermissionsBitField.Flags.ViewChannel,
+      PermissionsBitField.Flags.SendMessages,
+      PermissionsBitField.Flags.EmbedLinks
+    ];
+    if (!channel.permissionsFor(bot)?.has(needed)) {
+      client.logger?.warn?.('Member message delivery skipped: missing channel permissions', { guildId: member.guild.id, type, channelId: channel.id });
+      return false;
+    }
     await channel.send(buildMemberMessage(member, config, type));
     return true;
   } catch (error) {
