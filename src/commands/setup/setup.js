@@ -147,7 +147,7 @@ export async function handleSetupInteraction(i,client) {
     await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Delegate Staff Access').setDescription('Select a role. You will then choose its access level. DEMON does not grant Discord permissions to this role.')],components:[new ActionRowBuilder().addComponents(menu),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:roles').setLabel('Back to Roles').setStyle(ButtonStyle.Secondary))]});
     return true;
   }
-  if (i.isRoleSelectMenu() && action==='role') {
+  if (typeof i.isRoleSelectMenu === 'function' && i.isRoleSelectMenu() && action==='role') {
     if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can change protected roles.',ephemeral:true}); return true; }
     const roleId=i.values[0], role=await i.guild.roles.fetch(roleId).catch(()=>null);
     if (!role || role.id===i.guild.id || role.managed) { await i.reply({content:'Choose a normal server role, not @everyone or a managed integration role.',ephemeral:true}); return true; }
@@ -163,7 +163,7 @@ export async function handleSetupInteraction(i,client) {
       return true;
     }
   }
-  if (i.isRoleSelectMenu() && action==='staff' && parts[3]==='select') {
+  if (typeof i.isRoleSelectMenu === 'function' && i.isRoleSelectMenu() && action==='staff' && parts[3]==='select') {
     if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can delegate DEMON staff access.',ephemeral:true}); return true; }
     const roleId=i.values[0], role=await i.guild.roles.fetch(roleId).catch(()=>null);
     if (!role || role.id===i.guild.id || role.managed) { await i.reply({content:'Choose a normal server role, not @everyone or a managed integration role.',ephemeral:true}); return true; }
@@ -175,7 +175,7 @@ export async function handleSetupInteraction(i,client) {
     await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Choose Staff Access').setDescription('Selected role: <@&'+roleId+'>\\nChoose the minimum access this role needs.')],components:[new ActionRowBuilder().addComponents(tier),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:roles').setLabel('Back to Roles').setStyle(ButtonStyle.Secondary))]});
     return true;
   }
-  if (i.isStringSelectMenu() && action==='staff' && parts[3]==='tier') {
+  if (typeof i.isStringSelectMenu === 'function' && i.isStringSelectMenu() && action==='staff' && parts[3]==='tier') {
     if (i.user.id !== i.guild.ownerId) { await i.reply({content:'Only the server owner can delegate DEMON staff access.',ephemeral:true}); return true; }
     const roleId=parts[4], role=await i.guild.roles.fetch(roleId).catch(()=>null);
     if (!role || role.managed || role.id===i.guild.id) { await i.reply({content:'The selected role is no longer available.',ephemeral:true}); return true; }
