@@ -5,6 +5,7 @@ import {
 } from 'discord.js';
 import { createRulesVerificationService, buildVerificationPanel } from './rulesVerification.js';
 import { createRoleService } from './roles.js';
+import { validateVerificationSetup } from './verificationSafety.js';
 
 const PREFIX='demon:verifysetup:';
 const MANAGE=PermissionsBitField.Flags.ManageRoles;
@@ -86,7 +87,7 @@ export async function handleVerificationSetupPanel(i,client){
  if(i.isRoleSelectMenu()){
   const role=await i.guild.roles.fetch(i.values[0]).catch(()=>null),bot=await i.guild.members.fetchMe();
   if(!role||role.id===i.guildId||role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'Choose a normal role below DEMON’s highest role.',ephemeral:true});
-  if(action==='verified'&&createRoleService(client.database).isRoleProtected(i.guildId,role.id))return i.reply({content:'This role is protected and cannot be assigned by verification.',ephemeral:true});
+  if(['verified','unverified'].includes(action)&&createRoleService(client.database).isRoleProtected(i.guildId,role.id))return i.reply({content:'This role is protected and cannot be managed by verification.',ephemeral:true});
   if(action==='unverified'){
    const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the initial verification panel before setting an optional unverified role.',ephemeral:true});
    if(role.id===cfg.verified_role_id)return i.reply({content:'Verified and unverified roles must be different.',ephemeral:true});
@@ -128,7 +129,7 @@ export async function handleVerificationSetupPanel(i,client){
   const current=service.getVerification(i.guildId);
   const unverified=current?.unverified_role_id?await i.guild.roles.fetch(current.unverified_role_id).catch(()=>null):null;
   if(!verified||verified.managed||verified.id===i.guildId||verified.position>=bot.roles.highest.position||createRoleService(client.database).isRoleProtected(i.guildId,verified.id))return i.reply({content:'Verified role is unavailable, protected or above DEMON’s highest role.',ephemeral:true});
-  if(unverified&&(unverified.managed||unverified.id===i.guildId||unverified.id===verified.id||unverified.position>=bot.roles.highest.position))return i.reply({content:'Unverified role must be a separate normal role below DEMON’s highest role.',ephemeral:true});
+  if(unverified&&(unverified.managed||unverified.id===i.guildId||unverified.id===verified.id||unverified.position>=bot.roles.highest.position||createRoleService(client.database).isRoleProtected(i.guildId,unverified.id)))return i.reply({content:'Unverified role must be a separate, unprotected normal role below DEMON’s highest role.',ephemeral:true});
   const cfg=service.saveVerification({guildId:i.guildId,channelId,verifiedRoleId:verified.id,unverifiedRoleId:unverified?.id||null,logChannelId:current?.log_channel_id||null,message:current?.message||'Press Verify below to receive access to the server.',bannerUrl:current?.banner_url||null,actorId:i.user.id});
   const result=await publish(i,client,cfg);
   if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
@@ -137,6 +138,10 @@ export async function handleVerificationSetupPanel(i,client){
  if(action==='toggle'){
   const cfg=service.getVerification(i.guildId);
   if(!cfg)return i.reply({content:'Publish the verification panel first.',ephemeral:true});
+  if(!cfg.enabled){
+   const validation=await validateVerificationSetup(i.guild,cfg,client.database);
+   if(!validation.ok)return i.reply({content:validation.reason,ephemeral:true});
+  }
   service.setVerificationEnabled(i.guildId,!cfg.enabled,i.user.id);
   return i.update(panelPayload(i,client,state,'Verification is now '+(!cfg.enabled?'ENABLED':'DISABLED')+'.'));
  }
