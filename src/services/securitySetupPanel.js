@@ -1,12 +1,13 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder,
-  PermissionsBitField, RoleSelectMenuBuilder, StringSelectMenuBuilder,
+  ChannelSelectMenuBuilder, ChannelType, PermissionsBitField, RoleSelectMenuBuilder, StringSelectMenuBuilder,
   TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, SlashCommandBuilder
 } from 'discord.js';
 import { createSecurityService } from './security.js';
 
 const PREFIX = 'demon:securitypanel:';
 const MANAGE = PermissionsBitField.Flags.ManageGuild;
+const CHANNEL_WHITELIST_MODULES = new Set(['antispam','antilink','antiphishing','antieveryone','antimassmention']);
 const MODULES = {
   antinuke: { key: 'anti_nuke', label: 'Anti-Nuke', description: 'Detect suspicious destructive administrator activity.', config: 'nuke' },
   antiraid: { key: 'anti_raid', label: 'Anti-Raid', description: 'Detect rapid joins and new-account join patterns.', config: 'raid' },
@@ -46,7 +47,7 @@ function panelPayload(i, client, command, notice = '') {
     .addFields(
       { name: 'Protection state', value: enabled ? '🟢 ENABLED' : '⚪ DISABLED', inline: true },
       { name: 'Configuration', value: configDescription(service, i.guildId, module), inline: true },
-      { name: 'Trusted users / roles', value: whitelist }
+      { name: 'Trusted users / roles', value: whitelist },\n      ...(CHANNEL_WHITELIST_MODULES.has(command) ? [{ name: 'Trusted channels', value: channelWhitelist }] : [])
     ).setFooter({ text: i.guild.name + ' • Manage Server permission required.' });
 
   const controls = new ActionRowBuilder().addComponents(
@@ -148,7 +149,7 @@ export async function handleSecuritySetupPanel(i, client) {
     if (!['user', 'role'].includes(subjectType) || !/^\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
       return i.reply({ content: 'That trusted-list entry is invalid or no longer available.', ephemeral: true });
     }
-    const removed = service.removeWhitelist(i.guildId, subjectId, subjectType, moduleKey, i.user.id);
+    const removed = subjectType === 'channel'\n      ? service.removeChannelWhitelist(i.guildId, subjectId, moduleKey, i.user.id)\n      : service.removeWhitelist(i.guildId, subjectId, subjectType, moduleKey, i.user.id);
     return i.update(panelPayload(i, client, command, removed ? 'Trusted entry removed.' : 'That entry was already removed.'));
   }
   if (i.isModalSubmit() && action === 'config-modal') {
