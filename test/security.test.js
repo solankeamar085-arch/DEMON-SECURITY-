@@ -494,9 +494,15 @@ test('anti-spam listener records one incident per five-message window and resets
       .filter(row => row.incident_type === 'spam_pattern_detected').length, 1);
     now += 6001;
     for (let i = 0; i < 5; i += 1) emitMessage();
+    assert.equal(service.listIncidents(guild, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'spam_pattern_detected').length, 1,
+      'the alert cooldown suppresses another incident during the same burst');
+    now += 4000;
+    for (let i = 0; i < 5; i += 1) emitMessage();
     incidents = service.listIncidents(guild, { status: 'all', limit: 10 })
       .filter(row => row.incident_type === 'spam_pattern_detected');
     assert.equal(incidents.length, 2);
+    assert.equal(JSON.parse(incidents[1].details_json).cooldownSeconds, 10);
   } finally {
     Date.now = originalNow;
     db.close();
