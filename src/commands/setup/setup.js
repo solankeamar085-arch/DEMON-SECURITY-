@@ -28,7 +28,7 @@ export const SETUP_CATEGORIES = [
   ['moderation','Moderation','Ban, kick, timeout, warn, purge and case history.','/moderation setup · ban · kick · timeout · warn · purge · warnings · modlog'],
   ['automod','AutoMod','Configure Discord AutoMod rules and exemptions.','/automod setup · status · enable · disable · filters · exemptions'],
   ['roles','Roles','Autoroles, reaction roles, role panels and temporary roles.','/roles autorole · reactionrole · rolepanel · staff · temprole'],
-  ['community','Community','Suggestions, polls, giveaways, invite tracking and starboard.','/community · /giveaway · /invites · /starboard'],
+  ['community','Community','Suggestions, polls, giveaways, invite tracking and starboard.','/community setup · suggestions · polls · /giveaway · /invites · /starboard'],
   ['embeds','Embeds','Reusable embeds, fields, images, URL buttons and dropdowns.','/embeds setup · create · edit · preview · publish · list · delete'],
   ['logs','Logs','Security, moderation, member, message, role, channel, voice and ticket logs.','/logs setup · set · status · /setup start · /setup status'],
   ['backup','Backup','Create, list, restore and delete configuration snapshots.','/backup setup · create · list · restore · delete'],
