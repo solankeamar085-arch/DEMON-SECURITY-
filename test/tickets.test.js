@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTicketService } from '../src/services/tickets.js';
+import { createDatabase } from '../src/database/index.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import ticketCommand from '../src/commands/tickets/ticket.js';
+import { buildTicketSetupPanel } from '../src/services/ticketSetupPanel.js';
 function fakeDb(){
  const rows={settings:new Map(),tickets:[],members:[]};
  return {prepare(sql){return {
@@ -58,4 +64,21 @@ test('ticket open limit is checked atomically when reserving a ticket',()=>{
 test('atomic ticket reservation rejects invalid limits',()=>{
  const s=createTicketService(fakeDb());
  assert.throws(()=>s.createIfBelowLimit({guildId:'g1',channelId:'c1',openerId:'u1'},0),/between 1 and 5/);
+});
+
+test('ticket setup has no slash options and opens an independent panel',()=>{
+ const setup=ticketCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);
+ assert.deepEqual(setup.options||[],[]);
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-panel-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const panel=buildTicketSetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].toJSON().title,'DEMON • Ticket Control Center');
+  const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+  assert.ok(ids.includes('demon:ticketpanel:panel-channel'));
+  assert.ok(ids.includes('demon:ticketpanel:support-role'));
+  assert.ok(ids.includes('demon:ticketpanel:publish'));
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
 });
