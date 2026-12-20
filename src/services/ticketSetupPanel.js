@@ -20,7 +20,7 @@ function panelPayload(i, client, notice) {
       { name: 'Support role', value: cfg?.support_role_id ? '<@&' + cfg.support_role_id + '>' : 'Not configured', inline: true },
       { name: 'Transcript archive', value: cfg?.transcript_channel_id ? '<#' + cfg.transcript_channel_id + '>' : 'Not configured', inline: true },
       { name: 'Maximum open tickets per member', value: String(cfg?.max_open_tickets ?? 1), inline: true },
-      { name: 'Setup state', value: cfg ? 'Settings saved • panel ' + (cfg.panel_channel_id ? 'ready to publish' : 'not selected') : 'Not configured' }
+      { name: 'Setup state', value: !cfg ? 'Not configured' : cfg.panel_message_id ? 'Settings saved • panel published' : cfg.panel_channel_id ? 'Settings saved • ready to publish' : 'Panel channel not selected' }
     ).setFooter({ text: i.guild.name + ' • Manage Channels permission required.' });
 
   const panelChannel = new ChannelSelectMenuBuilder().setCustomId(PREFIX + 'panel-channel')
@@ -132,8 +132,21 @@ export async function handleTicketSetupPanel(i, client) {
       if (!current?.panel_channel_id) return i.reply({ content: 'Select a panel channel before publishing.', ephemeral: true });
       const channel = await i.guild.channels.fetch(current.panel_channel_id).catch(() => null);
       const bot = await i.guild.members.fetchMe();
-      if (!channel || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'The saved panel channel is missing or DEMON lacks permission to post there.', ephemeral: true });
-      await channel.send(buildTicketPanel(current, i.guild.name));
+      if (!channel || channel.guild?.id !== i.guildId || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'The saved panel channel is missing or is no longer a valid text channel.', ephemeral: true });
+      if (!bot.permissions.has(MANAGE) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs Manage Channels plus View Channel, Send Messages and Embed Links in the selected panel channel.', ephemeral: true });
+      let existing = null;
+      if (current.panel_message_id) existing = await channel.messages.fetch(current.panel_message_id).catch(() => null);
+      if (existing) {
+        await existing.edit(buildTicketPanel(current, i.guild.name));
+        return i.update(panelPayload(i, client, 'Existing ticket panel updated in ' + channel.toString() + '.'));
+      }
+      const published = await channel.send(buildTicketPanel(current, i.guild.name));
+      try {
+        if (!service.setPanelMessage(i.guildId, published.id, i.user.id)) throw new Error('Ticket settings record was not updated.');
+      } catch (error) {
+        await published.delete('Rolling back ticket panel because its message reference could not be saved').catch(() => {});
+        throw error;
+      }
       return i.update(panelPayload(i, client, 'Ticket panel published in ' + channel.toString() + '.'));
     }
     if (!current?.panel_channel_id) return i.reply({ content: 'Select the panel channel first.', ephemeral: true });
