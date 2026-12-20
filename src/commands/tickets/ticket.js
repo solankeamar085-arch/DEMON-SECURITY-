@@ -85,10 +85,30 @@ export default {
    await i.reply({content:'Ticket #'+t.ticket_id+' closed.'+(archived.ok?' Transcript saved in <#'+archived.channelId+'>.':' Transcript not saved: '+archived.reason)+(lock?'':' The opener permission could not be updated; check channel permissions.')});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' closed by <@'+i.user.id+'>.'});return;
   }
-  if(sub==='reopen'){if(!staff)return i.reply({content:'Only support staff can reopen tickets.',ephemeral:true});if(t.status==='open')return i.reply({content:'Ticket is already open.',ephemeral:true});svc.setStatus(t.ticket_id,i.guildId,'open',i.user.id);await i.channel.permissionOverwrites.edit(t.opener_id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});return i.reply({content:'Ticket #'+t.ticket_id+' reopened.'});}
+  if(sub==='reopen'){
+   if(!staff)return i.reply({content:'Only support staff can reopen tickets.',ephemeral:true});
+   if(t.status==='open')return i.reply({content:'Ticket is already open.',ephemeral:true});
+   try{await i.channel.permissionOverwrites.edit(t.opener_id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});}
+   catch{return i.reply({content:'Could not restore opener access. Check DEMON channel permissions; ticket remains closed.',ephemeral:true});}
+   if(!svc.setStatus(t.ticket_id,i.guildId,'open',i.user.id)){
+    await i.channel.permissionOverwrites.edit(t.opener_id,{SendMessages:false}).catch(()=>{});
+    return i.reply({content:'Could not update ticket status. Ticket remains closed.',ephemeral:true});
+   }
+   return i.reply({content:'Ticket #'+t.ticket_id+' reopened.'});
+  }
   const user=i.options.getUser('member',true);if(!staff)return i.reply({content:'Only support staff can change ticket access.',ephemeral:true});if(user.bot)return i.reply({content:'Bot accounts cannot be added as participants.',ephemeral:true});
-  if(sub==='add'){svc.addMember(t.ticket_id,i.guildId,user.id,i.user.id);await i.channel.permissionOverwrites.edit(user.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});return i.reply({content:'Added <@'+user.id+'> to ticket #'+t.ticket_id+'.'});}
+  if(sub==='add'){
+   try{await i.channel.permissionOverwrites.edit(user.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true});}
+   catch{return i.reply({content:'Could not grant channel access. Check DEMON permissions; no participant record was saved.',ephemeral:true});}
+   try{svc.addMember(t.ticket_id,i.guildId,user.id,i.user.id);}
+   catch{await i.channel.permissionOverwrites.delete(user.id).catch(()=>{});return i.reply({content:'Could not save the participant record. Channel access rollback was attempted; please verify permissions.',ephemeral:true});}
+   return i.reply({content:'Added <@'+user.id+'> to ticket #'+t.ticket_id+'.'});
+  }
   if(user.id===t.opener_id)return i.reply({content:'The ticket opener cannot be removed.',ephemeral:true});
-  svc.removeMember(t.ticket_id,i.guildId,user.id);await i.channel.permissionOverwrites.delete(user.id).catch(()=>{});return i.reply({content:'Removed <@'+user.id+'> from ticket #'+t.ticket_id+'.'});
+  try{await i.channel.permissionOverwrites.delete(user.id);}
+  catch{return i.reply({content:'Could not remove channel access. Check DEMON permissions; participant record was kept.',ephemeral:true});}
+  try{svc.removeMember(t.ticket_id,i.guildId,user.id);}
+  catch{return i.reply({content:'Channel access was removed, but the participant record could not be updated. Please retry or review ticket data.',ephemeral:true});}
+  return i.reply({content:'Removed <@'+user.id+'> from ticket #'+t.ticket_id+'.'});
  }
 };
