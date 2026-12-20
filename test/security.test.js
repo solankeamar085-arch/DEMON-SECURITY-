@@ -1038,3 +1038,40 @@ test('anti-raid whitelist excludes trusted joins from the burst threshold', () =
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('anti-alt records only accounts younger than the configured age threshold', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-antialt-age-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const newMemberId = '60000000000000001';
+    const oldMemberId = '60000000000000002';
+    service.setRaidConfig(guildId, { threshold: 5, windowSeconds: 10, minAccountAgeHours: 72 }, actorId);
+    service.setModule(guildId, 'anti_alt', true, actorId);
+    registerSecurityListeners(client);
+
+    const emitJoin = (id, createdTimestamp) => client.emit(Events.GuildMemberAdd, {
+      id,
+      guild: { id: guildId },
+      user: { id, bot: false, createdTimestamp }
+    });
+
+    emitJoin(oldMemberId, Date.now() - 100 * 3_600_000);
+    emitJoin(newMemberId, Date.now() - 2 * 3_600_000);
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'new_account_joined');
+    assert.equal(incidents.length, 1);
+    assert.equal(incidents[0].actor_id, newMemberId);
+    const details = JSON.parse(incidents[0].details_json);
+    assert.equal(details.configuredMinimumHours, 72);
+    assert.equal(details.accountAgeHours, 2);
+    assert.equal(incidents[0].severity, 'low');
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
