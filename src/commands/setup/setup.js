@@ -1,0 +1,113 @@
+import { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField } from 'discord.js';
+import { createSecurityService } from '../../services/security.js';
+import { createMemberMessageService } from '../../services/memberMessages.js';
+import { createTicketService } from '../../services/tickets.js';
+import { createRulesVerificationService } from '../../services/rulesVerification.js';
+import { createLogChannelService } from '../../services/logChannels.js';
+
+export const SETUP_CATEGORIES = [
+  ['welcome','Welcome','Welcome messages, channel, banner and preview.','/welcome setup · edit · preview · status · enable · disable'],
+  ['goodbye','Goodbye','Member leave messages and goodbye banner.','/goodbye setup · edit · preview · status · enable · disable'],
+  ['anti_nuke','Anti-Nuke','Detect suspicious destructive administrator activity.','/security module · nuke-config · incidents · whitelist-add'],
+  ['anti_raid','Anti-Raid','Detect rapid joins and new-account join patterns.','/security module · raid-config · incidents · whitelist-add'],
+  ['anti_bot','Anti-Bot','Record bot joins and review security incidents.','/security module · incidents · whitelist-add'],
+  ['anti_spam','Anti-Spam','Detect repeated messages in a short time window.','/security module · incidents · whitelist-add'],
+  ['anti_link','Anti-Link','Detect messages containing HTTP or HTTPS links.','/security module · incidents · whitelist-add'],
+  ['anti_phishing','Anti-Phishing','Detect selected suspicious link patterns.','/security module · incidents · whitelist-add'],
+  ['anti_webhook','Anti-Webhook','Review webhook creation and deletion alerts.','/security module · incidents · whitelist-add'],
+  ['anti_mass_mention','Anti-Mass Mention','Detect messages with many user or role mentions.','/security module · incidents · whitelist-add'],
+  ['anti_everyone','Anti-Everyone/Here','Detect @everyone and @here message attempts.','/security module · incidents · whitelist-add'],
+  ['anti_alt','Anti-Alt','Flag accounts younger than the configured account-age threshold.','/security module · incidents · whitelist-add'],
+  ['tickets','Tickets','Ticket panel, support role, categories and transcripts.','/tickets setup · status · list · claim · close · reopen · transcript'],
+  ['verification','Verification','Verified/unverified roles and verification panel.','/verification setup · status · enable · disable'],
+  ['moderation','Moderation','Ban, kick, timeout, warn, purge and case history.','/moderation ban · kick · timeout · warn · purge · warnings · modlog'],
+  ['automod','AutoMod','Configure Discord AutoMod rules and exemptions.','/moderation automod status · enable · disable · filter · exempt-add · exempt-remove'],
+  ['roles','Roles','Autoroles, reaction roles, role panels and temporary roles.','/roles autorole · reactionrole · rolepanel · staff · temprole'],
+  ['community','Community','Suggestions, polls, giveaways, invite tracking and starboard.','/community · /giveaway · /invites · /starboard'],
+  ['embeds','Embeds','Reusable embeds, fields, images, URL buttons and dropdowns.','/embeds create · edit · preview · publish · list · delete'],
+  ['logs','Logs','Security, moderation, member, message, role, channel, voice and ticket logs.','/logs set · /logs status · /setup start · /setup status'],
+  ['backup','Backup','Create, list, restore and delete configuration snapshots.','/backup create · list · restore · delete'],
+  ['rules','Rules','Configure, publish and review server rules acceptance.','/rules setup · status · publish'],
+  ['utility','Utility','Server, member, role, channel and avatar information.','/utility avatar · userinfo · serverinfo · servericon · channelinfo'],
+  ['general','General','Bot information, help, ping and server setup status.','/general botinfo · help · ping']
+].map(([key,label,description,commands])=>({key,label,description,commands}));
+
+const MODULE_KEYS = new Set(['anti_nuke','anti_raid','anti_bot','anti_spam','anti_link','anti_phishing','anti_webhook','anti_mass_mention','anti_everyone','anti_alt']);
+const CATEGORY_MAP = new Map(SETUP_CATEGORIES.map(item=>[item.key,item]));
+const canManage = i => i.user.id === i.guild?.ownerId || i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild);
+
+function mainPayload(guildName) {
+  const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Setup Center')
+    .setDescription('Choose one feature below. Every feature has its own setup section and server-specific configuration.\n\n**24 separate categories** · Changes are saved per server.')
+    .setFooter({text:guildName+' • DEMON Advanced Setup'});
+  const menu = new StringSelectMenuBuilder().setCustomId('demon:setup:category').setPlaceholder('Select a setup category')
+    .addOptions(SETUP_CATEGORIES.map(item=>({label:item.label,value:item.key,description:item.description.slice(0,100)})));
+  return {embeds:[embed],components:[new ActionRowBuilder().addComponents(menu)]};
+}
+
+function categoryPayload(interaction, category, client) {
+  const item = CATEGORY_MAP.get(category);
+  if (!item) return mainPayload(interaction.guild.name);
+  const fields = [{name:'Available controls',value:item.commands}];
+  let enabled = null;
+  if (MODULE_KEYS.has(category)) {
+    enabled = createSecurityService(client.database).isEnabled(interaction.guildId,category);
+    fields.unshift({name:'Protection state',value:enabled?'🟢 ENABLED':'⚪ DISABLED'});
+    fields.push({name:'Current implementation note',value:'This module currently records detections/incidents. It does not automatically delete messages, punish members, or roll back server changes.'});
+  } else if (category === 'welcome' || category === 'goodbye') {
+    const cfg = createMemberMessageService(client.database).get(interaction.guildId,category);
+    fields.unshift({name:'Current state',value:cfg?(cfg.enabled?'🟢 ENABLED':'⚪ DISABLED')+' · <#'+cfg.channel_id+'>':'Not configured'});
+  } else if (category === 'tickets') {
+    const cfg = createTicketService(client.database).getSettings(interaction.guildId);
+    fields.unshift({name:'Current state',value:cfg?'Configured · Panel <#'+cfg.panel_channel_id+'>':'Not configured'});
+  } else if (category === 'verification') {
+    const cfg = createRulesVerificationService(client.database).getVerification(interaction.guildId);
+    fields.unshift({name:'Current state',value:cfg?(cfg.enabled?'🟢 ENABLED':'⚪ DISABLED')+' · <#'+cfg.channel_id+'>':'Not configured'});
+  } else if (category === 'logs') {
+    const rows = createLogChannelService(client.database).list(interaction.guildId);
+    fields.unshift({name:'Configured destinations',value:rows.length?rows.map(row=>'• '+row.log_type+': <#'+row.channel_id+'>').join('\n'):'No log destinations configured'});
+  }
+  const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • '+item.label+' Setup')
+    .setDescription(item.description).addFields(fields)
+    .setFooter({text:'Server-specific setup • Use Back to return to categories'});
+  const buttons = [];
+  if (enabled !== null) buttons.push(new ButtonBuilder().setCustomId('demon:setup:toggle:'+category).setLabel(enabled?'Turn Off':'Turn On').setStyle(enabled?ButtonStyle.Danger:ButtonStyle.Success));
+  buttons.push(new ButtonBuilder().setCustomId('demon:setup:back').setLabel('Back to Categories').setStyle(ButtonStyle.Secondary));
+  return {embeds:[embed],components:[new ActionRowBuilder().addComponents(buttons)]};
+}
+
+export default {
+  category:'setup',
+  data:new SlashCommandBuilder().setName('setup').setDescription('Open the interactive DEMON feature setup center.'),
+  async execute(i,client) {
+    if (!i.inGuild()) return i.reply({content:'Use this command inside a server.',ephemeral:true});
+    if (!canManage(i)) return i.reply({content:'You need Manage Server permission or server-owner access to configure DEMON.',ephemeral:true});
+    return i.reply({...mainPayload(i.guild.name),ephemeral:true});
+  }
+};
+
+export async function handleSetupInteraction(i,client) {
+  if (!i.customId?.startsWith('demon:setup:')) return false;
+  if (!i.inGuild()) { await i.reply({content:'Setup controls only work inside a server.',ephemeral:true}); return true; }
+  if (!canManage(i)) { await i.reply({content:'You need Manage Server permission to use these setup controls.',ephemeral:true}); return true; }
+  const parts=i.customId.split(':');
+  const action=parts[2];
+  if (i.isStringSelectMenu() && action==='category') {
+    await i.update(categoryPayload(i,i.values[0],client));
+    return true;
+  }
+  if (i.isButton() && action==='back') {
+    await i.update(mainPayload(i.guild.name));
+    return true;
+  }
+  if (i.isButton() && action==='toggle') {
+    const moduleKey=parts[3];
+    if (!MODULE_KEYS.has(moduleKey)) { await i.reply({content:'Unknown protection module.',ephemeral:true}); return true; }
+    const service=createSecurityService(client.database);
+    const next=!service.isEnabled(i.guildId,moduleKey);
+    service.setModule(i.guildId,moduleKey,next,i.user.id);
+    await i.update(categoryPayload(i,moduleKey,client));
+    return true;
+  }
+  return false;
+}
