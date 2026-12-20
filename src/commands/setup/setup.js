@@ -94,6 +94,10 @@ function categoryPayload(interaction, category, client) {
   } else if (category === 'tickets') {
     const cfg = createTicketService(client.database).getSettings(interaction.guildId);
     fields.unshift({name:'Current state',value:cfg?'Configured · Panel <#'+cfg.panel_channel_id+'>':'Not configured'});
+    fields.push({name:'Ticket category',value:cfg?.category_id?'<#'+cfg.category_id+'>':'Default server channels'});
+    fields.push({name:'Support role',value:cfg?.support_role_id?'<@&'+cfg.support_role_id+'>':'Not configured'});
+    fields.push({name:'Transcript archive',value:cfg?.transcript_channel_id?'<#'+cfg.transcript_channel_id+'>':'Not configured'});
+    fields.push({name:'Setup note',value:'Choose a panel channel first. Then configure the optional category, support role and transcript archive.'});
   } else if (category === 'verification') {
     const cfg = createRulesVerificationService(client.database).getVerification(interaction.guildId);
     enabled = cfg ? Boolean(cfg.enabled) : null;
@@ -123,6 +127,12 @@ function categoryPayload(interaction, category, client) {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:channel:'+category).setLabel('Set Channel').setStyle(ButtonStyle.Primary));
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:message-edit:'+category).setLabel('Edit Message').setStyle(ButtonStyle.Primary));
     if (enabled !== null) buttons.push(new ButtonBuilder().setCustomId('demon:setup:preview:'+category).setLabel('Preview').setStyle(ButtonStyle.Secondary));
+  }
+  if (category === 'tickets') {
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-panel').setLabel('Panel Channel').setStyle(ButtonStyle.Primary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-category').setLabel('Ticket Category').setStyle(ButtonStyle.Secondary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-support').setLabel('Support Role').setStyle(ButtonStyle.Secondary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:ticket-set-transcript').setLabel('Transcript Channel').setStyle(ButtonStyle.Secondary));
   }
   if (category === 'roles') {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:role-protect').setLabel('Protect Role').setStyle(ButtonStyle.Primary));
@@ -186,6 +196,61 @@ export async function handleSetupInteraction(i,client) {
       else service.setRaidConfig(i.guildId,{threshold,windowSeconds,minAccountAgeHours:number('age')},i.user.id);
       await i.reply({content:'Settings saved. These values control detection thresholds only. DEMON records incidents and alerts; it does not automatically punish members or roll back server changes.',ephemeral:true});
     } catch(error) { await i.reply({content:'Settings were not saved: '+error.message,ephemeral:true}); }
+    return true;
+  }
+  if (i.isButton() && ['ticket-set-panel','ticket-set-category','ticket-set-support','ticket-set-transcript'].includes(action)) {
+    if (i.user.id !== i.guild.ownerId && !i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) && staffLevelFor(i,client) !== 'high') {
+      await i.reply({content:'Ticket configuration requires Manage Channels permission or High DEMON staff access.',ephemeral:true});
+      return true;
+    }
+    if (action === 'ticket-set-support') {
+      const menu = new RoleSelectMenuBuilder().setCustomId('demon:setup:ticket-role-select').setPlaceholder('Choose the support team role').setMinValues(1).setMaxValues(1);
+      await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Ticket Support Role').setDescription('Choose a normal server role. Members with this role can view and manage tickets.')],components:[new ActionRowBuilder().addComponents(menu),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:tickets').setLabel('Back to Tickets').setStyle(ButtonStyle.Secondary))]});
+      return true;
+    }
+    const kind = action === 'ticket-set-panel' ? 'panel' : action === 'ticket-set-category' ? 'category' : 'transcript';
+    const channelTypes = kind === 'category' ? [ChannelType.GuildCategory] : [ChannelType.GuildText,ChannelType.GuildAnnouncement];
+    const menu = new ChannelSelectMenuBuilder().setCustomId('demon:setup:ticket-channel-select:'+kind).setPlaceholder('Choose the '+kind+' channel').setChannelTypes(...channelTypes).setMinValues(1).setMaxValues(1);
+    await i.update({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Ticket '+kind[0].toUpperCase()+kind.slice(1)).setDescription(kind === 'panel' ? 'Choose where members will see the Create Ticket panel. DEMON checks send and embed permissions before saving.' : kind === 'category' ? 'Choose the Discord category where private ticket channels will be created.' : 'Choose a private staff archive channel where ticket transcripts will be delivered. DEMON checks attachment permissions before saving.')],components:[new ActionRowBuilder().addComponents(menu),new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:setup:back:tickets').setLabel('Back to Tickets').setStyle(ButtonStyle.Secondary))]});
+    return true;
+  }
+  if (typeof i.isRoleSelectMenu === 'function' && i.isRoleSelectMenu() && action === 'ticket-role-select') {
+    if (i.user.id !== i.guild.ownerId && !i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) && staffLevelFor(i,client) !== 'high') {
+      await i.reply({content:'Ticket configuration requires Manage Channels permission or High DEMON staff access.',ephemeral:true});
+      return true;
+    }
+    const role = await i.guild.roles.fetch(i.values[0]).catch(()=>null);
+    if (!role || role.id === i.guild.id || role.managed) { await i.reply({content:'Choose a normal, non-managed server role.',ephemeral:true}); return true; }
+    const service = createTicketService(client.database), cfg = service.getSettings(i.guildId);
+    if (!cfg) { await i.reply({content:'Set the Ticket Panel Channel first, then configure the support role.',ephemeral:true}); return true; }
+    service.configure({guildId:i.guildId,panelChannelId:cfg.panel_channel_id,categoryId:cfg.category_id,supportRoleId:role.id,transcriptChannelId:cfg.transcript_channel_id,actorId:i.user.id});
+    await i.update(categoryPayload(i,'tickets',client));
+    return true;
+  }
+  if (typeof i.isChannelSelectMenu === 'function' && i.isChannelSelectMenu() && action === 'ticket-channel-select') {
+    if (i.user.id !== i.guild.ownerId && !i.memberPermissions?.has(PermissionsBitField.Flags.ManageChannels) && staffLevelFor(i,client) !== 'high') {
+      await i.reply({content:'Ticket configuration requires Manage Channels permission or High DEMON staff access.',ephemeral:true});
+      return true;
+    }
+    const kind=parts[3], channel=await i.guild.channels.fetch(i.values[0]).catch(()=>null);
+    const expected=kind==='category' ? ChannelType.GuildCategory : [ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(channel?.type);
+    if (!channel || (kind==='category' ? channel.type!==ChannelType.GuildCategory : !expected)) {
+      await i.reply({content:'Choose a valid channel of the requested type from this server.',ephemeral:true});
+      return true;
+    }
+    const bot=await i.guild.members.fetchMe();
+    if (kind==='panel' && !channel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks])) {
+      await i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in the panel channel.',ephemeral:true});
+      return true;
+    }
+    if (kind==='transcript' && !channel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.AttachFiles])) {
+      await i.reply({content:'DEMON needs View Channel, Send Messages and Attach Files in the transcript channel.',ephemeral:true});
+      return true;
+    }
+    const service=createTicketService(client.database), cfg=service.getSettings(i.guildId);
+    if (kind!=='panel' && !cfg) { await i.reply({content:'Set the Ticket Panel Channel first.',ephemeral:true}); return true; }
+    service.configure({guildId:i.guildId,panelChannelId:kind==='panel'?channel.id:cfg.panel_channel_id,categoryId:kind==='category'?channel.id:cfg?.category_id,supportRoleId:cfg?.support_role_id,transcriptChannelId:kind==='transcript'?channel.id:cfg?.transcript_channel_id,actorId:i.user.id});
+    await i.update(categoryPayload(i,'tickets',client));
     return true;
   }
   if (i.isButton() && action==='channel' && ['welcome','goodbye'].includes(parts[3])) {
