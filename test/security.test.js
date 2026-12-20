@@ -9,7 +9,7 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
-import { registerSecurityListeners, pushWindow, pushAuditWindow, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
+import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
 
 test('security modules and incidents are isolated per guild', () => {
@@ -1125,4 +1125,11 @@ test('security rolling windows discard future-dated entries after a clock rollba
   assert.deepEqual(auditEntries.map(item => item.actionName), [
     'channel_delete', 'member_ban'
   ]);
+});
+
+test('security alert cooldowns recover after a system clock rollback', () => {
+  assert.equal(cooldownElapsed(10_000, undefined, 60_000), true);
+  assert.equal(cooldownElapsed(20_000, 10_000, 60_000), false);
+  assert.equal(cooldownElapsed(9_000, 10_000, 60_000), true);
+  assert.equal(cooldownElapsed(70_000, 10_000, 60_000), true);
 });
