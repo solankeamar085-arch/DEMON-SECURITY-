@@ -151,7 +151,7 @@ test('AutoRole has an independent setup command and private control panel', asyn
     assert.equal(response.ephemeral, true);
     assert.equal(response.embeds[0].data.title, 'DEMON • AutoRole Control Center');
     assert.equal(response.components.length, 2);
-    assert.equal(response.components[0].components[0].data.custom_id, 'demon:autorolesetup:select');
+    assert.equal(response.components[0].data.components[0].custom_id, 'demon:autorolesetup:select');
     assert.equal(typeof buildAutoRoleSetupPanel, 'function');
   } finally { ctx.close(); }
 });
@@ -191,8 +191,8 @@ test('ReactionRole has an independent setup panel and removes only the selected 
    update:async value=>{selectInteraction.response=value;}
   };
   await handleReactionRoleSetupPanel(selectInteraction,client);
-  assert.equal(selectInteraction.response.components[1].components[0].data.disabled,false);
-  const removeId=selectInteraction.response.components[1].components[0].data.custom_id;
+  assert.equal(selectInteraction.response.components[1].data.components[0].disabled,false);
+  const removeId=selectInteraction.response.components[1].data.components[0].custom_id;
   const removeInteraction={
    ...interaction,customId:removeId,isButton:()=>true,isStringSelectMenu:()=>false,
    update:async value=>{removeInteraction.response=value;}
@@ -214,7 +214,7 @@ test('TemporaryRole has an independent setup command and private assignment pane
   assert.equal(panel.ephemeral,true);
   assert.equal(panel.embeds[0].data.title,'DEMON • TemporaryRole Control Center');
   assert.equal(panel.components.length,2);
-  assert.equal(panel.components[1].components[0].data.disabled,true);
-  assert.equal(panel.components[0].components[0].data.options.length,1);
+  assert.equal(panel.components[1].data.components[0].disabled,true);
+  assert.equal(panel.components[0].data.components[0].options.length,1);
  } finally {ctx.close();}
 });
