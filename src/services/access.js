@@ -1,3 +1,4 @@
+import { PermissionsBitField } from 'discord.js';
 import { createRoleService } from './roles.js';
 
 export function isGuildOwner(member) {
@@ -25,7 +26,11 @@ export function hasGuildPermission(member, permissions, db = null) {
   if (member.permissions.has(required)) return true;
   const level = getStaffLevel(member, db);
   const allowed = STAFF_PERMISSION_LEVELS[level];
-  return Boolean(allowed && required.length && required.every(permission => allowed.has(permission)));
+  const names = required.map(permission => {
+    if (typeof permission === 'string') return permission;
+    return Object.entries(PermissionsBitField.Flags).find(([, flag]) => flag === permission)?.[0] || null;
+  });
+  return Boolean(allowed && names.length && names.every(name => name && allowed.has(name)));
 }
 
 export function canManageTarget(actor, target) {
