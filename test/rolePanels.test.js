@@ -184,7 +184,7 @@ test('Role Panel has an independent setup command and private review panel', asy
   assert.equal(panel.ephemeral,true);
   assert.equal(panel.embeds[0].data.title,'DEMON • Role Panel Control Center');
   assert.match(panel.embeds[0].data.fields[3].value,/rolepanel create/);
-  assert.equal(panel.components.length,4);
+  assert.equal(panel.components.length,3);
   assert.equal(panel.components[0].toJSON().components[0].type,6);
   assert.equal(panel.components[1].toJSON().components[0].disabled,true);
   assert.equal(typeof buildRolePanelSetupPanel,'function');
