@@ -882,3 +882,40 @@ test('anti-nuke does not create duplicate dangerous-permission incidents inside 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('anti-nuke allows a new dangerous-role incident after the role cooldown expires', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-cooldown-expiry-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  let now = 1_800_000_000_000;
+  Date.now = () => now;
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const roleId = '60000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    const executor = { id: actorId, roles: { cache: new Map() } };
+    const guild = { id: guildId, members: { cache: new Map([[actorId, executor]]) } };
+    registerSecurityListeners(client);
+    const entry = {
+      action: AuditLogEvent.RoleUpdate,
+      executorId: actorId,
+      targetId: roleId,
+      changes: [{ key: 'permissions', old: '0', new: String(PermissionsBitField.Flags.Administrator) }]
+    };
+    client.emit(Events.GuildAuditLogEntryCreate, entry, guild);
+    now += 30_001;
+    client.emit(Events.GuildAuditLogEntryCreate, entry, guild);
+    await new Promise(resolve => setImmediate(resolve));
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 20 })
+      .filter(row => row.incident_type === 'dangerous_role_permission_grant');
+    assert.equal(incidents.length, 2);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
