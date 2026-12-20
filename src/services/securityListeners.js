@@ -117,7 +117,7 @@ export function registerSecurityListeners(client) {
     const content = message.content || '';
     const channelTrusted = moduleKey => service.isChannelWhitelisted(guildId, message.channelId, moduleKey);
 
-    if (!channelTrusted('anti_everyone') && !isWhitelisted(guildId, memberId, 'anti_everyone', message.member) && service.isEnabled(guildId, 'anti_everyone') && /@(everyone|here)\b/i.test(content)) {
+    if (!channelTrusted('anti_everyone') && !isWhitelisted(guildId, memberId, 'anti_everyone', message.member) && service.isEnabled(guildId, 'anti_everyone') && message.mentions.everyone === true) {
       recordIncident({ guildId, type: 'mass_ping_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
 
