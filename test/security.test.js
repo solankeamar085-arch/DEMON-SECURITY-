@@ -153,6 +153,8 @@ test('anti-nuke records suspicious actor activity after configured audit thresho
     const details = JSON.parse(incident.details_json);
     assert.equal(details.actionsInWindow, 3);
     assert.equal(details.threshold, 3);
+    assert.deepEqual(details.actionTypes, ['channel_delete', 'role_delete', 'member_ban']);
+    assert.equal(details.latestTargetId, '60000000000000001');
     assert.equal(details.detectionOnly, true);
     assert.equal(incidents.filter(row => row.incident_type === 'suspicious_admin_activity').length, 1);
   } finally {
