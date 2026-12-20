@@ -176,7 +176,8 @@ export function registerSecurityListeners(client) {
     const raidConfig = service.getRaidConfig(guildId);
     const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
     const joinKey = guildId + ':' + member.id;
-    const isDuplicateJoin = !cooldownElapsed(now, raidJoinDedupes.get(joinKey), 10_000);
+    const lastJoinEvent = raidJoinDedupes.get(joinKey);
+    const isDuplicateJoin = lastJoinEvent !== undefined && !cooldownElapsed(now, lastJoinEvent, 10_000);
     if (!isDuplicateJoin && !isWhitelisted(guildId, member.id, 'anti_raid', member) && service.isEnabled(guildId, 'anti_raid')) {
       setBounded(raidJoinDedupes, joinKey, now);
       const entries = (joinWindows.get(guildId) || []).filter(item => {
