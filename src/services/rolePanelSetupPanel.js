@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType, RoleSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
-import { createRolePanelService, buildRolePanelMessage, isSelfAssignableRole } from './rolePanels.js';
+import { createRolePanelService, buildRolePanelMessage, isSelfAssignableRole, deletePublishedRolePanelMessage } from './rolePanels.js';
 const P='demon:rolepanelsetup:', MANAGE=PermissionsBitField.Flags.ManageRoles;
 const CH=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks];
 const drafts=new Map();
@@ -44,7 +44,13 @@ async function publish(i,client,id,channelId){
  if(!payload.components.length)return i.update({content:'No eligible roles remain. Nothing was published.',embeds:[],components:[]});
  let sent=null;
  if(panel.channel_id===channel.id&&panel.message_id){const existing=await channel.messages.fetch(panel.message_id).catch(()=>null);if(existing)sent=await existing.edit(payload).catch(()=>null);}
- if(!sent){sent=await channel.send(payload);if(panel.channel_id&&panel.message_id&&panel.channel_id!==channel.id){const oldChannel=await i.guild.channels.fetch(panel.channel_id).catch(()=>null);if(oldChannel?.isTextBased())await oldChannel.messages.delete(panel.message_id).catch(()=>{});}}
+ if(!sent){
+  sent=await channel.send(payload);
+  if(panel.message_id&&!(await deletePublishedRolePanelMessage(i.guild,panel))){
+   await sent.delete().catch(()=>{});
+   return i.update({content:'The new panel was not saved because the previous published message could not be safely removed. Check DEMON channel permissions and try again.',embeds:[],components:[]});
+  }
+ }
  service.setPublished(id,i.guildId,channel.id,sent.id);
  return i.update(detail(i,service.get(id,i.guildId),'Published successfully in <#'+channel.id+'>.'));
 }
@@ -96,5 +102,11 @@ export async function handleRolePanelSetupPanel(i,client){
  if(i.isChannelSelectMenu()&&i.customId.startsWith(P+'channel:'))return publish(i,client,idFrom('channel:'),i.values[0]);
  if(i.isButton()&&i.customId.startsWith(P+'delete:')){const id=idFrom('delete:'),p=service.get(id,i.guildId);if(!p)return i.reply({content:'Panel not found.',ephemeral:true});return i.update({content:'Delete **'+p.title+'** and remove its published message when accessible? This cannot be undone.',embeds:[],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(P+'confirm:'+id).setLabel('Confirm delete').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId(P+'cancel:'+id).setLabel('Cancel').setStyle(ButtonStyle.Secondary))]});}
  if(i.isButton()&&i.customId.startsWith(P+'cancel:')){const p=service.get(idFrom('cancel:'),i.guildId);return p?i.update(detail(i,p,'Deletion cancelled.')):i.update(overview(i,client,'Panel no longer exists.'));}
- if(i.isButton()&&i.customId.startsWith(P+'confirm:')){const id=idFrom('confirm:'),p=service.get(id,i.guildId);if(!p)return i.update(overview(i,client,'Panel no longer exists.'));if(p.channel_id&&p.message_id){const ch=await i.guild.channels.fetch(p.channel_id).catch(()=>null);if(ch?.isTextBased())await ch.messages.delete(p.message_id).catch(()=>{});}service.remove(id,i.guildId);return i.update(overview(i,client,'Deleted **'+p.title+'**.'));}
+ if(i.isButton()&&i.customId.startsWith(P+'confirm:')){
+  const id=idFrom('confirm:'),p=service.get(id,i.guildId);
+  if(!p)return i.update(overview(i,client,'Panel no longer exists.'));
+  if(!(await deletePublishedRolePanelMessage(i.guild,p)))return i.update(detail(i,p,'Deletion stopped: the published message could not be safely removed. Check channel permissions and retry.'));
+  service.remove(id,i.guildId);
+  return i.update(overview(i,client,'Deleted **'+p.title+'**.'));
+ }
 }
