@@ -147,6 +147,9 @@ test('anti-alt account-age settings are independent from Anti-Raid and persist p
     service.setAltConfig(guildA, { minAccountAgeHours: 36 }, actor);
     assert.equal(service.isEnabled(guildA, 'anti_alt'), true, 'saving settings must not disable an enabled module');
     assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 36 });
+    const audit = db.prepare("SELECT actor_id,event_type,details_json FROM audit_events WHERE guild_id=? AND event_type='security.alt_config_changed' ORDER BY id DESC LIMIT 1").get(guildA);
+    assert.equal(audit.actor_id, actor);
+    assert.deepEqual(JSON.parse(audit.details_json), { minAccountAgeHours: 36 });
     assert.deepEqual(service.getAltConfig(guildB), { minAccountAgeHours: 168 });
     assert.throws(() => service.setAltConfig(guildA, { minAccountAgeHours: 721 }, actor), /account age/);
     service.setModule(guildA, 'anti_alt', true, actor);
