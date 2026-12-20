@@ -63,3 +63,13 @@ export async function requireGuildAccess(interaction, options = {}) {
   else await interaction.reply(payload);
   return false;
 }
+
+export function hasInteractionPermission(interaction, permissions, db = null) {
+  const member = interaction?.member || {
+    id: interaction?.user?.id,
+    guild: interaction?.guild,
+    permissions: interaction?.memberPermissions,
+    roles: { cache: new Map() }
+  };
+  return hasGuildPermission(member, permissions, db);
+}
