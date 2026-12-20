@@ -22,7 +22,7 @@ test('all legacy modules are preserved behind category slash commands', async ()
     assert.equal(client.commands.size, EXPECTED_CATEGORIES.length);
     assert.equal(client.legacyCommands.size, 43);
     assert.equal(typeof handlePrefixMessage, 'function');
-    for (const category of ['moderation', 'roles', 'community', 'security', 'general', 'welcome', 'utility', 'embeds', 'tickets']) {
+    for (const category of EXPECTED_CATEGORIES) {
       assert.ok(client.commands.has(category), 'missing category: ' + category);
       assert.ok(client.commands.get(category).data.toJSON().options.length > 0, 'empty category: ' + category);
     }
@@ -32,7 +32,7 @@ test('all legacy modules are preserved behind category slash commands', async ()
       assert.equal(typeof command.execute, 'function');
       const json = command.data.toJSON();
       assert.equal(json.name, name);
-      assert.ok(Array.isArray(json.options) || ['backup', 'rules', 'verification'].includes(name));
+      assert.ok(Array.isArray(json.options));
       assert.ok((json.options || []).length <= 25, name + ' exceeds Discord option limits');
     }
 
@@ -85,9 +85,8 @@ test('every mapped legacy command is reachable under its intended category', asy
       }
     }
 
-    for (const standalone of ['backup', 'rules', 'verification']) {
-      assert.ok(client.commands.has(standalone), 'missing standalone command: ' + standalone);
-    }
+    assert.deepEqual([...client.commands.keys()].sort(), EXPECTED_CATEGORIES);
+    assert.equal(client.commands.size, EXPECTED_CATEGORIES.length);
   } finally {
     client.destroy();
   }
