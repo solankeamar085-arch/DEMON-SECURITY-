@@ -78,6 +78,7 @@ export function registerSecurityListeners(client) {
   const nukeCooldowns = new Map();
   const rolePermissionCooldowns = new Map();
   const mentionCooldowns = new Map();
+  const spamCooldowns = new Map();
 
   function isWhitelisted(guildId, userId, moduleKey, member = null) {
     const roleIds = member?.roles?.cache ? [...member.roles.cache.keys()] : [];
@@ -133,7 +134,12 @@ export function registerSecurityListeners(client) {
 
     if (!channelTrusted('anti_spam') && !isWhitelisted(guildId, memberId, 'anti_spam', message.member) && service.isEnabled(guildId, 'anti_spam')) {
       const count = pushWindow(messageWindows, `${guildId}:${memberId}`, now, 6000);
-      if (count === 5) recordIncident({ guildId, type: 'spam_pattern_detected', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messagesInWindow: count, windowMs: 6000 } });
+      const cooldownKey = `${guildId}:${memberId}`;
+      const lastAlert = spamCooldowns.get(cooldownKey);
+      if (count >= 5 && cooldownElapsed(now, lastAlert, 10_000)) {
+        setBounded(spamCooldowns, cooldownKey, now);
+        recordIncident({ guildId, type: 'spam_pattern_detected', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, messagesInWindow: count, windowMs: 6000, cooldownSeconds: 10 } });
+      }
     }
 
     const urls = extractWebUrls(content);
