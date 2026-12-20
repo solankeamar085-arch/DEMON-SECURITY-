@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
+import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -27,6 +27,30 @@ function fakeDb(){
   all(...a){if(sql.includes('FROM ticket_members'))return rows.members.filter(m=>m[0]===a[0]&&m[1]===a[1]).map(m=>({user_id:m[2]}));return rows.tickets.filter(x=>x.guild_id===a[0]).slice(0,a[1]);}
  }},transaction(fn){return (...args)=>fn(...args)}};
 }
+
+test('ticket open buttons are accepted only from the currently saved panel message',()=>{
+ const settings={panel_channel_id:'panel-channel',panel_message_id:'panel-message'};
+ assert.equal(isCurrentTicketPanelInteraction({channelId:'panel-channel',message:{id:'panel-message'}},settings),true);
+ assert.equal(isCurrentTicketPanelInteraction({channelId:'other-channel',message:{id:'panel-message'}},settings),false);
+ assert.equal(isCurrentTicketPanelInteraction({channelId:'panel-channel',message:{id:'old-message'}},settings),false);
+ assert.equal(isCurrentTicketPanelInteraction({channelId:'panel-channel',message:{id:'panel-message'}},{panel_channel_id:'panel-channel',panel_message_id:null}),false);
+});
+
+test('ticket open rejects stale or copied panel buttons before any channel operation',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-panel-origin-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  service.configure({guildId:'g1',panelChannelId:'panel-channel',actorId:'u1'});
+  service.setPanelMessage('g1','current-message','u1');
+  let reply;
+  const interaction={isButton:()=>true,customId:'demon:ticket:open',inGuild:()=>true,guildId:'g1',channelId:'old-channel',message:{id:'old-message'},user:{id:'u2'},reply:async payload=>{reply=payload;}};
+  const handled=await handleTicketInteraction(interaction,{database:db});
+  assert.equal(handled,true);
+  assert.equal(reply.ephemeral,true);
+  assert.match(reply.content,/currently published DEMON panel/);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
 
 test('ticket panel startup recovery adopts an already-sent panel and releases a verified empty publish lock',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'demon-ticket-recovery-'));
