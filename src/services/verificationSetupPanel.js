@@ -77,7 +77,7 @@ export async function handleVerificationSetupPanel(i,client){
   if(action==='log'){
    if(![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(selected.type))return i.reply({content:'Choose a text or announcement channel for verification logs.',ephemeral:true});
    const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the initial verification panel before setting an optional log channel.',ephemeral:true});
-   const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:selected.id,message:cfg.message,bannerUrl:cfg.banner_url,actorId:i.user.id});
+   service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:selected.id,message:cfg.message,bannerUrl:cfg.banner_url,actorId:i.user.id});
    if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
    return i.update(panelPayload(i,client,state,'Verification log channel saved.'));
   }
@@ -160,6 +160,7 @@ export async function handleVerificationSetupPanel(i,client){
  if(action==='clear-banner'){
   const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the panel first.',ephemeral:true});
   const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:cfg.log_channel_id,message:cfg.message,bannerUrl:null,actorId:i.user.id});
+  if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
   const result=await publish(i,client,updated);if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
   return i.update(panelPayload(i,client,state,'Verification banner cleared.'));
  }
