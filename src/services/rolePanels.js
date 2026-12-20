@@ -17,6 +17,31 @@ export function isSelfAssignableRole(role, botMember, db = null) {
   return role.position < botMember.roles.highest.position;
 }
 
+export async function deletePublishedRolePanelMessage(guild, panel) {
+  if (!panel?.channel_id || !panel?.message_id) return true;
+  let channel;
+  try {
+    channel = await guild.channels.fetch(panel.channel_id);
+  } catch (error) {
+    // A deleted channel means its published message no longer exists.
+    return error?.code === 10003;
+  }
+  if (!channel?.isTextBased() || !channel.messages?.fetch) return false;
+  let message;
+  try {
+    message = await channel.messages.fetch(panel.message_id);
+  } catch (error) {
+    // A manually deleted message is already clean; other errors may be permissions/network.
+    return error?.code === 10008;
+  }
+  try {
+    await message.delete();
+    return true;
+  } catch (error) {
+    return error?.code === 10008;
+  }
+}
+
 export function createRolePanelService(db) {
   function create({ guildId, title, description, creatorId, roles }) {
     if (!Array.isArray(roles) || roles.length < 1 || roles.length > 5) throw new TypeError('A panel needs 1–5 roles.');
