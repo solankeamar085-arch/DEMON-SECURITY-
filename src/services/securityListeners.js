@@ -14,14 +14,20 @@ function setBounded(map, key, value) {
 }
 
 export function pushWindow(map, key, now, windowMs = WINDOW_MS) {
-  const values = (map.get(key) || []).filter(time => {\n    const age = now - time;\n    return age >= 0 && age <= windowMs;\n  });
+  const values = (map.get(key) || []).filter(time => {
+    const age = now - time;
+    return age >= 0 && age <= windowMs;
+  });
   values.push(now);
   setBounded(map, key, values);
   return values.length;
 }
 
 export function pushAuditWindow(map, key, now, actionName, targetId, windowMs) {
-  const values = (map.get(key) || []).filter(item => {\n    const age = now - item.at;\n    return age >= 0 && age <= windowMs;\n  });
+  const values = (map.get(key) || []).filter(item => {
+    const age = now - item.at;
+    return age >= 0 && age <= windowMs;
+  });
   values.push({ at: now, actionName, targetId: targetId || null });
   setBounded(map, key, values);
   return values;
@@ -110,7 +116,10 @@ export function registerSecurityListeners(client) {
     const raidConfig = service.getRaidConfig(guildId);
     const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
     if (!isWhitelisted(guildId, member.id, 'anti_raid', member) && service.isEnabled(guildId, 'anti_raid')) {
-      const entries = (joinWindows.get(guildId) || []).filter(item => {\n        const age = now - item.joinedAt;\n        return age >= 0 && age <= raidConfig.windowSeconds * 1000;\n      });
+      const entries = (joinWindows.get(guildId) || []).filter(item => {
+        const age = now - item.joinedAt;
+        return age >= 0 && age <= raidConfig.windowSeconds * 1000;
+      });
       entries.push({ joinedAt: now, accountAgeHours });
       setBounded(joinWindows, guildId, entries);
       const count = entries.length;
