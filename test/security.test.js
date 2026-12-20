@@ -2071,6 +2071,40 @@ test('anti-raid listener emits a fresh alert after clock rollback clears its coo
   }
 });
 
+test('dangerous role permission cooldown does not hide a different actor on the same role', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-actor-isolation-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorA = '50000000000000001';
+    const actorB = '50000000000000002';
+    const roleId = '60000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorA);
+    registerSecurityListeners(client);
+    const emitGrant = actorId => client.emit(Events.GuildAuditLogEntryCreate, {
+      id: actorId === actorA ? '91000000000000001' : '91000000000000002',
+      action: AuditLogEvent.RoleUpdate,
+      executorId: actorId,
+      targetId: roleId,
+      changes: [{ key: 'permissions', old: '0', new: String(PermissionsBitField.Flags.ManageRoles) }]
+    }, { id: guildId });
+
+    emitGrant(actorA);
+    emitGrant(actorB);
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'dangerous_role_permission_grant');
+    assert.equal(incidents.length, 2,
+      'a second actor granting dangerous permissions must not be hidden by the first actor cooldown');
+    assert.deepEqual(new Set(incidents.map(row => row.actor_id)), new Set([actorA, actorB]));
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('dangerous role permission cooldown recovers after clock rollback', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-role-permission-clock-rollback-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
