@@ -4,7 +4,7 @@ import {
   TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, SlashCommandBuilder
 } from 'discord.js';
 import { createSecurityService } from './security.js';
-import { hasGuildPermission } from './access.js';
+import { hasInteractionPermission } from './access.js';
 
 const PREFIX = 'demon:securitypanel:';
 const MANAGE = PermissionsBitField.Flags.ManageGuild;
@@ -137,7 +137,7 @@ export function createSecuritySetupCommand(command) {
       .addSubcommand(s => s.setName('setup').setDescription('Open the ' + module.label + ' Control Center.')),
     async execute(i, client) {
       if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
-      if (!hasGuildPermission(i.member, MANAGE, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
+      if (!hasInteractionPermission(i, MANAGE, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
       return i.reply(buildSecuritySetupPanel(i, client, command));
     }
   };
@@ -147,7 +147,7 @@ export async function handleSecuritySetupPanel(i, client) {
   const [, , command, action] = i.customId.split(':');
   const module = MODULES[command];
   if (!module) return;
-  if (!i.inGuild() || !hasGuildPermission(i.member, MANAGE, client.database)) {
+  if (!i.inGuild() || !hasInteractionPermission(i, MANAGE, client.database)) {
     const payload = { content: 'You need Manage Server permission to control this protection.', ephemeral: true };
     if (i.deferred || i.replied) return i.followUp(payload);
     return i.reply(payload);
