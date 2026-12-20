@@ -7,8 +7,6 @@ export function registerAutoModListeners(client){
  client.on(Events.MessageCreate,async message=>{
   if(!message.guild||message.author.bot||message.webhookId||message.system)return;
   const guildId=message.guild.id;
-  const prefix=client.database.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(guildId)?.prefix||'d!';
-  if(message.content.startsWith(prefix))return;
   const settings=service.getSettings(guildId);if(!settings?.enabled)return;
   const roleIds=message.member?.roles?.cache?.map(role=>role.id)||[];
   if(service.isExempt(guildId,{userId:message.author.id,channelId:message.channelId,roleIds}))return;
