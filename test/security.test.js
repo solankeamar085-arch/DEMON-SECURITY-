@@ -538,6 +538,46 @@ test('trusted channel skips only its selected message detector', () => {
 });
 
 
+test('anti-link and anti-phishing whitelists remain isolated per detector', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-link-phishing-isolation-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    const trustedChannel = '60000000000000001', normalChannel = '70000000000000001';
+    const trustedUser = '80000000000000001', normalUser = '90000000000000001';
+    service.setModule(guild, 'anti_link', true, actor);
+    service.setModule(guild, 'anti_phishing', true, actor);
+    service.addChannelWhitelist(guild, trustedChannel, 'anti_phishing', actor);
+    service.addWhitelist(guild, trustedUser, 'user', 'anti_link', actor);
+    registerSecurityListeners(client);
+
+    const emit = (userId, channelId, messageId) => client.emit(Events.MessageCreate, {
+      guild: { id: guild }, guildId: guild,
+      author: { id: userId, bot: false }, member: null,
+      channelId, id: messageId,
+      content: 'Claim Nitro https://discord-gift.com/claim',
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    emit(normalUser, trustedChannel, '10000000000000001');
+    emit(trustedUser, normalChannel, '10000000000000002');
+    emit(normalUser, normalChannel, '10000000000000003');
+
+    const incidents = service.listIncidents(guild, { status: 'all', limit: 20 });
+    const links = incidents.filter(row => row.incident_type === 'link_posted');
+    const phishing = incidents.filter(row => row.incident_type === 'suspected_phishing_link');
+    assert.equal(links.length, 2, 'anti-phishing channel whitelist must not disable anti-link');
+    assert.equal(phishing.length, 2, 'anti-link user whitelist must not disable anti-phishing');
+    assert.ok(phishing.every(row => JSON.parse(row.details_json).channelId === normalChannel));
+    assert.ok(links.every(row => JSON.parse(row.details_json).channelId !== undefined));
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('server scan enforces Manage Server at runtime', async () => {
   let response = null;
   const interaction = {
