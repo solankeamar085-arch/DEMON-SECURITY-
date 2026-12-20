@@ -154,7 +154,7 @@ test('anti-alt account-age settings are independent from Anti-Raid and persist p
     assert.throws(() => service.setAltConfig(guildA, { minAccountAgeHours: 721 }, actor), /account age/);
     service.setModule(guildA, 'anti_alt', true, actor);
     assert.equal(service.isEnabled(guildA, 'anti_alt'), true);
-    assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 24 });
+    assert.deepEqual(service.getAltConfig(guildA), { minAccountAgeHours: 36 });
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
