@@ -112,7 +112,7 @@ export function createSecurityService(db){
   if(!SEVERITIES.has(severity))throw new TypeError('Invalid incident severity.');
   if(actorId!==null&&!validId(actorId))actorId=null;
   const incidentType=String(type||'unknown').replace(/[^a-zA-Z0-9_.-]/g,'_').slice(0,80);
-  let safeDetails='{}';try{safeDetails=JSON.stringify(details??{}).slice(0,6000)||'{}';}catch{}
+  let safeDetails='{}';try{const serialized=JSON.stringify(details??{});safeDetails=serialized.length<=6000?(serialized||'{}'):JSON.stringify({truncated:true,originalLength:serialized.length,preview:serialized.slice(0,5600)});}catch{}
   const result=db.prepare('INSERT INTO security_incidents(guild_id,incident_type,severity,actor_id,details_json) VALUES(?,?,?,?,?)').run(guildId,incidentType,severity,actorId,safeDetails);
   return Number(result.lastInsertRowid);
  }
