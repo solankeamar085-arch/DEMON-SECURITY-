@@ -1,4 +1,4 @@
-import { EmbedBuilder } from 'discord.js';
+import { EmbedBuilder, PermissionsBitField } from 'discord.js';
 import { sendGuildLog } from './logChannels.js';
 export function createStarboardService(db){
  function get(g){return db.prepare('SELECT * FROM starboard_settings WHERE guild_id=?').get(g)||null;}
@@ -18,7 +18,7 @@ export function parseStarEmoji(raw){
 export function canPublishToStarboard(channel,botMember){
  if(!channel?.isTextBased?.()||!botMember)return false;
  const permissions=channel.permissionsFor(botMember);
- return Boolean(permissions?.has([ 'ViewChannel','SendMessages','EmbedLinks','ReadMessageHistory' ]));
+ return Boolean(permissions?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks,PermissionsBitField.Flags.ReadMessageHistory]));
 }
 export function buildStarboardEmbed(message,count,emojiDisplay){
  const e=new EmbedBuilder().setColor(0xf5c542).setAuthor({name:message.author?.tag||message.author?.username||'Unknown user',iconURL:message.author?.displayAvatarURL?.()}).setDescription((message.content||'*No text content*').slice(0,4000)).addFields({name:'Source',value:'[Jump to message]('+message.url+')'}).setFooter({text:'⭐ '+count+' • '+message.guild.name+' • '+message.author?.id});
