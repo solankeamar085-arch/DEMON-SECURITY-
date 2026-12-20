@@ -153,7 +153,7 @@ client.on(Events.InteractionCreate, async interaction => {
     }
     return;
   }
-  if ((interaction.isButton() || interaction.isUserSelectMenu() || interaction.isRoleSelectMenu() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:securitypanel:')) {
+  if ((interaction.isButton() || interaction.isUserSelectMenu() || interaction.isRoleSelectMenu() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('demon:securitypanel:')) {
     try { await handleSecuritySetupPanel(interaction, client); }
     catch (error) {
       logger.error('Security protection panel interaction failed', { guildId: interaction.guildId, error: error.message });
