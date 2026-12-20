@@ -59,6 +59,7 @@ export function registerSecurityListeners(client) {
   }
 
   client.on(Events.MessageCreate, message => {
+    try {
     if (!message.guild || message.author.bot) return;
     const guildId = message.guild.id;
     const memberId = message.author.id;
@@ -87,9 +88,13 @@ export function registerSecurityListeners(client) {
     if (!channelTrusted('anti_phishing') && !isWhitelisted(guildId, memberId, 'anti_phishing', message.member) && urls.some(url => /(?:discord[-.]gift|nitro[-.]claim|steamcommunit\w*\.(?:com|net)|free[-.]nitro)/i.test(url)) && service.isEnabled(guildId, 'anti_phishing')) {
       recordIncident({ guildId, type: 'suspected_phishing_link', severity: 'high', actorId: memberId, details: { channelId: message.channelId, messageId: message.id } });
     }
+    } catch (error) {
+      client.logger?.error?.('Security message listener failed', { error: error.message, guildId: message.guild?.id || null });
+    }
   });
 
   client.on(Events.GuildMemberAdd, member => {
+    try {
     const guildId = member.guild.id;
     const now = Date.now();
     if (member.user.bot && !isWhitelisted(guildId, member.id, 'anti_bot', member) && service.isEnabled(guildId, 'anti_bot')) {
@@ -126,9 +131,13 @@ export function registerSecurityListeners(client) {
         details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: raidConfig.minAccountAgeHours }
       });
     }
+    } catch (error) {
+      client.logger?.error?.('Security member-join listener failed', { error: error.message, guildId: member.guild?.id || null });
+    }
   });
 
   client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
+    try {
     if (!guild || !entry.executorId) return;
     const guildId = guild.id;
     const actorId = entry.executorId;
@@ -235,6 +244,9 @@ export function registerSecurityListeners(client) {
         actorId,
         details: { targetId: entry.targetId || null }
       });
+    }
+    } catch (error) {
+      client.logger?.error?.('Security audit-log listener failed', { error: error.message, guildId: guild?.id || null, action: entry?.action ?? null });
     }
   });
 
