@@ -7,7 +7,7 @@ import {
   createEmbedService, buildCustomEmbed, buildEmbedComponents,
   parseFields, parseSelectOptions
 } from './embeds.js';
-import { hasGuildPermission } from './access.js';
+import { hasInteractionPermission } from './access.js';
 
 const PREFIX = 'demon:embedpanel:';
 const MANAGE = PermissionsBitField.Flags.ManageMessages;
