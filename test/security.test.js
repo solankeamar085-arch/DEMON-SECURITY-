@@ -357,6 +357,49 @@ test('security channel whitelist is scoped by guild and detector and supports gl
   }
 });
 
+test('anti-spam listener records one incident per five-message window and resets after expiry', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-spam-listener-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  const originalNow = Date.now;
+  try {
+    let now = 100_000;
+    Date.now = () => now;
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    service.setModule(guild, 'anti_spam', true, actor);
+    registerSecurityListeners(client);
+    const emitMessage = () => client.emit(Events.MessageCreate, {
+      guild: { id: guild }, guildId: guild,
+      author: { id: actor, bot: false }, member: null,
+      channelId: '60000000000000001', id: '80000000000000001',
+      content: 'ordinary message',
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    for (let i = 0; i < 4; i += 1) emitMessage();
+    assert.equal(service.listIncidents(guild, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'spam_pattern_detected').length, 0);
+    emitMessage();
+    let incidents = service.listIncidents(guild, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'spam_pattern_detected');
+    assert.equal(incidents.length, 1);
+    assert.equal(JSON.parse(incidents[0].details_json).messagesInWindow, 5);
+    for (let i = 0; i < 4; i += 1) emitMessage();
+    assert.equal(service.listIncidents(guild, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'spam_pattern_detected').length, 1);
+    now += 6001;
+    for (let i = 0; i < 5; i += 1) emitMessage();
+    incidents = service.listIncidents(guild, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'spam_pattern_detected');
+    assert.equal(incidents.length, 2);
+  } finally {
+    Date.now = originalNow;
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('trusted channel skips only its selected message detector', () => {
   const directory = mkdtempSync(join(tmpdir(), 'demon-channel-whitelist-listener-'));
   const db = createDatabase(join(directory, 'test.sqlite'));
