@@ -1510,3 +1510,34 @@ test('security alert cooldowns recover after a system clock rollback', () => {
   assert.equal(cooldownElapsed(9_000, 10_000, 60_000), true);
   assert.equal(cooldownElapsed(70_000, 10_000, 60_000), true);
 });
+
+test('anti-phishing listener detects suspicious hosts but ignores matching words in paths and queries', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-phishing-hostname-integration-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guild = '20000000000000001', actor = '50000000000000001';
+    service.setModule(guild, 'anti_phishing', true, actor);
+    registerSecurityListeners(client);
+    const emit = (content, id) => client.emit(Events.MessageCreate, {
+      guild: { id: guild }, guildId: guild,
+      author: { id: actor, bot: false }, member: null,
+      channelId: '60000000000000001', id, content,
+      mentions: { users: { size: 0 }, roles: { size: 0 } }
+    });
+    emit('Suspicious host https://sub.discord-gift.com/claim', '80000000000000011');
+    emit('Normal host https://example.com/discord-gift/claim', '80000000000000012');
+    emit('Normal host https://example.com/?next=nitro-claim', '80000000000000013');
+    emit('Normal host https://steamcommunity.com/login', '80000000000000014');
+    const incidents = service.listIncidents(guild, { status: 'all', limit: 20 })
+      .filter(row => row.incident_type === 'suspected_phishing_link');
+    assert.equal(incidents.length, 1);
+    assert.equal(incidents[0].actor_id, actor);
+    assert.equal(JSON.parse(incidents[0].details_json).channelId, '60000000000000001');
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
