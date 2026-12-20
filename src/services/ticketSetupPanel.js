@@ -3,7 +3,7 @@ import {
   ChannelType, EmbedBuilder, ModalBuilder, PermissionsBitField,
   RoleSelectMenuBuilder, TextInputBuilder, TextInputStyle
 } from 'discord.js';
-import { createTicketService, buildTicketPanel } from './tickets.js';
+import { createTicketService, buildTicketPanel, isPrivateTranscriptArchive } from './tickets.js';
 
 const PREFIX = 'demon:ticketpanel:';
 const MANAGE = PermissionsBitField.Flags.ManageChannels;
@@ -96,8 +96,7 @@ export async function handleTicketSetupPanel(i, client) {
     }
     if (action === 'archive') {
       if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'Choose a text channel for transcripts.', ephemeral: true });
-      const everyoneOverwrite = channel.permissionOverwrites?.cache?.get(i.guild.roles.everyone.id);
-      if (!everyoneOverwrite?.deny?.has(PermissionsBitField.Flags.ViewChannel)) return i.reply({ content: 'Transcript archives must be private: deny View Channel to @everyone before saving this channel.', ephemeral: true });
+      if (!isPrivateTranscriptArchive(channel, i.guildId, i.guild.roles.everyone.id, current.support_role_id ? [current.support_role_id] : [], [bot.id])) return i.reply({ content: 'Transcript archives must deny @everyone and grant View Channel only to the configured support role and DEMON. Review the archive channel overwrites.', ephemeral: true });
       const required = [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AttachFiles];
       if (!channel.permissionsFor(bot)?.has(required)) return i.reply({ content: 'DEMON needs View Channel, Send Messages and Attach Files in the transcript channel.', ephemeral: true });
       savePatch(service, i.guildId, current, { transcriptChannelId: channel.id }, i.user.id);
