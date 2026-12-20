@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess } from '../src/services/tickets.js';
+import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -175,4 +175,23 @@ test('removing a ticket participant clears only ticket access flags and preserve
 test('ticket participant access cleanup reports permission failures without throwing',async()=>{
  const channel={permissionOverwrites:{edit:async()=>{throw new Error('Missing Manage Roles');}}};
  assert.equal(await clearTicketParticipantAccess(channel,'participant'),false);
+});
+
+
+test('new ticket channels explicitly deny everyone and grant the bot embed permissions',()=>{
+ const guild={roles:{everyone:{id:'everyone'}}};
+ const opener={id:'opener'},bot={id:'bot'},support={id:'support'};
+ const rows=buildTicketChannelOverwrites(guild,opener,bot,support);
+ const view=PermissionsBitField.Flags.ViewChannel;
+ const send=PermissionsBitField.Flags.SendMessages;
+ const embed=PermissionsBitField.Flags.EmbedLinks;
+ const history=PermissionsBitField.Flags.ReadMessageHistory;
+ assert.deepEqual(rows[0],{id:'everyone',deny:[view]});
+ assert.ok(rows[1].allow.includes(view));
+ assert.ok(rows[1].allow.includes(send));
+ assert.ok(rows[2].allow.includes(view));
+ assert.ok(rows[2].allow.includes(send));
+ assert.ok(rows[2].allow.includes(embed));
+ assert.ok(rows[2].allow.includes(history));
+ assert.deepEqual(rows[3].allow,[view,send,history]);
 });
