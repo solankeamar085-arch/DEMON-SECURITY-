@@ -13,6 +13,19 @@ export function isPrivateTranscriptArchive(channel, guildId, everyoneRoleId) {
   return channel?.guild?.id === guildId && Boolean(overwrite?.deny?.has(PermissionsBitField.Flags.ViewChannel));
 }
 
+export async function clearTicketParticipantAccess(channel, userId) {
+  try {
+    await channel.permissionOverwrites.edit(userId, {
+      ViewChannel: null,
+      SendMessages: null,
+      ReadMessageHistory: null
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function createTicketService(db) {
  function configure(v) { const max=getSettings(v.guildId)?.max_open_tickets ?? 1; db.prepare("INSERT INTO ticket_settings (guild_id,category_id,panel_channel_id,support_role_id,transcript_channel_id,max_open_tickets,updated_by) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET category_id=excluded.category_id,panel_channel_id=excluded.panel_channel_id,support_role_id=excluded.support_role_id,transcript_channel_id=excluded.transcript_channel_id,max_open_tickets=excluded.max_open_tickets,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").run(v.guildId,v.categoryId||null,v.panelChannelId,v.supportRoleId||null,v.transcriptChannelId||null,v.maxOpenTickets ?? max,v.actorId); }
  function setMaxOpenTickets(guildId,value,actorId) { if(!Number.isInteger(value)||value<1||value>5) throw new RangeError('Maximum open tickets must be between 1 and 5.'); return db.prepare('UPDATE ticket_settings SET max_open_tickets=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(value,actorId,guildId).changes>0; }
