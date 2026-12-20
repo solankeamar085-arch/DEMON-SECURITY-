@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createRolePanelService, isSelfAssignableRole, buildRolePanelMessage, deletePublishedRolePanelMessage } from '../../services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, buildRolePanelMessage, deletePublishedRolePanelMessage } from '../../services/rolePanels.js';
 import { buildRolePanelSetupPanel } from '../../services/rolePanelSetupPanel.js';
 
 const manage = PermissionsBitField.Flags.ManageRoles;
@@ -29,10 +29,10 @@ export default {
     const sub = i.options.getSubcommand();
     if (sub === 'setup') return i.reply(buildRolePanelSetupPanel(i, client));
     if (sub === 'create') {
-      const botMember = await i.guild.members.fetchMe();
+      const [botMember, actor] = await Promise.all([i.guild.members.fetchMe(), i.guild.members.fetch(i.user.id)]);
       const roles = ['role1','role2','role3','role4','role5'].map(key => i.options.getRole(key)).filter(Boolean);
       const unique = [...new Map(roles.map(role => [role.id, role])).values()];
-      const unsafe = unique.filter(role => !isSelfAssignableRole(role, botMember, client.database));
+      const unsafe = unique.filter(role => !canManageRoleTarget(role, actor) || !isSelfAssignableRole(role, botMember, client.database));
       if (unsafe.length) return i.reply({ content: 'These roles cannot be self-assigned (managed, privileged, @everyone, or above the bot): ' + unsafe.map(r => r.name).join(', '), ephemeral: true });
       const panelId = service.create({
         guildId: i.guildId, title: i.options.getString('title', true),
