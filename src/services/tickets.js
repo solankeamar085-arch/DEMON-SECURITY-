@@ -218,12 +218,13 @@ export async function buildTicketTranscript(channel) {
  }
  if(!collected.length)return 'Transcript unavailable or empty.';
  const maxBytes=180000;
+ const contentLimit=maxBytes-256;
  const parts=[];
  let usedBytes=0;
  let truncated=hitMessageLimit;
  const append=(value)=>{
   const text=String(value);
-  const remaining=maxBytes-usedBytes;
+  const remaining=contentLimit-usedBytes;
   if(remaining<=0){truncated=true;return false;}
   const total=Buffer.byteLength(text,'utf8');
   if(total<=remaining){parts.push(text);usedBytes+=total;return true;}
@@ -252,9 +253,7 @@ export async function buildTicketTranscript(channel) {
  }
  if(truncated){
   const notice='\\n[Transcript truncated to stay within the 180,000-byte export limit'+(hitMessageLimit?'; only the latest 500 messages were fetched':'')+'.]';
-  const noticeBytes=Buffer.byteLength(notice,'utf8');
-  while(parts.length&&usedBytes+noticeBytes>maxBytes){const last=parts.pop();usedBytes-=Buffer.byteLength(last,'utf8');}
-  if(noticeBytes<=maxBytes-usedBytes)parts.push(notice);
+  parts.push(notice);
  }
  return parts.join('');
 }
