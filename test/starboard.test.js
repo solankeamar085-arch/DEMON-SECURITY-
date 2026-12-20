@@ -1,5 +1,8 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {parseStarEmoji,buildStarboardEmbed} from '../src/services/starboard.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {parseStarEmoji,buildStarboardEmbed,canPublishToStarboard} from '../src/services/starboard.js';
+import {PermissionsBitField} from 'discord.js';
 test('unicode star emoji is accepted',()=>assert.deepEqual(parseStarEmoji('⭐'),{key:'⭐',display:'⭐'}));
 test('custom emoji markup uses emoji ID as stable key',()=>assert.deepEqual(parseStarEmoji('<:goldstar:123456789012345678>'),{key:'123456789012345678',display:'<:goldstar:123456789012345678>'}));
 test('invalid multiword emoji input is rejected',()=>assert.throws(()=>parseStarEmoji('star emoji')));
 test('starboard embed links to original message',()=>{const e=buildStarboardEmbed({author:{tag:'Member#0001',id:'123',displayAvatarURL:()=> 'https://cdn.example/avatar.png'},content:'Hello',url:'https://discord.com/channels/g/c/m',guild:{name:'Test'},attachments:[]},5,'⭐');assert.match(e.data.fields[0].value,/Jump to message/);assert.match(e.data.description,/Hello/);});
+
+test('starboard destination requires view, send, embed and history permissions',()=>{const required=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks,PermissionsBitField.Flags.ReadMessageHistory];const channel=bits=>({isTextBased:()=>true,permissionsFor:()=>({has:flags=>flags.every(flag=>bits.includes(flag))})});const member={id:'bot'};assert.equal(canPublishToStarboard(channel(required),member),true);assert.equal(canPublishToStarboard(channel(required.slice(0,3)),member),false);assert.equal(canPublishToStarboard(channel(required),null),false);assert.equal(canPublishToStarboard(null,member),false);});
