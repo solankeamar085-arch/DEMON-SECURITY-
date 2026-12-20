@@ -174,6 +174,7 @@ export function registerSecurityListeners(client) {
       }
     }
     const raidConfig = service.getRaidConfig(guildId);
+    const altConfig = service.getAltConfig(guildId);
     const accountAgeHours = Math.max(0, (now - member.user.createdTimestamp) / 3_600_000);
     const joinKey = guildId + ':' + member.id;
     const lastJoinEvent = raidJoinDedupes.get(joinKey);
@@ -206,14 +207,14 @@ export function registerSecurityListeners(client) {
         });
       }
     }
-    if (!isWhitelisted(guildId, member.id, 'anti_alt', member) && service.isEnabled(guildId, 'anti_alt') && accountAgeHours < raidConfig.minAccountAgeHours) {
+    if (!isWhitelisted(guildId, member.id, 'anti_alt', member) && service.isEnabled(guildId, 'anti_alt') && accountAgeHours < altConfig.minAccountAgeHours) {
       const altKey = guildId + ':' + member.id;
       const lastAltAlert = antiAltCooldowns.get(altKey);
       if (cooldownElapsed(now, lastAltAlert, 60_000)) {
         setBounded(antiAltCooldowns, altKey, now);
         recordIncident({
           guildId, type: 'new_account_joined', severity: 'low', actorId: member.id,
-          details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: raidConfig.minAccountAgeHours, cooldownSeconds: 60 }
+          details: { accountAgeHours: Math.floor(accountAgeHours), configuredMinimumHours: altConfig.minAccountAgeHours, cooldownSeconds: 60 }
         });
       }
     }
