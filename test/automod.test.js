@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {EventEmitter} from 'node:events';
+import {Events,PermissionsBitField} from 'discord.js';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -7,6 +9,7 @@ import {createDatabase} from '../src/database/index.js';
 import {createAutoModService} from '../src/services/automod.js';
 import automodCommand from '../src/commands/moderation/automod.js';
 import {buildAutoModSetupPanel} from '../src/services/autoModSetupPanel.js';
+import {registerAutoModListeners} from '../src/services/automodListener.js';
 test('AutoMod settings and filters are isolated per guild',()=>{
  const dir=mkdtempSync(join(tmpdir(),'demon-automod-'));const db=createDatabase(join(dir,'test.sqlite')),s=createAutoModService(db);
  const a='20000000000000001',b='40000000000000001',actor='50000000000000001';
@@ -45,5 +48,30 @@ test('AutoMod setup opens a standalone panel with filter and exemption controls'
   assert.ok(ids.includes('demon:automodpanel:add-user'));
   assert.ok(ids.includes('demon:automodpanel:add-role'));
   assert.ok(ids.includes('demon:automodpanel:add-channel'));
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('AutoMod still filters messages that begin with the configured command prefix',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-automod-prefix-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ const client=new EventEmitter();client.database=db;client.logger={error(){}};
+ registerAutoModListeners(client);
+ const guildId='20000000000000001',userId='30000000000000001';
+ const member={roles:{cache:new Map()},};
+ let deleted=false;
+ const message={
+  guild:{id:guildId,members:{me:{permissionsIn(){return {has(flag){return flag===PermissionsBitField.Flags.ManageMessages;}};}};}},
+  author:{id:userId,bot:false},webhookId:null,system:false,
+  content:'d!hello discord.gg/exampleInvite',channelId:'70000000000000001',id:'80000000000000001',
+  member,mentions:{users:new Map(),roles:new Map()},
+  async delete(){deleted=true;}
+ };
+ try{
+  const service=createAutoModService(db);service.setEnabled(guildId,true,'50000000000000001');
+  const handler=client.listeners(Events.MessageCreate)[0];
+  await handler(message);
+  assert.equal(deleted,true,'prefix-prefixed invite content must not bypass AutoMod');
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM security_incidents WHERE guild_id=?').get(guildId).count,1);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
