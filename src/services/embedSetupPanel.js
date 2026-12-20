@@ -173,14 +173,17 @@ export async function handleEmbedSetupPanel(i, client) {
     }
     if (action === 'modal-links') {
       const raw = i.fields.getTextInputValue('links').trim();
-      const links = raw ? raw.split(';').map(part => {
-        const split = part.indexOf('|');
-        if (split < 1) throw new TypeError('URL buttons use Label|https://example.com;Label|https://example.org format.');
-        const label = part.slice(0, split).trim();
-        const url = validHttps(part.slice(split + 1).trim());
-        if (!label || label.length > 80 || !url) throw new TypeError('Each URL button needs a label (1–80 characters) and a valid HTTPS URL.');
-        return { label, url };
-      }) : [];
+      let links;
+      try {
+        links = raw ? raw.split(';').map(part => {
+          const split = part.indexOf('|');
+          if (split < 1) throw new TypeError('URL buttons use Label|https://example.com;Label|https://example.org format.');
+          const label = part.slice(0, split).trim();
+          const url = validHttps(part.slice(split + 1).trim());
+          if (!label || label.length > 80 || !url) throw new TypeError('Each URL button needs a label (1–80 characters) and a valid HTTPS URL.');
+          return { label, url };
+        }) : [];
+      } catch (error) { return i.reply({ content: error.message, ephemeral: true }); }
       if (links.length > 5) return i.reply({ content: 'A template can have at most five URL buttons.', ephemeral: true });
       service.setComponents(templateId, i.guildId, { ...selected.components, links });
       return i.update(panelPayload(i, client, templateId, channelId, 'URL buttons saved.'));
@@ -196,6 +199,7 @@ export async function handleEmbedSetupPanel(i, client) {
   }
 
   if (!i.isButton()) return;
+  if (action === 'refresh') return i.update(panelPayload(i, client, templateId, channelId));
   if (action === 'create') {
     return i.showModal(makeModal('create', 'Create Embed Template', [
       { id: 'name', label: 'Template name', required: true, max: 60, min: 1 },
@@ -252,5 +256,4 @@ export async function handleEmbedSetupPanel(i, client) {
     return i.update(panelPayload(i, client, 0, channelId, 'Template deleted. Previously published Discord messages are not removed.'));
   }
   if (action === 'cancel-delete') return i.update(panelPayload(i, client, templateId, channelId, 'Deletion cancelled.'));
-  if (action === 'refresh') return i.update(panelPayload(i, client, templateId, channelId));
 }
