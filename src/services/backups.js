@@ -40,6 +40,7 @@ export function createBackupService(db){
     const rows=tables[table]??[];if(!Array.isArray(rows))throw new Error(`Invalid backup table: ${table}`);
     for(const row of rows){
      if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('Invalid backup row.');
+     if(String(row.guild_id)!==String(guildId))throw new Error('Backup row belongs to a different server.');
      const columns=Object.keys(row);
      if(!columns.length||columns.some(c=>!/^[a-z_]+$/.test(c)))throw new Error('Invalid backup columns.');
      const names=columns.map(c=>`"${c}"`).join(',');
