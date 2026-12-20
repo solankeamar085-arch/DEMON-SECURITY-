@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createTicketService, archiveTicketTranscript, hasTicketSupportRole, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite } from '../../services/tickets.js';
+import { createTicketService, archiveTicketTranscript, hasTicketSupportRole, isTicketStaff, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite } from '../../services/tickets.js';
 import { buildTicketSetupPanel } from '../../services/ticketSetupPanel.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageChannels;
@@ -31,13 +31,13 @@ export default {
   }
   if(sub==='list'){
    const settings=svc.getSettings(i.guildId);
-   if(!i.memberPermissions?.has(manage)&&!hasTicketSupportRole(i,settings?.support_role_id))return i.reply({content:'Only support staff can list tickets.',ephemeral:true});
+   if(!isTicketStaff(i,settings?.support_role_id))return i.reply({content:'Only configured support staff or server administrators can list tickets.',ephemeral:true});
    const rows=svc.list(i.guildId,15);
    return i.reply({content:rows.length?rows.map(t=>'#'+t.ticket_id+' • '+t.status+' • '+(t.priority||'normal').toUpperCase()+' • '+(t.category_key||'general')+' • <#'+t.channel_id+'> • opener <@'+t.opener_id+'>'+(t.assigned_to?' • assigned <@'+t.assigned_to+'>':'')+(t.claimed_by?' • claimed <@'+t.claimed_by+'>':'')).join('\n'):'No tickets found.',ephemeral:true});
   }
   const t=svc.getByChannel(i.channelId,i.guildId);
   if(!t)return i.reply({content:'This channel is not a registered DEMON ticket.',ephemeral:true});
-  const s=svc.getSettings(i.guildId),staff=i.memberPermissions.has(manage)||hasTicketSupportRole(i,s?.support_role_id);
+  const s=svc.getSettings(i.guildId),staff=isTicketStaff(i,s?.support_role_id);
   if(sub==='claim'){if(!staff)return i.reply({content:'Only support staff can claim tickets.',ephemeral:true});if(t.status!=='open')return i.reply({content:'Ticket is closed.',ephemeral:true});if(!svc.claim(t.ticket_id,i.guildId,i.user.id))return i.reply({content:'Ticket could not be claimed. It may have just been closed.',ephemeral:true});await i.reply({content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' claimed by <@'+i.user.id+'>.'});return;}
   if(sub==='assign'){
    if(!staff)return i.reply({content:'Only support staff can assign tickets.',ephemeral:true});
@@ -46,7 +46,7 @@ export default {
    const member=await i.guild.members.fetch(selectedUser.id).catch(()=>null);
    if(!member)return i.editReply({content:'Choose a member who is currently in this server.'});
    if(member.user.bot)return i.editReply({content:'Tickets can only be assigned to human staff members.'});
-   if(!member.permissions.has(manage)&&!(s?.support_role_id&&member.roles.cache.has(s.support_role_id)))return i.editReply({content:'Choose a member of the configured support team.'});
+   if(!member.permissions.has(PermissionsBitField.Flags.Administrator)&&!(s?.support_role_id&&member.roles.cache.has(s.support_role_id)))return i.editReply({content:'Choose a member of the configured support team or a server administrator.'});
    if(!svc.assign(t.ticket_id,i.guildId,member.id,i.user.id))return i.editReply({content:'Could not assign this ticket. It may already be closed.'});
    void sendGuildLog(client,i.guildId,'tickets',{content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'> by <@'+i.user.id+'>.'});
    return i.editReply({content:'Ticket #'+t.ticket_id+' assigned to <@'+member.id+'>.'});
