@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCommunityService,buildSuggestionEmbed,buildPollPayload} from '../src/services/community.js';
+import communityCommand from '../src/commands/community/community.js';
+import {buildCommunitySetupPanel} from '../src/services/communitySetupPanel.js';
 function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return {prepare(sql){return {run(...a){
  if(sql.startsWith('INSERT INTO suggestion_settings')){this.settings??=new Map();this.settings.set(a[0],{guild_id:a[0],channel_id:a[1]});return {changes:1};}
  if(sql.startsWith('INSERT INTO suggestions')){suggestions.push({suggestion_id:++sid,guild_id:a[0],channel_id:a[1],message_id:a[2],author_id:a[3],content:a[4],status:'pending'});return {lastInsertRowid:sid};}
@@ -18,3 +20,15 @@ test('poll payload has one button per option and closed payload has no controls'
 test('suggestion embed displays its current status',()=>{assert.equal(buildSuggestionEmbed({suggestion_id:1,content:'Idea',status:'approved',author_id:'u'}).data.fields[0].value,'APPROVED');});
 
 test('expired polls reject further votes',()=>{const s=createCommunityService(fakeDb());const p=s.createPoll({guildId:'g1',creatorId:'u',question:'Expired?',options:['Yes','No'],endsAt:'2000-01-01T00:00:00.000Z'});assert.deepEqual(s.vote(p.poll_id,'g1','voter',0),{ok:false,reason:'expired'});assert.equal(s.getPoll(p.poll_id,'g1').status,'closed');});
+
+test('community setup opens its own suggestion and poll control panel',()=>{
+ const setup=communityCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);assert.deepEqual(setup.options||[],[]);
+ const panel=buildCommunitySetupPanel({guildId:'g1',guild:{name:'Test Server'}},{database:fakeDb()});
+ assert.equal(panel.ephemeral,true);
+ assert.equal(panel.embeds[0].toJSON().title,'DEMON • Community Control Center');
+ const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+ assert.ok(ids.includes('demon:communitysetup:suggestion-channel:none'));
+ assert.ok(ids.includes('demon:communitysetup:poll-channel:none'));
+ assert.ok(ids.includes('demon:communitysetup:create-poll:none'));
+});
