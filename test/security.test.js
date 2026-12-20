@@ -9,8 +9,17 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
-import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, extractWebUrls, isSuspiciousPhishingUrl, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
+import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, extractWebUrls, isAllowedWebUrl, isSuspiciousPhishingUrl, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
+
+test('web URL validation accepts only valid HTTP and HTTPS URLs', () => {
+  assert.equal(isAllowedWebUrl('https://example.com/path'), true);
+  assert.equal(isAllowedWebUrl('http://example.com'), true);
+  assert.equal(isAllowedWebUrl('javascript:alert(1)'), false);
+  assert.equal(isAllowedWebUrl('ftp://example.com/file'), false);
+  assert.equal(isAllowedWebUrl('https:///missing-host'), false);
+  assert.equal(isAllowedWebUrl('https://example.com/a b'), false);
+});
 
 test('web URL extraction includes www links and trims trailing punctuation', () => {
   assert.deepEqual(extractWebUrls('Visit https://example.com/path, then www.example.org!'), [
