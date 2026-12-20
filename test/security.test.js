@@ -9,7 +9,7 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
-import { registerSecurityListeners } from '../src/services/securityListeners.js';
+import { registerSecurityListeners, pushWindow, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
 
 test('security modules and incidents are isolated per guild', () => {
@@ -493,4 +493,17 @@ test('security listener contains incident database failures without throwing fro
   assert.equal(errors.length,1);
   assert.match(errors[0].message,/Security incident could not be stored/);
  }finally{realDb.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('security event windows bound retained keys to prevent unbounded memory growth',()=>{
+ const windows=new Map();
+ const now=Date.now();
+ for(let index=0;index<MAX_SECURITY_WINDOW_KEYS+100;index++){
+  pushWindow(windows,'guild-user-'+index,now,6000);
+ }
+ assert.equal(windows.size,MAX_SECURITY_WINDOW_KEYS);
+ assert.equal(windows.has('guild-user-0'),false);
+ assert.equal(windows.has('guild-user-99'),false);
+ assert.equal(windows.has('guild-user-100'),true);
 });
