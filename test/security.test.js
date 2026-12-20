@@ -9,8 +9,21 @@ import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
 import { createRoleService } from '../src/services/roles.js';
 import scanCommand from '../src/commands/security/scan.js';
-import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, extractWebUrls, isAllowedWebUrl, isSuspiciousPhishingUrl, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
+import { registerSecurityListeners, pushWindow, pushAuditWindow, cooldownElapsed, extractWebUrls, isAllowedWebUrl, isSuspiciousPhishingUrl, setBounded, MAX_SECURITY_WINDOW_KEYS } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
+
+test('bounded security maps evict the least recently active key', () => {
+  const map = new Map();
+  for (let index = 0; index < MAX_SECURITY_WINDOW_KEYS; index += 1) {
+    setBounded(map, 'key-' + index, index);
+  }
+  setBounded(map, 'key-0', 'refreshed');
+  setBounded(map, 'overflow-key', true);
+  assert.equal(map.size, MAX_SECURITY_WINDOW_KEYS);
+  assert.equal(map.has('key-0'), true);
+  assert.equal(map.has('key-1'), false);
+  assert.equal(map.has('overflow-key'), true);
+});
 
 test('web URL validation accepts only valid HTTP and HTTPS URLs', () => {
   assert.equal(isAllowedWebUrl('https://example.com/path'), true);
