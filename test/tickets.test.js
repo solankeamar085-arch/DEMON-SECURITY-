@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
+import { createTicketService, handleTicketInteraction, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, hasTicketBotPermissions, isTicketStaff } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -82,6 +82,23 @@ test('ticket status can identify transition locks that require manual permission
   assert.equal(service.beginTransition(ticket.ticket_id,'g1','open'),true);
   assert.deepEqual(service.listTransitioning('g1'),[{ticket_id:ticket.ticket_id,channel_id:'tc1',opener_id:'u1',status:'open'}]);
   assert.deepEqual(service.listTransitioning('g2'),[]);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('obsolete ticket buttons receive an ephemeral acknowledgement',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-obsolete-button-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  service.configure({guildId:'g1',panelChannelId:'pc1',actorId:'u1'});
+  service.create({guildId:'g1',channelId:'ticket1',openerId:'u1'});
+  let reply;
+  const interaction={isButton:()=>true,customId:'demon:ticket:obsolete-action',inGuild:()=>true,guildId:'g1',channelId:'ticket1',memberPermissions:{has:()=>false},member:{roles:{cache:{has:()=>false}}},user:{id:'u2'},reply:async payload=>{reply=payload;}};
+  const handled=await handleTicketInteraction(interaction,{database:db});
+  assert.equal(handled,true);
+  assert.equal(reply.ephemeral,true);
+  assert.match(reply.content,/no longer available/);
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
 
