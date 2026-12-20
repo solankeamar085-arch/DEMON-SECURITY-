@@ -919,3 +919,42 @@ test('anti-nuke allows a new dangerous-role incident after the role cooldown exp
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('security incident persistence retains actor, target details, severity and database timestamp', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-incident-audit-fields-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    const targetRoleId = '60000000000000001';
+    const incidentId = service.recordIncident({
+      guildId,
+      type: 'dangerous role permission grant',
+      severity: 'critical',
+      actorId,
+      details: {
+        roleId: targetRoleId,
+        action: 'role_updated',
+        addedPermissions: ['Administrator'],
+        detectionOnly: true
+      }
+    });
+    const row = service.listIncidents(guildId, { status: 'all', limit: 5 })
+      .find(item => item.id === incidentId);
+    assert.ok(row);
+    assert.equal(row.incident_type, 'dangerous_role_permission_grant');
+    assert.equal(row.severity, 'critical');
+    assert.equal(row.actor_id, actorId);
+    assert.ok(row.created_at);
+    assert.deepEqual(JSON.parse(row.details_json), {
+      roleId: targetRoleId,
+      action: 'role_updated',
+      addedPermissions: ['Administrator'],
+      detectionOnly: true
+    });
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
