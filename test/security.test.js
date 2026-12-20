@@ -7,6 +7,7 @@ import { EventEmitter } from 'node:events';
 import { Events, AuditLogEvent, PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { createSecurityService } from '../src/services/security.js';
+import scanCommand from '../src/commands/security/scan.js';
 import { registerSecurityListeners } from '../src/services/securityListeners.js';
 import { createSecuritySetupCommand, buildSecuritySetupPanel, handleSecuritySetupPanel } from '../src/services/securitySetupPanel.js';
 
@@ -379,4 +380,18 @@ test('trusted channel skips only its selected message detector', () => {
     db.close();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test('server scan enforces Manage Server at runtime', async () => {
+  let response = null;
+  const interaction = {
+    inGuild: () => true,
+    guild: { ownerId: '40000000000000001' },
+    user: { id: '50000000000000001' },
+    memberPermissions: { has: () => false },
+    reply: async payload => { response = payload; }
+  };
+  await scanCommand.execute(interaction, {});
+  assert.match(response.content, /Manage Server/);
 });
