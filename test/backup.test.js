@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createDatabase} from '../src/database/index.js';
 import {createBackupService} from '../src/services/backups.js';
+import backupCommand from '../src/commands/backup/backup.js';
+import {buildBackupSetupPanel} from '../src/services/backupSetupPanel.js';
 test('configuration backups are guild isolated and restore saved settings',()=>{
  const dir=mkdtempSync(join(tmpdir(),'demon-backup-'));const db=createDatabase(join(dir,'test.sqlite'));
  const a='20000000000000001',b='40000000000000001',actor='50000000000000001';
@@ -44,4 +46,17 @@ test('restore rejects rows belonging to a different guild without changing eithe
  assert.equal(db.prepare('SELECT prefix FROM guild_settings WHERE guild_id=?').get(b).prefix,'?');
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM log_channels WHERE guild_id=?').get(b).n,0);
  db.close();rmSync(dir,{recursive:true,force:true});
+});
+
+test('backup setup opens an owner-only control center without slash options',()=>{
+ const setup=backupCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);assert.deepEqual(setup.options||[],[]);
+ const dir=mkdtempSync(join(tmpdir(),'demon-backup-panel-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const panel=buildBackupSetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].toJSON().title,'DEMON • Backup Control Center');
+  const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+  assert.ok(ids.includes('demon:backuppanel:create:0'));
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
