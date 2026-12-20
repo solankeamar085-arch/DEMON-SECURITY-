@@ -31,7 +31,7 @@ export default {
       for (const item of [...visible, ...passing]) {
         embed.addFields({ name: severityLabel(item.severity) + ' • ' + item.area, value: item.message + (item.repair ? '\n' + item.repair : ''), inline: false });
       }
-      const riskyRoles = rolePermissions.results.slice(0, 4);\n      if (riskyRoles.length) embed.addFields({ name: 'Role permission review', value: riskyRoles.map(row => row.severity.toUpperCase() + ' • <@&' + row.roleId + '> — ' + row.permissions.join(', ')).join('\\n').slice(0, 1000) });\n      if (!visible.length && !riskyRoles.length) embed.addFields({ name: 'Result', value: 'No configuration issues or selected high-risk role permissions were detected in the checks performed.' });
+      const riskyRoles = rolePermissions.results.slice(0, 4);\n      if (riskyRoles.length) embed.addFields({ name: 'Role permission review', value: riskyRoles.map(row => row.severity.toUpperCase() + ' • <@&' + row.roleId + '> — ' + row.permissions.join(', ')).join('\n').slice(0, 1000) });\n      if (!visible.length && !riskyRoles.length) embed.addFields({ name: 'Result', value: 'No configuration issues or selected high-risk role permissions were detected in the checks performed.' });
       embed.setFooter({ text: audit.checks.length + ' checks performed • Run /fix to review safe cleanup actions' }).setTimestamp();
       await i.editReply({ embeds: [embed] });
     } catch (error) {
