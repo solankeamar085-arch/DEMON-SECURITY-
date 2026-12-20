@@ -99,8 +99,9 @@ export function createTicketService(db) {
  function listMembers(id,g) { return db.prepare('SELECT user_id FROM ticket_members WHERE ticket_id=? AND guild_id=?').all(id,g).map(row=>row.user_id); }
  function removeMember(id,g,user) { return db.prepare("DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=? AND EXISTS (SELECT 1 FROM tickets WHERE ticket_id=? AND guild_id=? AND status='open' AND transitioning=0)").run(id,g,user,id,g).changes>0; }
  function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
+ function listAll(g) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC').all(g); }
  function listTransitioning(g) { return db.prepare('SELECT ticket_id,channel_id,opener_id,status FROM tickets WHERE guild_id=? AND transitioning=1 ORDER BY ticket_id').all(g); }
- return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,assign,setPriority,setCategory,addMember,hasMember,listMembers,removeMember,list,listTransitioning};
+ return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,assign,setPriority,setCategory,addMember,hasMember,listMembers,removeMember,list,listAll,listTransitioning};
 }
 export async function cleanupTicketChannel(channel,reason) {
  try { await channel.delete(reason); return true; } catch { return false; }
