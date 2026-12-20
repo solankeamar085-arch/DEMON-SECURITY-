@@ -102,7 +102,8 @@ export function createTicketService(db) {
  function removeMemberAfterDeparture(id,g,user) { return db.prepare('DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=?').run(id,g,user).changes>0; }
  function clearDepartedStaff(g,user) { return db.prepare("UPDATE tickets SET assigned_to=CASE WHEN assigned_to=? THEN NULL ELSE assigned_to END,claimed_by=CASE WHEN claimed_by=? THEN NULL ELSE claimed_by END,updated_by='system',updated_at=CURRENT_TIMESTAMP WHERE guild_id=? AND status='open' AND (assigned_to=? OR claimed_by=?)").run(user,user,g,user,user).changes; }
  function removeMember(id,g,user) { return db.prepare("DELETE FROM ticket_members WHERE ticket_id=? AND guild_id=? AND user_id=? AND EXISTS (SELECT 1 FROM tickets WHERE ticket_id=? AND guild_id=? AND status='open' AND transitioning=0)").run(id,g,user,id,g).changes>0; }
- function list(g,limit=20) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ?').all(g,limit); }
+ function list(g,limit=20,offset=0) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC LIMIT ? OFFSET ?').all(g,limit,offset); }
+ function count(g) { return db.prepare('SELECT COUNT(*) AS count FROM tickets WHERE guild_id=?').get(g).count; }
  function listAll(g) { return db.prepare('SELECT * FROM tickets WHERE guild_id=? ORDER BY ticket_id DESC').all(g); }
  function listTransitioning(g) { return db.prepare('SELECT ticket_id,channel_id,opener_id,status FROM tickets WHERE guild_id=? AND transitioning=1 ORDER BY ticket_id').all(g); }
  function closeMissingChannel(id,g,actor='system-reconcile') {
@@ -112,7 +113,7 @@ export function createTicketService(db) {
    return changed>0;
   })();
  }
- return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,unassign,assign,setPriority,setCategory,addMember,hasMember,listMembers,listMemberTickets,removeMember,removeMemberAfterDeparture,clearDepartedStaff,closeMissingChannel,list,listAll,listTransitioning};
+ return {configure,getSettings,setMaxOpenTickets,setPanelMessage,beginPanelPublish,abortPanelPublish,countOpenForUser,create,createIfBelowLimit,getById,getByChannel,setStatus,beginTransition,finishTransition,abortTransition,claim,unassign,assign,setPriority,setCategory,addMember,hasMember,listMembers,listMemberTickets,removeMember,removeMemberAfterDeparture,clearDepartedStaff,closeMissingChannel,list,count,listAll,listTransitioning};
 }
 export async function handleTicketMemberDeparture(member, client) {
  const guildId=member?.guild?.id,userId=member?.id;
@@ -313,14 +314,14 @@ export async function buildTicketTranscript(channel) {
 
 export async function reconcileTicketRecords(guild, client) {
  const guildId=guild?.id;
- if(!guildId||!client?.database)return {checked:0,closedMissing:0,unavailable:0,pendingTransitions:0,duplicates:0};
+ if(!guildId||!client?.database)return {checked:0,closedMissing:0,unavailable:0,pendingTransitions:0,duplicates:0,orphanCandidates:[],orphanScanUnavailable:true};
  const service=createTicketService(client.database);
  const rows=service.listAll(guildId);
- const result={checked:0,closedMissing:0,unavailable:0,pendingTransitions:service.listTransitioning(guildId).length,duplicates:0};
+ const knownChannelIds=new Set(rows.map(row=>row.channel_id));
+ const result={checked:0,closedMissing:0,unavailable:0,pendingTransitions:service.listTransitioning(guildId).length,duplicates:0,orphanCandidates:[],orphanScanUnavailable:false};
  const openByMember=new Map();
  for(const row of rows) {
-  if(row.status!=='open')continue;
-  if(row.transitioning)continue;
+  if(row.status!=='open'||row.transitioning)continue;
   result.checked++;
   try {
    const channel=await guild.channels.fetch(row.channel_id);
@@ -333,11 +334,25 @@ export async function reconcileTicketRecords(guild, client) {
   }
  }
  result.duplicates=[...openByMember.values()].filter(count=>count>1).reduce((sum,count)=>sum+count-1,0);
+ // The topic marker is written by DEMON when creating ticket channels. Scan
+ // all guild channels and report matching channels with no database record.
+ // Detection only: no candidate is deleted or modified automatically.
+ try {
+  if(typeof guild.channels.fetch!=='function')throw new Error('Guild channel fetch is unavailable');
+  const channels=await guild.channels.fetch();
+  for(const channel of channels?.values?.()||[]) {
+   if(channel?.guild?.id!==guildId||channel.type!==ChannelType.GuildText)continue;
+   const match=/^DEMON ticket • opener:(\d{5,25})$/.exec(channel.topic||'');
+   if(match&&!knownChannelIds.has(channel.id))result.orphanCandidates.push({channelId:channel.id,openerId:match[1]});
+  }
+ } catch(error) {
+  result.orphanScanUnavailable=true;
+  client.logger?.warn?.('Orphan ticket channel scan could not be completed; no channels were changed.',{guildId,error:error?.message||String(error)});
+ }
  if(result.pendingTransitions)client.logger?.warn?.('Ticket transitions require manual permission review after reconciliation',{guildId,count:result.pendingTransitions});
  if(result.unavailable)client.logger?.warn?.('Some ticket channels could not be verified during reconciliation',{guildId,count:result.unavailable});
  return result;
 }
-
  
 export function reportPendingTicketTransitions(client) {
  if(!client?.database)return 0;
