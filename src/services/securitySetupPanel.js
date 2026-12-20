@@ -39,15 +39,21 @@ function panelPayload(i, client, command, notice = '') {
   const service = createSecurityService(client.database);
   const enabled = service.isEnabled(i.guildId, module.key);
   const entries = service.listWhitelist(i.guildId, { moduleKey: module.key, limit: 10 });
+  const supportsChannels = CHANNEL_WHITELIST_MODULES.has(command);
+  const channelEntries = supportsChannels ? service.listChannelWhitelist(i.guildId, { moduleKey: module.key, limit: 10 }) : [];
   const whitelist = entries.length
     ? entries.map(row => (row.subject_type === 'user' ? 'User ' : 'Role ') + row.subject_id + ' • ' + row.module_key).join('\n').slice(0, 900)
     : 'No trusted users or roles configured.';
+  const channelWhitelist = channelEntries.length
+    ? channelEntries.map(row => '<#' + row.channel_id + '> • ' + row.module_key).join('\n').slice(0, 900)
+    : 'No trusted channels configured.';
   const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • ' + module.label + ' Control Center')
     .setDescription((notice ? notice + '\n\n' : '') + module.description + '\n\n**Detection and incident alerts only.** This module does not automatically punish members or roll back server changes.')
     .addFields(
       { name: 'Protection state', value: enabled ? '🟢 ENABLED' : '⚪ DISABLED', inline: true },
       { name: 'Configuration', value: configDescription(service, i.guildId, module), inline: true },
-      { name: 'Trusted users / roles', value: whitelist },\n      ...(CHANNEL_WHITELIST_MODULES.has(command) ? [{ name: 'Trusted channels', value: channelWhitelist }] : [])
+      { name: 'Trusted users / roles', value: whitelist },
+      ...(supportsChannels ? [{ name: 'Trusted channels', value: channelWhitelist }] : [])
     ).setFooter({ text: i.guild.name + ' • Manage Server permission required.' });
 
   const controls = new ActionRowBuilder().addComponents(
@@ -62,21 +68,33 @@ function panelPayload(i, client, command, notice = '') {
   const roleSelect = new RoleSelectMenuBuilder().setCustomId(customId(command, 'add-role'))
     .setPlaceholder('Add a trusted role').setMinValues(1).setMaxValues(1);
   const removeMenu = new StringSelectMenuBuilder().setCustomId(customId(command, 'remove-whitelist'))
-    .setPlaceholder('Remove a trusted user or role');
-  if (entries.length) {
-    removeMenu.addOptions(entries.slice(0, 25).map(row => ({
+    .setPlaceholder('Remove a trusted user, role or channel');
+  const removeOptions = [
+    ...entries.map(row => ({
       label: ((row.subject_type === 'user' ? 'User ' : 'Role ') + row.subject_id).slice(0, 100),
       value: row.subject_type + ':' + row.subject_id + ':' + row.module_key,
       description: 'Scope: ' + row.module_key
-    })));
-  } else {
-    removeMenu.addOptions({ label: 'No trusted entries', value: 'none', description: 'Add a user or role above.' }).setDisabled(true);
-  }
+    })),
+    ...channelEntries.map(row => ({
+      label: ('Channel #' + row.channel_id).slice(0, 100),
+      value: 'channel:' + row.channel_id + ':' + row.module_key,
+      description: 'Trusted channel • ' + row.module_key
+    }))
+  ].slice(0, 25);
+  if (removeOptions.length) removeMenu.addOptions(removeOptions);
+  else removeMenu.addOptions({ label: 'No trusted entries', value: 'none', description: 'Add a user, role or channel above.' }).setDisabled(true);
+
   return { embeds: [embed], components: [
     controls,
     new ActionRowBuilder().addComponents(userSelect),
     new ActionRowBuilder().addComponents(roleSelect),
-    new ActionRowBuilder().addComponents(removeMenu)
+    new ActionRowBuilder().addComponents(removeMenu),
+    ...(supportsChannels ? [new ActionRowBuilder().addComponents(
+      new ChannelSelectMenuBuilder().setCustomId(customId(command, 'add-channel'))
+        .setPlaceholder('Add a trusted text channel')
+        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setMinValues(1).setMaxValues(1)
+    )] : [])
   ], ephemeral: true };
 }
 
@@ -144,12 +162,23 @@ export async function handleSecuritySetupPanel(i, client) {
     const added = service.addWhitelist(i.guildId, role.id, 'role', module.key, i.user.id);
     return i.update(panelPayload(i, client, command, added ? 'Role added to this protection’s trusted list.' : 'That role is already trusted.'));
   }
+  if (i.isChannelSelectMenu() && action === 'add-channel') {
+    if (!CHANNEL_WHITELIST_MODULES.has(command)) return i.reply({ content: 'Channel whitelist is not supported by this detector.', ephemeral: true });
+    const channel = await i.guild.channels.fetch(i.values[0]).catch(() => null);
+    if (!channel || channel.guild?.id !== i.guildId || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) {
+      return i.reply({ content: 'Choose a text or announcement channel from this server.', ephemeral: true });
+    }
+    const added = service.addChannelWhitelist(i.guildId, channel.id, module.key, i.user.id);
+    return i.update(panelPayload(i, client, command, added ? 'Channel added to this protection’s trusted list. Detection is skipped in that channel.' : 'That channel is already trusted.'));
+  }
   if (i.isStringSelectMenu() && action === 'remove-whitelist') {
     const [subjectType, subjectId, moduleKey] = i.values[0].split(':');
-    if (!['user', 'role'].includes(subjectType) || !/^\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
+    if (!['user', 'role', 'channel'].includes(subjectType) || !/^\\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
       return i.reply({ content: 'That trusted-list entry is invalid or no longer available.', ephemeral: true });
     }
-    const removed = subjectType === 'channel'\n      ? service.removeChannelWhitelist(i.guildId, subjectId, moduleKey, i.user.id)\n      : service.removeWhitelist(i.guildId, subjectId, subjectType, moduleKey, i.user.id);
+    const removed = subjectType === 'channel'
+      ? service.removeChannelWhitelist(i.guildId, subjectId, moduleKey, i.user.id)
+      : service.removeWhitelist(i.guildId, subjectId, subjectType, moduleKey, i.user.id);
     return i.update(panelPayload(i, client, command, removed ? 'Trusted entry removed.' : 'That entry was already removed.'));
   }
   if (i.isModalSubmit() && action === 'config-modal') {
@@ -176,7 +205,7 @@ export async function handleSecuritySetupPanel(i, client) {
   if (action === 'incidents') {
     const rows = service.listIncidents(i.guildId, { status: 'all', limit: 10 });
     const description = rows.length
-      ? rows.map(row => '**#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.status.toUpperCase() + '**\n' + row.incident_type + (row.actor_id ? ' • <@' + row.actor_id + '>' : '')).join('\n\n').slice(0, 3900)
+      ? rows.map(row => '**#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.status.toUpperCase() + '**\\n' + row.incident_type + (row.actor_id ? ' • <@' + row.actor_id + '>' : '')).join('\\n\\n').slice(0, 3900)
       : 'No recent incidents.';
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Recent Security Incidents').setDescription(description).setFooter({ text: 'Incident review only • No automatic punishment.' });
     return i.reply({ embeds: [embed], ephemeral: true, allowedMentions: { parse: [] } });
