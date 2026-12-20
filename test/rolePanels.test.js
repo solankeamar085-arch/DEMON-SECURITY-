@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createRolePanelService, isSelfAssignableRole, handleRolePanelButton } from '../src/services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, handleRolePanelButton, deletePublishedRolePanelMessage } from '../src/services/rolePanels.js';
 import { createAutoRoleService } from '../src/services/autoRoles.js';
 import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
@@ -278,4 +278,49 @@ test('ProtectedRole has an independent owner-only setup panel', () => {
   assert.equal(panel.embeds[0].data.title,'DEMON • Protected Roles Control Center');
   assert.equal(panel.components.length,2);
  } finally {ctx.close();}
+});
+
+
+test('published role panel deletion refuses to forget a message when Discord deletion fails', async () => {
+  const guild = {
+    channels: {
+      fetch: async () => ({
+        isTextBased: () => true,
+        messages: { fetch: async () => ({ delete: async () => { const error = new Error('Missing permissions'); error.code = 50013; throw error; } }) }
+      })
+    }
+  };
+  const panel = { channel_id: '60000000000000001', message_id: '70000000000000001' };
+  assert.equal(await deletePublishedRolePanelMessage(guild, panel), false);
+});
+
+test('published role panel deletion treats an already deleted message as clean', async () => {
+  const guild = {
+    channels: {
+      fetch: async () => ({
+        isTextBased: () => true,
+        messages: { fetch: async () => { const error = new Error('Unknown Message'); error.code = 10008; throw error; } }
+      })
+    }
+  };
+  const panel = { channel_id: '60000000000000001', message_id: '70000000000000001' };
+  assert.equal(await deletePublishedRolePanelMessage(guild, panel), true);
+});
+
+test('staff list is restricted to the server owner', async () => {
+  const ctx = setup();
+  try {
+    let response;
+    const interaction = {
+      inGuild: () => true,
+      guild: { ownerId: '30000000000000001' },
+      guildId: '20000000000000001',
+      user: { id: '40000000000000001' },
+      options: { getSubcommand: () => 'list' },
+      reply: async value => { response = value; }
+    };
+    await staffCommand.execute(interaction, { database: ctx.db });
+    assert.match(response.content, /Only the Server Owner/);
+    assert.equal(response.embeds, undefined);
+  } finally { ctx.close(); }
 });
