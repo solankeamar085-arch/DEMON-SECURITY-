@@ -69,7 +69,7 @@ export default {
   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission to end a poll.',ephemeral:true});
   const id=i.options.getInteger('id',true),poll=svc.getPoll(id,i.guildId);
   if(!poll)return i.reply({content:'Poll not found in this server.',ephemeral:true});
-  if(!svc.closePoll(id,i.guildId,i.user.id))return i.reply({content:'This poll is already closed.',ephemeral:true});
+  // Expired polls are marked closed by the vote handler; still allow staff to publish their final results.
   if(poll.status==='open')svc.closePoll(id,i.guildId,i.user.id);
   const updated=svc.getPoll(id,i.guildId),counts=svc.pollCounts(updated),channel=await i.guild.channels.fetch(updated.channel_id).catch(()=>null),msg=channel?.isTextBased()&&updated.message_id?await channel.messages.fetch(updated.message_id).catch(()=>null):null;
   if(msg)await msg.edit(buildPollPayload(updated,true,counts));
