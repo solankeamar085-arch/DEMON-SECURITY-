@@ -82,6 +82,31 @@ export function createSecurityService(db){
   if(moduleKey==='all')return db.prepare('SELECT id,subject_id,subject_type,module_key,added_by,created_at FROM whitelist_entries WHERE guild_id=? ORDER BY id DESC LIMIT ?').all(guildId,safeLimit);
   return db.prepare("SELECT id,subject_id,subject_type,module_key,added_by,created_at FROM whitelist_entries WHERE guild_id=? AND module_key IN (?, 'all') ORDER BY id DESC LIMIT ?").all(guildId,moduleKey,safeLimit);
  }
+ function addChannelWhitelist(guildId,channelId,moduleKey,actorId){
+  if(!validId(guildId)||!validId(channelId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
+  if(!['anti_spam','anti_link','anti_phishing','anti_mass_mention','anti_everyone','all'].includes(moduleKey))throw new TypeError('Channel whitelist is only supported for message-detection modules.');
+  const result=db.prepare('INSERT OR IGNORE INTO security_channel_whitelist(guild_id,channel_id,module_key,added_by) VALUES(?,?,?,?)').run(guildId,channelId,moduleKey,actorId);
+  if(result.changes)db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.channel_whitelist_added',?)").run(guildId,actorId,JSON.stringify({channelId,moduleKey}));
+  return result.changes===1;
+ }
+ function removeChannelWhitelist(guildId,channelId,moduleKey,actorId){
+  if(!validId(guildId)||!validId(channelId)||!validId(actorId))throw new TypeError('Invalid Discord ID.');
+  if(!['anti_spam','anti_link','anti_phishing','anti_mass_mention','anti_everyone','all'].includes(moduleKey))throw new TypeError('Channel whitelist is only supported for message-detection modules.');
+  const result=db.prepare('DELETE FROM security_channel_whitelist WHERE guild_id=? AND channel_id=? AND module_key=?').run(guildId,channelId,moduleKey);
+  if(result.changes)db.prepare("INSERT INTO audit_events(guild_id,actor_id,event_type,details_json) VALUES(?,?,'security.channel_whitelist_removed',?)").run(guildId,actorId,JSON.stringify({channelId,moduleKey}));
+  return result.changes===1;
+ }
+ function isChannelWhitelisted(guildId,channelId,moduleKey){
+  if(!validId(guildId)||!validId(channelId)||!['anti_spam','anti_link','anti_phishing','anti_mass_mention','anti_everyone'].includes(moduleKey))return false;
+  return Boolean(db.prepare("SELECT 1 FROM security_channel_whitelist WHERE guild_id=? AND channel_id=? AND module_key IN (?, 'all') LIMIT 1").get(guildId,channelId,moduleKey));
+ }
+ function listChannelWhitelist(guildId,{moduleKey='all',limit=25}={}){
+  if(!validId(guildId))return [];
+  if(moduleKey!=='all'&&!['anti_spam','anti_link','anti_phishing','anti_mass_mention','anti_everyone'].includes(moduleKey))throw new TypeError('Channel whitelist is only supported for message-detection modules.');
+  const safeLimit=Math.min(50,Math.max(1,Math.trunc(Number(limit)||25)));
+  if(moduleKey==='all')return db.prepare('SELECT id,channel_id,module_key,added_by,created_at FROM security_channel_whitelist WHERE guild_id=? ORDER BY id DESC LIMIT ?').all(guildId,safeLimit);
+  return db.prepare("SELECT id,channel_id,module_key,added_by,created_at FROM security_channel_whitelist WHERE guild_id=? AND module_key IN (?, 'all') ORDER BY id DESC LIMIT ?").all(guildId,moduleKey,safeLimit);
+ }
  function recordIncident({guildId,type,severity='medium',actorId=null,details={}}){
   if(!validId(guildId))throw new TypeError('Invalid guild ID.');
   if(!SEVERITIES.has(severity))throw new TypeError('Invalid incident severity.');
@@ -109,5 +134,5 @@ export function createSecurityService(db){
   const incidents=listIncidents(guildId,{status:'all',limit:10});
   return {modules:MODULES.map(key=>({key,enabled:enabled.includes(key)})),incidents};
  }
- return {isEnabled,setModule,addWhitelist,removeWhitelist,isWhitelisted,listWhitelist,getRaidConfig,setRaidConfig,getNukeConfig,setNukeConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
+ return {isEnabled,setModule,addWhitelist,removeWhitelist,isWhitelisted,listWhitelist,addChannelWhitelist,removeChannelWhitelist,isChannelWhitelisted,listChannelWhitelist,getRaidConfig,setRaidConfig,getNukeConfig,setNukeConfig,recordIncident,listIncidents,closeIncident,getOverview,modules:MODULES};
 }
