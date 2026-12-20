@@ -8,6 +8,7 @@ import { createDatabase } from '../src/database/index.js';
 import { createRoleService } from '../src/services/roles.js';
 import { createRulesVerificationService } from '../src/services/rulesVerification.js';
 import { validateVerificationSetup } from '../src/services/verificationSafety.js';
+import { handleVerificationSetupPanel } from '../src/services/verificationSetupPanel.js';
 import verificationCommand from '../src/commands/verification/verification.js';
 
 const guildId = '20000000000000001';
@@ -26,7 +27,8 @@ function fixture() {
   ]);
   const channel = {
     id: channelId, guild: { id: guildId }, type: ChannelType.GuildText,
-    permissionsFor: () => ({ has: () => true })
+    permissionsFor: () => ({ has: () => true }),
+    send: async () => ({ id: '80000000000000001' })
   };
   const bot = {
     id: botId,
@@ -34,7 +36,7 @@ function fixture() {
     roles: { highest: { position: 10 } }
   };
   const guild = {
-    id: guildId,
+    id: guildId, name: 'Test Server',
     channels: { fetch: async id => id === channelId ? channel : null },
     roles: { fetch: async id => roles.get(id) || null },
     members: { fetchMe: async () => bot }
@@ -43,7 +45,7 @@ function fixture() {
     guild_id: guildId, channel_id: channelId, verified_role_id: verifiedId,
     unverified_role_id: null, enabled: 0
   };
-  return { db, directory, roles, guild, cfg, close() { db.close(); rmSync(directory, { recursive: true, force: true }); } };
+  return { db, directory, roles, guild, channel, cfg, close() { db.close(); rmSync(directory, { recursive: true, force: true }); } };
 }
 
 test('verification enable validation accepts a valid channel and manageable roles', async () => {
@@ -104,5 +106,32 @@ test('slash verification enable does not enable an invalid saved configuration',
     await verificationCommand.execute(interaction, { database: f.db });
     assert.match(response.content, /channel is missing/);
     assert.equal(service.getVerification(guildId).enabled, 0);
+  } finally { f.close(); }
+});
+
+test('clearing the verification banner preserves a disabled verification state', async () => {
+  const f = fixture();
+  try {
+    const service = createRulesVerificationService(f.db);
+    service.saveVerification({
+      guildId, channelId, verifiedRoleId: verifiedId,
+      message: 'Verify', bannerUrl: 'https://example.com/banner.png', actorId: ownerId
+    });
+    service.setVerificationEnabled(guildId, false, ownerId);
+    let updated;
+    const interaction = {
+      customId: 'demon:verifysetup:clear-banner:' + channelId + ':' + verifiedId,
+      guildId, guild: f.guild, user: { id: ownerId },
+      inGuild: () => true, isButton: () => true,
+      isChannelSelectMenu: () => false, isRoleSelectMenu: () => false, isModalSubmit: () => false,
+      memberPermissions: { has: () => true },
+      update: async value => { updated = value; },
+      reply: async value => { throw new Error(value.content); }
+    };
+    await handleVerificationSetupPanel(interaction, { database: f.db });
+    const saved = service.getVerification(guildId);
+    assert.equal(saved.enabled, 0);
+    assert.equal(saved.banner_url, null);
+    assert.ok(updated);
   } finally { f.close(); }
 });
