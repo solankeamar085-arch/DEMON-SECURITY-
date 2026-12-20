@@ -1,4 +1,5 @@
 import test from 'node:test';
+import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
 import { createTicketService, handleTicketInteraction, archiveTicketTranscript, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction, handleTicketMemberDeparture, reconcileTicketRecords, reportPendingTicketTransitions } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
@@ -888,5 +889,54 @@ test('startup ticket transition report warns about pending locks without changin
   assert.equal(warnings.length,2);
   assert.equal(svc.getById(first.ticket_id,'guild-a').transitioning,1);
   assert.equal(svc.getById(second.ticket_id,'guild-b').transitioning,1);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('ticket database migrations upgrade a legacy schema without losing existing records',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-legacy-migration-'));
+ const path=join(dir,'legacy.sqlite');
+ const legacy=new Database(path);
+ try {
+  legacy.exec(`
+   CREATE TABLE ticket_settings (
+    guild_id TEXT PRIMARY KEY, category_id TEXT, panel_channel_id TEXT NOT NULL,
+    support_role_id TEXT, transcript_channel_id TEXT, updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+   );
+   CREATE TABLE tickets (
+    ticket_id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL, opener_id TEXT NOT NULL, claimed_by TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')),
+    updated_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(guild_id,channel_id)
+   );
+   CREATE TABLE ticket_members (
+    ticket_id INTEGER NOT NULL, guild_id TEXT NOT NULL, user_id TEXT NOT NULL,
+    added_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(ticket_id,user_id),
+    FOREIGN KEY(ticket_id) REFERENCES tickets(ticket_id) ON DELETE CASCADE
+   );
+   INSERT INTO ticket_settings(guild_id,panel_channel_id,updated_by) VALUES ('guild-a','panel-a','owner');
+   INSERT INTO tickets(guild_id,channel_id,opener_id,status) VALUES ('guild-a','ticket-a','member-a','open');
+  `);
+ } finally {legacy.close();}
+ const db=createDatabase(path);
+ try {
+  const settingColumns=db.prepare('PRAGMA table_info(ticket_settings)').all().map(x=>x.name);
+  const ticketColumns=db.prepare('PRAGMA table_info(tickets)').all().map(x=>x.name);
+  for(const column of ['max_open_tickets','panel_message_id','panel_publishing'])assert.ok(settingColumns.includes(column));
+  for(const column of ['assigned_to','transitioning','priority','category_key'])assert.ok(ticketColumns.includes(column));
+  const settings=db.prepare("SELECT * FROM ticket_settings WHERE guild_id='guild-a'").get();
+  const ticket=db.prepare("SELECT * FROM tickets WHERE guild_id='guild-a' AND channel_id='ticket-a'").get();
+  assert.equal(settings.max_open_tickets,1);
+  assert.equal(settings.panel_message_id,null);
+  assert.equal(settings.panel_publishing,0);
+  assert.equal(ticket.assigned_to,null);
+  assert.equal(ticket.transitioning,0);
+  assert.equal(ticket.priority,'normal');
+  assert.equal(ticket.category_key,'general');
+  assert.equal(ticket.opener_id,'member-a');
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
