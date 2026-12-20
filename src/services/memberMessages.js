@@ -69,9 +69,9 @@ export function buildMemberMessage(member, config, type) {
 }
 
 export async function sendMemberMessage(client, member, type) {
-  const config = createMemberMessageService(client.database).get(member.guild.id, type);
-  if (!config || !config.enabled) return false;
   try {
+    const config = createMemberMessageService(client.database).get(member.guild.id, type);
+    if (!config || !config.enabled) return false;
     const channel = await member.guild.channels.fetch(config.channel_id);
     if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type) || !channel.guild || channel.guild.id !== member.guild.id) return false;
     const bot = await member.guild.members.fetchMe();
