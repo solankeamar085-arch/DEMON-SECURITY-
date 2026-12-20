@@ -63,6 +63,35 @@ function canManage(i) {
   return i.inGuild() && i.memberPermissions?.has(MANAGE);
 }
 
+export async function removePublishedTicketPanel(guild, current, service, actorId) {
+  if (!current?.panel_message_id || !current?.panel_channel_id) return { ok: true, removed: false };
+  let channel;
+  try {
+    channel = await guild.channels.fetch(current.panel_channel_id);
+  } catch (error) {
+    if (error?.code !== 10003) return { ok: false, reason: 'DEMON could not access the old panel channel. The channel change was not saved.' };
+  }
+  if (channel) {
+    let message;
+    try {
+      message = await channel.messages.fetch(current.panel_message_id);
+    } catch (error) {
+      if (error?.code !== 10008) return { ok: false, reason: 'DEMON could not verify the old panel message. The channel change was not saved.' };
+    }
+    if (message) {
+      try {
+        await message.delete('DEMON ticket panel moved to a different channel');
+      } catch {
+        return { ok: false, reason: 'DEMON could not remove the old ticket panel. Check Manage Messages permission; the channel change was not saved.' };
+      }
+    }
+  }
+  if (!service.setPanelMessage(guild.id, null, actorId)) {
+    return { ok: false, reason: 'The old panel was removed, but its saved reference could not be cleared. Please reopen /ticket setup and retry.' };
+  }
+  return { ok: true, removed: true };
+}
+
 export function buildTicketSetupPanel(i, client) {
   return panelPayload(i, client);
 }
@@ -85,8 +114,12 @@ export async function handleTicketSetupPanel(i, client) {
     if (action === 'panel-channel') {
       if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'Choose a text or announcement channel for the ticket panel.', ephemeral: true });
       if (!hasTicketBotPermissions(bot) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs server-level Manage Channels and Manage Roles, plus View Channel, Send Messages and Embed Links in the panel channel.', ephemeral: true });
+      if (current?.panel_channel_id && current.panel_channel_id !== channel.id && current.panel_message_id) {
+        const cleanup = await removePublishedTicketPanel(i.guild, current, service, i.user.id);
+        if (!cleanup.ok) return i.reply({ content: cleanup.reason, ephemeral: true });
+      }
       savePatch(service, i.guildId, current, { panelChannelId: channel.id }, i.user.id);
-      return i.update(panelPayload(i, client, 'Panel channel saved: ' + channel.toString()));
+      return i.update(panelPayload(i, client, 'Panel channel saved: ' + channel.toString() + (current?.panel_channel_id !== channel.id && current?.panel_message_id ? '. The old published panel was removed; publish the new panel when ready.' : '')));
     }
     if (!current?.panel_channel_id) return i.reply({ content: 'Select and save the panel channel first.', ephemeral: true });
     if (action === 'category') {
