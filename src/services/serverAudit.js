@@ -1,4 +1,4 @@
-import { PermissionsBitField } from 'discord.js';
+import { GatewayIntentBits, PermissionsBitField } from 'discord.js';
 
 const LOG_TYPES = ['security','moderation','members','messages','roles','channels','voice','tickets'];
 const MODULES = ['anti_nuke','anti_raid','anti_bot','anti_spam','anti_link','anti_phishing','anti_webhook','anti_mass_mention','anti_everyone','anti_alt'];
@@ -32,6 +32,17 @@ export async function runServerAudit(guild, client) {
   const knownEnabled = enabledModules.filter(key => MODULES.includes(key));
   if (!knownEnabled.length) add(checks, 'high', 'Security', 'No DEMON detection modules are enabled.', 'Open the individual /anti… setup panels and enable only the detections your server needs.');
   else add(checks, 'ok', 'Security', knownEnabled.length + ' of ' + MODULES.length + ' detection modules enabled.');
+  const messageModules = ['anti_spam','anti_link','anti_phishing','anti_mass_mention','anti_everyone'];
+  if (enabledModules.some(key => messageModules.includes(key)) && !client.options?.intents?.has?.(GatewayIntentBits.MessageContent)) {
+    add(checks, 'high', 'Intents', 'Message Content intent is not enabled in DEMON.', 'Message-based security detectors cannot reliably inspect message text.', 'Enable Message Content Intent in the Discord Developer Portal and in DEMON startup intents.');
+  }
+  const memberModules = ['anti_raid','anti_alt','anti_bot'];
+  const memberFeatures = ['welcome','goodbye'];
+  const hasMemberFeature = memberFeatures.some(kind => Boolean(db.prepare('SELECT 1 FROM member_messages WHERE guild_id=? AND message_type=?').get(guild.id, kind)));
+  if ((enabledModules.some(key => memberModules.includes(key)) || hasMemberFeature || Boolean(autoRole?.enabled)) &&
+      !client.options?.intents?.has?.(GatewayIntentBits.GuildMembers)) {
+    add(checks, 'high', 'Intents', 'Server Members intent is not enabled in DEMON.', 'Join/leave events, AutoRole and member-based security checks may not work.', 'Enable Server Members Intent in the Discord Developer Portal and in DEMON startup intents.');
+  }
   const unknownModules = enabledModules.filter(key => !MODULES.includes(key));
   if (unknownModules.length) add(checks, 'medium', 'Security', 'Unknown enabled module keys found: ' + unknownModules.join(', '), 'Review stored module configuration before changing it.');
 
@@ -104,6 +115,10 @@ export async function runServerAudit(guild, client) {
   else if (rules) add(checks, 'ok', 'Rules', 'Rules destination exists.');
 
   const autoRole = getRow(db, 'SELECT role_id,enabled FROM auto_roles WHERE guild_id=?', guild.id);
+  if (autoRole?.enabled && guild.roles.cache.has(autoRole.role_id) && botMember &&
+      guild.roles.cache.get(autoRole.role_id).position >= botMember.roles.highest.position) {
+    add(checks, 'high', 'Roles', 'The enabled AutoRole is at or above DEMON’s highest role.', 'DEMON cannot assign this role to new members.', 'Move the AutoRole below DEMON or select another role in /roles setup.');
+  }
   if (autoRole?.enabled && !guild.roles.cache.has(autoRole.role_id)) add(checks, 'high', 'Roles', 'The enabled AutoRole points to a deleted role.', 'Open /roles setup and select a valid AutoRole or disable it.');
 
   const rolePanels = getRows(db, 'SELECT panel_id,channel_id FROM role_panels WHERE guild_id=?', guild.id);
@@ -111,6 +126,10 @@ export async function runServerAudit(guild, client) {
     add(checks, 'medium', 'Roles', 'Role panel ' + panel.panel_id + ' points to a missing channel.', 'Review the role panel using /roles rolepanel list.');
 
   const autoMod = getRow(db, 'SELECT enabled FROM automod_settings WHERE guild_id=?', guild.id);
+  if (enabledModules.some(key => ['anti_nuke','anti_webhook'].includes(key)) && botMember &&
+      !botMember.permissions.has(PermissionsBitField.Flags.ViewAuditLog)) {
+    add(checks, 'high', 'Security', 'DEMON lacks View Audit Log.', 'Anti-Nuke and Anti-Webhook audit event detection may not work correctly.', 'Grant View Audit Log to DEMON if these detectors are enabled.');
+  }
   if (autoMod?.enabled && botMember && !botMember.permissions.has(PermissionsBitField.Flags.ManageMessages)) {
     add(checks, 'high', 'AutoMod', 'DEMON lacks Manage Messages for AutoMod.', 'Matching messages cannot be removed in channels where this permission is missing.', 'Grant Manage Messages to DEMON or disable filters that require message deletion.');
   }
