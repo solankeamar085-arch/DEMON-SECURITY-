@@ -737,3 +737,36 @@ test('anti-nuke role whitelist suppresses only anti-nuke role-permission alerts'
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test('anti-nuke does not report dangerous permissions that were removed from a role', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-permission-removal-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setModule(guildId, 'anti_nuke', true, actorId);
+    const executor = { id: actorId, roles: { cache: new Map() } };
+    const guild = { id: guildId, members: { cache: new Map([[actorId, executor]]) } };
+    registerSecurityListeners(client);
+    client.emit(Events.GuildAuditLogEntryCreate, {
+      action: AuditLogEvent.RoleUpdate,
+      executorId: actorId,
+      targetId: '60000000000000001',
+      changes: [{
+        key: 'permissions',
+        old: String(PermissionsBitField.Flags.Administrator | PermissionsBitField.Flags.ManageGuild),
+        new: '0'
+      }]
+    }, guild);
+    await new Promise(resolve => setImmediate(resolve));
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 20 });
+    assert.equal(incidents.some(row => row.incident_type === 'dangerous_role_permission_grant'), false);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
