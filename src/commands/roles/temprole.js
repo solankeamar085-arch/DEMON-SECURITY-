@@ -1,6 +1,6 @@
 import {SlashCommandBuilder,PermissionsBitField} from 'discord.js';
 import {createTemporaryRoleService,scheduleTemporaryRoleExpiry} from '../../services/temporaryRoles.js';
-import {isSelfAssignableRole} from '../../services/rolePanels.js';
+import {isSelfAssignableRole,canManageRoleTarget} from '../../services/rolePanels.js';
 import {buildTemporaryRoleSetupPanel} from '../../services/temporaryRoleSetupPanel.js';
 const manage=PermissionsBitField.Flags.ManageRoles;
 export default {
@@ -32,7 +32,7 @@ export default {
   if(role.guild.id!==i.guildId)return i.reply({content:'Choose a role from this server.',ephemeral:true});
   if(role.id===i.guild.id||role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'That role cannot be managed by DEMON due to its type or role hierarchy.',ephemeral:true});
   const actor=await i.guild.members.fetch(i.user.id);
-  if(role.position>=actor.roles.highest.position&&!i.memberPermissions.has(PermissionsBitField.Flags.Administrator))return i.reply({content:'You cannot manage a role at or above your highest role.',ephemeral:true});
+  if(!canManageRoleTarget(role,actor))return i.reply({content:'You cannot manage a role at or above your highest role.',ephemeral:true});
   const member=await i.guild.members.fetch(user.id).catch(()=>null);
   if(!member)return i.reply({content:'That member is not currently in this server.',ephemeral:true});
   if(sub==='remove'){
