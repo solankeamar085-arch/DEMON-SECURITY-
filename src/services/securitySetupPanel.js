@@ -8,6 +8,11 @@ import { hasInteractionPermission } from './access.js';
 
 const PREFIX = 'demon:securitypanel:';
 const MANAGE = PermissionsBitField.Flags.ManageGuild;
+const AUDIT_LOG_MODULES = new Set(['antinuke', 'antiwebhook']);
+
+function hasAuditLogAccess(guild) {
+  return guild?.members?.me?.permissions?.has(PermissionsBitField.Flags.ViewAuditLog) === true;
+}
 const CHANNEL_WHITELIST_MODULES = new Set(['antispam','antilink','antiphishing','antieveryone','antimassmention']);
 const MODULES = {
   antinuke: { key: 'anti_nuke', label: 'Anti-Nuke', description: 'Detect suspicious destructive administrator activity.', config: 'nuke' },
@@ -52,6 +57,7 @@ function panelPayload(i, client, command, notice = '') {
     .setDescription((notice ? notice + '\n\n' : '') + module.description + '\n\n**Detection and incident alerts only.** This module does not automatically punish members or roll back server changes.')
     .addFields(
       { name: 'Protection state', value: enabled ? '🟢 ENABLED' : '⚪ DISABLED', inline: true },
+      ...(AUDIT_LOG_MODULES.has(command) ? [{ name: 'Bot Audit Log Access', value: hasAuditLogAccess(i.guild) ? '✅ View Audit Log available' : '⚠️ Missing View Audit Log — event detection cannot work until granted', inline: false }] : []),
       { name: 'Configuration', value: configDescription(service, i.guildId, module), inline: true },
       { name: 'Trusted users / roles', value: whitelist },
       ...(supportsChannels ? [{ name: 'Trusted channels', value: channelWhitelist }] : [])
@@ -196,6 +202,9 @@ export async function handleSecuritySetupPanel(i, client) {
   if (!i.isButton()) return;
   if (action === 'toggle') {
     const enabled = !service.isEnabled(i.guildId, module.key);
+    if (enabled && AUDIT_LOG_MODULES.has(command) && !hasAuditLogAccess(i.guild)) {
+      return i.reply({ content: 'I need the **View Audit Log** permission before enabling this detector. Grant that permission to DEMON, then refresh this panel and try again.', ephemeral: true });
+    }
     service.setModule(i.guildId, module.key, enabled, i.user.id);
     return i.update(panelPayload(i, client, command, module.label + ' is now ' + (enabled ? 'ENABLED' : 'DISABLED') + '.'));
   }
