@@ -248,11 +248,11 @@ export async function buildTicketTranscript(channel) {
   const authorId=message.author?.id||'unknown';
   const body=message.cleanContent||'[no text content]';
   const attachmentUrls=[...(message.attachments?.values?.()||[])].map(item=>item.url).filter(Boolean);
-  const line='['+timestamp+'] '+authorTag+' ('+authorId+'): '+body+(attachmentUrls.length?'\\nAttachments: '+attachmentUrls.join(' '):'')+'\\n';
+  const line='['+timestamp+'] '+authorTag+' ('+authorId+'): '+body+(attachmentUrls.length?'\nAttachments: '+attachmentUrls.join(' '):'')+'\n';
   if(!append(line))break;
  }
  if(truncated){
-  const notice='\\n[Transcript truncated to stay within the 180,000-byte export limit'+(hitMessageLimit?'; only the latest 500 messages were fetched':'')+'.]';
+  const notice='\n[Transcript truncated to stay within the 180,000-byte export limit'+(hitMessageLimit?'; only the latest 500 messages were fetched':'')+'.]';
   parts.push(notice);
  }
  return parts.join('');
