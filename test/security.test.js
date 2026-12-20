@@ -29,6 +29,38 @@ test('web URL extraction includes www links and trims trailing punctuation', () 
   assert.deepEqual(extractWebUrls('No links here'), []);
 });
 
+test('anti-link listener records valid www URLs but ignores malformed URL authorities', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-anti-link-url-integration-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const client = new EventEmitter();
+    client.database = db;
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setModule(guildId, 'anti_link', true, actorId);
+    registerSecurityListeners(client);
+    client.emit(Events.MessageCreate, {
+      guild: { id: guildId },
+      guildId,
+      author: { id: actorId, bot: false },
+      member: null,
+      channelId: '60000000000000001',
+      id: '70000000000000001',
+      content: 'Visit www.example.org and https:///missing-host',
+      mentions: { users: new Map(), roles: new Map() }
+    });
+    const incidents = service.listIncidents(guildId, { status: 'all', limit: 10 })
+      .filter(row => row.incident_type === 'link_posted');
+    assert.equal(incidents.length, 1);
+    assert.equal(JSON.parse(incidents[0].details_json).urlCount, 1);
+    assert.equal(incidents[0].actor_id, actorId);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('phishing URL detector evaluates hostnames and avoids matching URL paths', () => {
   assert.equal(isSuspiciousPhishingUrl('https://discord-gift.com/claim'), true);
   assert.equal(isSuspiciousPhishingUrl('https://sub.discord.gift/claim'), true);
