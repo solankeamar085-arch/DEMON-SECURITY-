@@ -45,6 +45,7 @@ export function registerSecurityListeners(client) {
   const auditWindows = new Map();
   const nukeCooldowns = new Map();
   const rolePermissionCooldowns = new Map();
+  const mentionCooldowns = new Map();
 
   function isWhitelisted(guildId, userId, moduleKey, member = null) {
     const roleIds = member?.roles?.cache ? [...member.roles.cache.keys()] : [];
@@ -90,7 +91,12 @@ export function registerSecurityListeners(client) {
 
     const mentionCount = (message.mentions.users?.size || 0) + (message.mentions.roles?.size || 0);
     if (!channelTrusted('anti_mass_mention') && !isWhitelisted(guildId, memberId, 'anti_mass_mention', message.member) && service.isEnabled(guildId, 'anti_mass_mention') && mentionCount >= 5) {
-      recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, userMentions: message.mentions.users?.size || 0, roleMentions: message.mentions.roles?.size || 0, count: mentionCount } });
+      const cooldownKey = guildId + ':' + memberId;
+      const lastAlert = mentionCooldowns.get(cooldownKey);
+      if (cooldownElapsed(now, lastAlert, 10_000)) {
+        setBounded(mentionCooldowns, cooldownKey, now);
+        recordIncident({ guildId, type: 'mass_mention_attempt', severity: 'medium', actorId: memberId, details: { channelId: message.channelId, userMentions: message.mentions.users?.size || 0, roleMentions: message.mentions.roles?.size || 0, count: mentionCount, cooldownSeconds: 10 } });
+      }
     }
 
     if (!channelTrusted('anti_spam') && !isWhitelisted(guildId, memberId, 'anti_spam', message.member) && service.isEnabled(guildId, 'anti_spam')) {
@@ -274,5 +280,5 @@ export function registerSecurityListeners(client) {
     }
   });
 
-  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns };
+  return { messageWindows, joinWindows, raidCooldowns, auditWindows, nukeCooldowns, rolePermissionCooldowns, mentionCooldowns };
 }
