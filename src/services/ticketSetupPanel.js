@@ -99,7 +99,7 @@ export async function migrateTicketSupportRoleAccess(guild, service, oldRoleId, 
     if (!result.ok) return result;
   }
 
-  const settings = service.getSettings(guild.id);
+  const settings = service.getSettings?.(guild.id);
   if (settings?.transcript_channel_id) {
     let archive;
     try { archive = await guild.channels.fetch(settings.transcript_channel_id); }
