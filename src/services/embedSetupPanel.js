@@ -80,8 +80,8 @@ function panelPayload(i, client, selectedId = 0, channelId = 'none', notice = ''
   ], ephemeral: true };
 }
 
-function canManage(i) {
-  return i.inGuild() && i.memberPermissions?.has(MANAGE);
+function canManage(i, client) {
+  return i.inGuild() && hasInteractionPermission(i, MANAGE, client.database);
 }
 
 function makeModal(action, title, fields, templateId, channelId) {
