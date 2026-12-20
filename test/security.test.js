@@ -2354,10 +2354,12 @@ test('anti-nuke severity escalates from high at threshold to critical during coo
     rows = incidents();
     assert.equal(rows.length, 2,
       'critical escalation must be recorded even while the normal alert cooldown is active');
-    assert.equal(rows[1].severity, 'critical');
-    assert.equal(JSON.parse(rows[1].details_json).actionsInWindow, 4);
-    assert.equal(JSON.parse(rows[1].details_json).escalation, true);
-    assert.equal(rows[1].actor_id, actorId);
+    assert.equal(rows[0].severity, 'critical',
+      'listIncidents returns newest incidents first');
+    assert.equal(JSON.parse(rows[0].details_json).actionsInWindow, 4);
+    assert.equal(JSON.parse(rows[0].details_json).escalation, true);
+    assert.equal(rows[0].actor_id, actorId);
+    assert.equal(rows[1].severity, 'high');
   } finally {
     Date.now = originalNow;
     db.close();
