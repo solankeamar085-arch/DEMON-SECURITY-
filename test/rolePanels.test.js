@@ -10,6 +10,8 @@ import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
 import autoRoleCommand from '../src/commands/roles/autorole.js';
 import { buildAutoRoleSetupPanel } from '../src/services/autoRoleSetupPanel.js';
+import rolePanelCommand from '../src/commands/roles/rolepanel.js';
+import { buildRolePanelSetupPanel } from '../src/services/rolePanelSetupPanel.js';
 
 function setup() {
   const directory = mkdtempSync(join(tmpdir(), 'demon-panels-'));
@@ -145,4 +147,19 @@ test('AutoRole has an independent setup command and private control panel', asyn
     assert.equal(response.components[0].components[0].data.custom_id, 'demon:autorolesetup:select');
     assert.equal(typeof buildAutoRoleSetupPanel, 'function');
   } finally { ctx.close(); }
+});
+
+test('Role Panel has an independent setup command and private review panel', async () => {
+ const ctx=setup();
+ try {
+  const json=rolePanelCommand.data.toJSON();
+  assert.ok(json.options.some(option=>option.name==='setup'&&option.type===1));
+  const interaction={inGuild:()=>true,guildId:'20000000000000001',guild:{name:'Test Guild'},memberPermissions:{has:()=>true}};
+  const panel=buildRolePanelSetupPanel(interaction,{database:ctx.db});
+  assert.equal(panel.ephemeral,true);
+  assert.equal(panel.embeds[0].data.title,'DEMON • Role Panel Control Center');
+  assert.match(panel.embeds[0].data.fields[3].value,/rolepanel create/);
+  assert.equal(panel.components.length,1);
+  assert.equal(typeof buildRolePanelSetupPanel,'function');
+ } finally {ctx.close();}
 });
