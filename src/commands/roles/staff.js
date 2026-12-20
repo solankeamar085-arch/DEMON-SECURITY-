@@ -17,8 +17,8 @@ export default {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     const service = createRoleService(client.database);
     const sub = i.options.getSubcommand();
-    if (sub !== 'list' && i.user.id !== i.guild.ownerId) {
-      return i.reply({ content: 'Only the Server Owner can grant or revoke DEMON staff access.', ephemeral: true });
+    if (i.user.id !== i.guild.ownerId) {
+      return i.reply({ content: 'Only the Server Owner can view, grant, or revoke DEMON staff access.', ephemeral: true });
     }
     if (sub === 'grant' || sub === 'revoke') {
       const subject = i.options.getMentionable('member_or_role', true);
