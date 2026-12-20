@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRulesVerificationService,buildRulesPanel,buildVerificationPanel} from '../src/services/rulesVerification.js';
+import verificationCommand from '../src/commands/verification/verification.js';
+import {buildVerificationSetupPanel} from '../src/services/verificationSetupPanel.js';
 
 function fakeDb(){
  const rules=new Map(),verification=new Map(),accepted=new Set(),verified=new Set();
@@ -66,4 +68,17 @@ test('changing published rules requires members to accept the updated rules agai
  assert.equal(svc.hasAcceptedRules('g1','u1'),false);
  assert.equal(svc.acceptRules('g1','u1'),true);
  assert.equal(svc.hasAcceptedRules('g1','u1'),true);
+});
+
+test('verification setup opens its own panel without slash options',()=>{
+ const setup=verificationCommand.data.toJSON().options.find(option=>option.name==='setup');
+ assert.ok(setup);assert.deepEqual(setup.options||[],[]);
+ const client={database:fakeDb()};
+ const panel=buildVerificationSetupPanel({guildId:'g1',guild:{name:'Test Server'}},client);
+ assert.equal(panel.ephemeral,true);
+ assert.equal(panel.embeds[0].toJSON().title,'DEMON • Verification Control Center');
+ const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
+ assert.ok(ids.some(id=>id.startsWith('demon:verifysetup:channel:')));
+ assert.ok(ids.some(id=>id.startsWith('demon:verifysetup:verified:')));
+ assert.ok(ids.some(id=>id.startsWith('demon:verifysetup:publish:')));
 });
