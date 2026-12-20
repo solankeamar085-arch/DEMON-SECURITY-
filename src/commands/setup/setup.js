@@ -25,7 +25,7 @@ export const SETUP_CATEGORIES = [
   ['anti_alt','Anti-Alt','Flag accounts younger than the configured account-age threshold.','/antialt setup · incidents · trusted users/roles'],
   ['tickets','Tickets','Ticket panel, support role, categories and transcripts.','/ticket setup · status · list · claim · close · reopen · transcript'],
   ['verification','Verification','Verified/unverified roles and verification panel.','/verification setup · status · enable · disable'],
-  ['moderation','Moderation','Ban, kick, timeout, warn, purge and case history.','/moderation ban · kick · timeout · warn · purge · warnings · modlog'],
+  ['moderation','Moderation','Ban, kick, timeout, warn, purge and case history.','/moderation setup · ban · kick · timeout · warn · purge · warnings · modlog'],
   ['automod','AutoMod','Configure Discord AutoMod rules and exemptions.','/automod setup · status · enable · disable · filters · exemptions'],
   ['roles','Roles','Autoroles, reaction roles, role panels and temporary roles.','/roles autorole · reactionrole · rolepanel · staff · temprole'],
   ['community','Community','Suggestions, polls, giveaways, invite tracking and starboard.','/community · /giveaway · /invites · /starboard'],
