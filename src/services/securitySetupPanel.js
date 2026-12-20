@@ -38,7 +38,7 @@ function configDescription(service, guildId, module) {
     return cfg.threshold + ' joins / ' + cfg.windowSeconds + ' seconds • new-account threshold ' + cfg.minAccountAgeHours + ' hours';
   }
   if (module.config === 'age') {
-    return 'Flag accounts younger than ' + service.getRaidConfig(guildId).minAccountAgeHours + ' hours';
+    return 'Flag accounts younger than ' + service.getAltConfig(guildId).minAccountAgeHours + ' hours';
   }
   return 'Detector uses its current built-in thresholds.';
 }
@@ -118,7 +118,7 @@ function makeConfigModal(command, module, service, guildId) {
       { id: 'window', label: 'Detection window seconds (5–60)', value: String(cfg.windowSeconds), max: 2 }
     );
   } else if (module.config === 'age') {
-    const cfg = service.getRaidConfig(guildId);
+    const cfg = service.getAltConfig(guildId);
     fields.push({ id: 'age', label: 'Minimum account age hours (0–720)', value: String(cfg.minAccountAgeHours), max: 3 });
   } else {
     const cfg = service.getRaidConfig(guildId);
@@ -201,8 +201,7 @@ export async function handleSecuritySetupPanel(i, client) {
         const windowSeconds = Number(i.fields.getTextInputValue('window'));
         service.setNukeConfig(i.guildId, { threshold, windowSeconds }, i.user.id);
       } else if (module.config === 'age') {
-        const current = service.getRaidConfig(i.guildId);
-        service.setRaidConfig(i.guildId, { ...current, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
+        service.setAltConfig(i.guildId, { minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
       } else {
         const threshold = Number(i.fields.getTextInputValue('threshold'));
         const windowSeconds = Number(i.fields.getTextInputValue('window'));
