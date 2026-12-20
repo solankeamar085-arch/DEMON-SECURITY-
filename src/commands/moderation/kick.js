@@ -6,7 +6,6 @@ import { sendGuildLog } from '../../services/logChannels.js';
 export default {
   category: 'moderation',
   data: new SlashCommandBuilder().setName('kick').setDescription('Kick a member from this server.')
-    .setDefaultMemberPermissions(PermissionsBitField.Flags.KickMembers)
     .addUserOption(o => o.setName('member').setDescription('Member to kick').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('Reason for the kick').setMaxLength(500)),
   async execute(i, client) {
