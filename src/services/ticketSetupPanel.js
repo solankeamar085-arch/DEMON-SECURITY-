@@ -3,7 +3,7 @@ import {
   ChannelType, EmbedBuilder, ModalBuilder, PermissionsBitField,
   RoleSelectMenuBuilder, TextInputBuilder, TextInputStyle
 } from 'discord.js';
-import { createTicketService, buildTicketPanel, isPrivateTranscriptArchive, hasTicketBotPermissions } from './tickets.js';
+import { createTicketService, buildTicketPanel, isPrivateTranscriptArchive, hasTicketBotPermissions, captureTicketAccessOverwrite, restoreTicketAccessOverwrite } from './tickets.js';
 
 const PREFIX = 'demon:ticketpanel:';
 const MANAGE = PermissionsBitField.Flags.ManageChannels;
@@ -57,6 +57,71 @@ function savePatch(service, guildId, current, patch, actorId) {
     maxOpenTickets: current?.max_open_tickets ?? 1,
     actorId
   });
+}
+
+const SUPPORT_ACCESS_FLAGS = { ViewChannel: true, SendMessages: true, ReadMessageHistory: true };
+const SUPPORT_ACCESS_CLEAR = { ViewChannel: null, SendMessages: null, ReadMessageHistory: null };
+
+export async function migrateTicketSupportRoleAccess(guild, service, oldRoleId, newRoleId, saveSettings) {
+  if (oldRoleId === newRoleId) {
+    try { saveSettings(); return { ok: true, changed: 0 }; }
+    catch { return { ok: false, reason: 'Support role settings could not be saved. No ticket permissions were changed.' }; }
+  }
+  const plans = [];
+  for (const ticket of service.listAll(guild.id)) {
+    let channel;
+    try { channel = await guild.channels.fetch(ticket.channel_id); }
+    catch (error) {
+      if (error?.code === 10003) continue;
+      return { ok: false, reason: 'DEMON could not verify every existing ticket channel. The support role was not changed.' };
+    }
+    if (!channel || channel.guild?.id !== guild.id) return { ok: false, reason: 'An existing ticket channel could not be verified as belonging to this server. The support role was not changed.' };
+    const overwrites = channel.permissionOverwrites?.cache;
+    if (newRoleId && newRoleId !== oldRoleId && overwrites?.has(newRoleId)) {
+      return { ok: false, reason: 'A ticket channel already has a custom overwrite for the new support role. Review that channel manually before changing the support role; no permissions were changed.' };
+    }
+    if (oldRoleId && overwrites?.has(oldRoleId)) {
+      const snapshot = captureTicketAccessOverwrite(channel, oldRoleId);
+      if (Object.values(snapshot).some(value => value !== true)) {
+        return { ok: false, reason: 'An existing ticket channel has custom permissions for the current support role. Review it manually before changing roles; no permissions were changed.' };
+      }
+    }
+    plans.push({ channel, snapshots: new Map([
+      ...(oldRoleId ? [[oldRoleId, captureTicketAccessOverwrite(channel, oldRoleId)]] : []),
+      ...(newRoleId && newRoleId !== oldRoleId ? [[newRoleId, captureTicketAccessOverwrite(channel, newRoleId)]] : [])
+    ]) });
+  }
+  const changed = [];
+  const rollback = async () => {
+    let ok = true;
+    for (const plan of [...changed].reverse()) {
+      for (const [roleId, snapshot] of plan.snapshots) {
+        if (!await restoreTicketAccessOverwrite(plan.channel, roleId, snapshot)) ok = false;
+      }
+    }
+    return ok;
+  };
+  for (const plan of plans) {
+    try {
+      if (oldRoleId) await plan.channel.permissionOverwrites.edit(oldRoleId, SUPPORT_ACCESS_CLEAR);
+      if (newRoleId) await plan.channel.permissionOverwrites.edit(newRoleId, SUPPORT_ACCESS_FLAGS);
+      changed.push(plan);
+    } catch {
+      const restored = await rollback();
+      return { ok: false, reason: restored
+        ? 'DEMON could not update ticket permissions. All earlier changes were rolled back; the support role was not changed.'
+        : 'A ticket permission update failed and rollback was incomplete. Keep the current support role unchanged and manually review existing ticket channels before continuing.' };
+    }
+  }
+  try {
+    saveSettings();
+    return { ok: true, changed: changed.length };
+  } catch {
+    const restored = await rollback();
+    return { ok: false, reason: restored
+      ? 'Support role settings could not be saved. Ticket permissions were restored.'
+      : 'Support role settings could not be saved and permission rollback was incomplete. Manually review existing ticket channels before changing roles again.' };
+  }
 }
 
 function canManage(i) {
@@ -141,8 +206,9 @@ export async function handleTicketSetupPanel(i, client) {
     if (!current?.panel_channel_id) return i.reply({ content: 'Select and save the panel channel first.', ephemeral: true });
     const role = await i.guild.roles.fetch(i.values[0]).catch(() => null);
     if (!role || role.id === i.guildId || role.managed || role.guild.id !== i.guildId) return i.reply({ content: 'Choose a normal, non-managed role from this server.', ephemeral: true });
-    savePatch(service, i.guildId, current, { supportRoleId: role.id }, i.user.id);
-    return i.update(panelPayload(i, client, 'Support role saved: ' + role.toString()));
+    const migration = await migrateTicketSupportRoleAccess(i.guild, service, current?.support_role_id || null, role.id, () => savePatch(service, i.guildId, current, { supportRoleId: role.id }, i.user.id));
+    if (!migration.ok) return i.reply({ content: migration.reason, ephemeral: true });
+    return i.update(panelPayload(i, client, 'Support role saved: ' + role.toString() + '. Updated access in ' + migration.changed + ' existing ticket channel(s).'));
   }
 
   if (i.isModalSubmit() && action === 'max-modal') {
