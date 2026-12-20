@@ -1,0 +1,153 @@
+import {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder,
+  ChannelType, EmbedBuilder, ModalBuilder, PermissionsBitField,
+  RoleSelectMenuBuilder, TextInputBuilder, TextInputStyle
+} from 'discord.js';
+import { createTicketService, buildTicketPanel } from './tickets.js';
+
+const PREFIX = 'demon:ticketpanel:';
+const MANAGE = PermissionsBitField.Flags.ManageChannels;
+const BOT_PANEL_PERMS = [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks];
+
+function panelPayload(i, client, notice) {
+  const service = createTicketService(client.database);
+  const cfg = service.getSettings(i.guildId);
+  const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Ticket Control Center')
+    .setDescription((notice ? notice + '\n\n' : '') + 'Configure the ticket system here. Select the panel channel first, then set its category, support role, transcript archive and ticket limit. Publish only when the settings are ready.')
+    .addFields(
+      { name: 'Panel channel', value: cfg?.panel_channel_id ? '<#' + cfg.panel_channel_id + '>' : 'Not configured', inline: true },
+      { name: 'Ticket category', value: cfg?.category_id ? '<#' + cfg.category_id + '>' : 'Default server category', inline: true },
+      { name: 'Support role', value: cfg?.support_role_id ? '<@&' + cfg.support_role_id + '>' : 'Not configured', inline: true },
+      { name: 'Transcript archive', value: cfg?.transcript_channel_id ? '<#' + cfg.transcript_channel_id + '>' : 'Not configured', inline: true },
+      { name: 'Maximum open tickets per member', value: String(cfg?.max_open_tickets ?? 1), inline: true },
+      { name: 'Setup state', value: cfg ? 'Settings saved • panel ' + (cfg.panel_channel_id ? 'ready to publish' : 'not selected') : 'Not configured' }
+    ).setFooter({ text: i.guild.name + ' • Manage Channels permission required.' });
+
+  const panelChannel = new ChannelSelectMenuBuilder().setCustomId(PREFIX + 'panel-channel')
+    .setPlaceholder('1. Select ticket panel channel').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
+  const category = new ChannelSelectMenuBuilder().setCustomId(PREFIX + 'category')
+    .setPlaceholder('2. Select ticket category').setChannelTypes(ChannelType.GuildCategory);
+  const archive = new ChannelSelectMenuBuilder().setCustomId(PREFIX + 'archive')
+    .setPlaceholder('3. Select transcript archive').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
+  const role = new RoleSelectMenuBuilder().setCustomId(PREFIX + 'support-role')
+    .setPlaceholder('4. Select support team role').setMinValues(1).setMaxValues(1);
+  const actions = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(PREFIX + 'max').setLabel('Ticket Limit').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(PREFIX + 'clear-category').setLabel('Clear Category').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(PREFIX + 'clear-archive').setLabel('Clear Archive').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(PREFIX + 'clear-role').setLabel('Clear Support Role').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(PREFIX + 'publish').setLabel('Publish Panel').setStyle(ButtonStyle.Success).setDisabled(!cfg?.panel_channel_id)
+  );
+  return { embeds: [embed], components: [
+    new ActionRowBuilder().addComponents(panelChannel),
+    new ActionRowBuilder().addComponents(category),
+    new ActionRowBuilder().addComponents(archive),
+    new ActionRowBuilder().addComponents(role),
+    actions
+  ], ephemeral: true };
+}
+
+function savePatch(service, guildId, current, patch, actorId) {
+  service.configure({
+    guildId,
+    panelChannelId: patch.panelChannelId ?? current?.panel_channel_id,
+    categoryId: patch.categoryId === undefined ? current?.category_id : patch.categoryId,
+    supportRoleId: patch.supportRoleId === undefined ? current?.support_role_id : patch.supportRoleId,
+    transcriptChannelId: patch.transcriptChannelId === undefined ? current?.transcript_channel_id : patch.transcriptChannelId,
+    maxOpenTickets: current?.max_open_tickets ?? 1,
+    actorId
+  });
+}
+
+function canManage(i) {
+  return i.inGuild() && i.memberPermissions?.has(MANAGE);
+}
+
+export function buildTicketSetupPanel(i, client) {
+  return panelPayload(i, client);
+}
+
+export async function handleTicketSetupPanel(i, client) {
+  if (!canManage(i)) {
+    const payload = { content: 'You need Manage Channels permission to use the Ticket Control Center.', ephemeral: true };
+    if (i.deferred || i.replied) return i.followUp(payload);
+    return i.reply(payload);
+  }
+  const service = createTicketService(client.database);
+  const current = service.getSettings(i.guildId);
+  const action = i.customId.slice(PREFIX.length);
+
+  if (i.isChannelSelectMenu()) {
+    const channel = await i.guild.channels.fetch(i.values[0]).catch(() => null);
+    if (!channel || channel.guild?.id !== i.guildId) return i.reply({ content: 'Choose a channel from this server.', ephemeral: true });
+    const bot = await i.guild.members.fetchMe();
+
+    if (action === 'panel-channel') {
+      if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'Choose a text or announcement channel for the ticket panel.', ephemeral: true });
+      if (!bot.permissions.has(MANAGE) || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'DEMON needs Manage Channels, View Channel, Send Messages and Embed Links.', ephemeral: true });
+      savePatch(service, i.guildId, current, { panelChannelId: channel.id }, i.user.id);
+      return i.update(panelPayload(i, client, 'Panel channel saved: ' + channel.toString()));
+    }
+    if (!current?.panel_channel_id) return i.reply({ content: 'Select and save the panel channel first.', ephemeral: true });
+    if (action === 'category') {
+      if (channel.type !== ChannelType.GuildCategory) return i.reply({ content: 'Choose a category channel.', ephemeral: true });
+      savePatch(service, i.guildId, current, { categoryId: channel.id }, i.user.id);
+      return i.update(panelPayload(i, client, 'Ticket category saved.'));
+    }
+    if (action === 'archive') {
+      if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) return i.reply({ content: 'Choose a text channel for transcripts.', ephemeral: true });
+      const required = [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AttachFiles];
+      if (!channel.permissionsFor(bot)?.has(required)) return i.reply({ content: 'DEMON needs View Channel, Send Messages and Attach Files in the transcript channel.', ephemeral: true });
+      savePatch(service, i.guildId, current, { transcriptChannelId: channel.id }, i.user.id);
+      return i.update(panelPayload(i, client, 'Transcript archive saved.'));
+    }
+  }
+
+  if (i.isRoleSelectMenu() && action === 'support-role') {
+    if (!current?.panel_channel_id) return i.reply({ content: 'Select and save the panel channel first.', ephemeral: true });
+    const role = await i.guild.roles.fetch(i.values[0]).catch(() => null);
+    if (!role || role.id === i.guildId || role.managed || role.guild.id !== i.guildId) return i.reply({ content: 'Choose a normal, non-managed role from this server.', ephemeral: true });
+    savePatch(service, i.guildId, current, { supportRoleId: role.id }, i.user.id);
+    return i.update(panelPayload(i, client, 'Support role saved: ' + role.toString()));
+  }
+
+  if (i.isModalSubmit() && action === 'max-modal') {
+    if (!current?.panel_channel_id) return i.reply({ content: 'Select the panel channel first.', ephemeral: true });
+    const value = Number(i.fields.getTextInputValue('max_open'));
+    if (!Number.isInteger(value) || value < 1 || value > 5) return i.reply({ content: 'Enter a whole number from 1 to 5.', ephemeral: true });
+    service.setMaxOpenTickets(i.guildId, value, i.user.id);
+    return i.update(panelPayload(i, client, 'Maximum open tickets per member set to ' + value + '.'));
+  }
+
+  if (i.isButton()) {
+    if (action === 'max') {
+      const modal = new ModalBuilder().setCustomId(PREFIX + 'max-modal').setTitle('Ticket Open Limit');
+      const input = new TextInputBuilder().setCustomId('max_open').setLabel('Maximum open tickets per member (1–5)')
+        .setStyle(TextInputStyle.Short).setMinLength(1).setMaxLength(1).setRequired(true)
+        .setValue(String(current?.max_open_tickets ?? 1));
+      modal.addComponents(new ActionRowBuilder().addComponents(input));
+      return i.showModal(modal);
+    }
+    if (action === 'publish') {
+      if (!current?.panel_channel_id) return i.reply({ content: 'Select a panel channel before publishing.', ephemeral: true });
+      const channel = await i.guild.channels.fetch(current.panel_channel_id).catch(() => null);
+      const bot = await i.guild.members.fetchMe();
+      if (!channel || !channel.permissionsFor(bot)?.has(BOT_PANEL_PERMS)) return i.reply({ content: 'The saved panel channel is missing or DEMON lacks permission to post there.', ephemeral: true });
+      await channel.send(buildTicketPanel(current, i.guild.name));
+      return i.update(panelPayload(i, client, 'Ticket panel published in ' + channel.toString() + '.'));
+    }
+    if (!current?.panel_channel_id) return i.reply({ content: 'Select the panel channel first.', ephemeral: true });
+    if (action === 'clear-category') {
+      savePatch(service, i.guildId, current, { categoryId: null }, i.user.id);
+      return i.update(panelPayload(i, client, 'Ticket category cleared. New tickets use the server default.'));
+    }
+    if (action === 'clear-archive') {
+      savePatch(service, i.guildId, current, { transcriptChannelId: null }, i.user.id);
+      return i.update(panelPayload(i, client, 'Transcript archive cleared.'));
+    }
+    if (action === 'clear-role') {
+      savePatch(service, i.guildId, current, { supportRoleId: null }, i.user.id);
+      return i.update(panelPayload(i, client, 'Support role cleared.'));
+    }
+  }
+}
