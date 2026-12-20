@@ -8,6 +8,7 @@ import { createRoleService } from '../../services/roles.js';
 import { createAutoRoleService } from '../../services/autoRoles.js';
 import { isSelfAssignableRole } from '../../services/rolePanels.js';
 import autoSetupLogsCommand from '../general/setup.js';
+import { getStaffLevel } from '../../services/access.js';
 
 export const SETUP_CATEGORIES = [
   ['welcome','Welcome','Welcome messages, channel, banner and preview.','/welcome setup · edit · preview · status · enable · disable'],
@@ -38,7 +39,27 @@ export const SETUP_CATEGORIES = [
 
 const MODULE_KEYS = new Set(['anti_nuke','anti_raid','anti_bot','anti_spam','anti_link','anti_phishing','anti_webhook','anti_mass_mention','anti_everyone','anti_alt']);
 const CATEGORY_MAP = new Map(SETUP_CATEGORIES.map(item=>[item.key,item]));
-const canManage = i => i.user.id === i.guild?.ownerId || i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild);
+function staffLevelFor(i, client) {
+  const raw = i.member;
+  if (!raw || !i.guild) return null;
+  const roles = raw.roles?.cache
+    ? raw.roles
+    : { cache: new Map((Array.isArray(raw.roles) ? raw.roles : []).map(id => [id, true])) };
+  return getStaffLevel({ id: i.user.id, guild: i.guild, roles }, client.database);
+}
+function canOpenSetup(i, client) {
+  return i.user.id === i.guild?.ownerId
+    || Boolean(i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild))
+    || Boolean(staffLevelFor(i, client));
+}
+function canAccessCategory(i, client, category) {
+  if (i.user.id === i.guild?.ownerId || i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) return true;
+  const level = staffLevelFor(i, client);
+  if (level === 'high') return true;
+  if (level === 'moderator') return ['moderation', 'automod', 'tickets', 'logs', 'general', 'utility'].includes(category);
+  if (level === 'support') return category === 'tickets';
+  return false;
+}
 
 function mainPayload(guildName) {
   const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Setup Center')
@@ -108,7 +129,7 @@ export default {
   data:new SlashCommandBuilder().setName('setup').setDescription('Open the interactive DEMON feature setup center.'),
   async execute(i,client) {
     if (!i.inGuild()) return i.reply({content:'Use this command inside a server.',ephemeral:true});
-    if (!canManage(i)) return i.reply({content:'You need Manage Server permission or server-owner access to configure DEMON.',ephemeral:true});
+    if (!canOpenSetup(i,client)) return i.reply({content:'You need Manage Server permission or a DEMON staff role delegated by the server owner.',ephemeral:true});
     return i.reply({...mainPayload(i.guild.name),ephemeral:true});
   }
 };
@@ -116,10 +137,11 @@ export default {
 export async function handleSetupInteraction(i,client) {
   if (!i.customId?.startsWith('demon:setup:')) return false;
   if (!i.inGuild()) { await i.reply({content:'Setup controls only work inside a server.',ephemeral:true}); return true; }
-  if (!canManage(i)) { await i.reply({content:'You need Manage Server permission to use these setup controls.',ephemeral:true}); return true; }
+  if (!canOpenSetup(i,client)) { await i.reply({content:'You need Manage Server permission or a DEMON staff role delegated by the server owner.',ephemeral:true}); return true; }
   const parts=i.customId.split(':');
   const action=parts[2];
   if (i.isStringSelectMenu() && action==='category') {
+    if (!CATEGORY_MAP.has(i.values[0]) || !canAccessCategory(i,client,i.values[0])) { await i.reply({content:'Your delegated DEMON access does not include this setup category.',ephemeral:true}); return true; }
     await i.update(categoryPayload(i,i.values[0],client));
     return true;
   }
@@ -228,6 +250,7 @@ export async function handleSetupInteraction(i,client) {
   }
   if (i.isButton() && action==='toggle') {
     const moduleKey=parts[3];
+    if (!canAccessCategory(i,client,moduleKey)) { await i.reply({content:'Your delegated DEMON access does not allow changing this feature.',ephemeral:true}); return true; }
     if (MODULE_KEYS.has(moduleKey)) {
       const service=createSecurityService(client.database);
       const next=!service.isEnabled(i.guildId,moduleKey);
