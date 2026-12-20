@@ -47,6 +47,10 @@ export default {
     const service = createSecurityService(client.database);
     const sub = i.options.getSubcommand();
 
+    if (sub === 'status' && !canManage(i, client)) {
+      return i.reply({ content: 'Manage Server or server-owner access is required to view the security status and recent incidents.', ephemeral: true });
+    }
+
     if (sub === 'whitelist-add' || sub === 'whitelist-remove') {
       if (!canManage(i, client)) return i.reply({ content: 'Manage Server or server-owner access is required to manage the security whitelist.', ephemeral: true });
       const user = i.options.getUser('user');
