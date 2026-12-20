@@ -179,11 +179,11 @@ test('Role Panel has an independent setup command and private review panel', asy
  try {
   const json=rolePanelCommand.data.toJSON();
   assert.ok(json.options.some(option=>option.name==='setup'&&option.type===1));
-  const interaction={inGuild:()=>true,guildId:'20000000000000001',guild:{name:'Test Guild'},memberPermissions:{has:()=>true}};
+  const interaction={inGuild:()=>true,guildId:'20000000000000001',user:{id:'30000000000000001'},guild:{name:'Test Guild'},memberPermissions:{has:()=>true}};
   const panel=buildRolePanelSetupPanel(interaction,{database:ctx.db});
   assert.equal(panel.ephemeral,true);
   assert.equal(panel.embeds[0].data.title,'DEMON • Role Panel Control Center');
-  assert.match(panel.embeds[0].data.fields[3].value,/rolepanel create/);
+  assert.match(panel.embeds[0].data.fields[3].value,/Select up to 5 roles|Select 1–5 roles|Create Draft/i);
   assert.equal(panel.components.length,3);
   assert.equal(panel.components[0].toJSON().components[0].type,6);
   assert.equal(panel.components[1].toJSON().components[0].disabled,true);
