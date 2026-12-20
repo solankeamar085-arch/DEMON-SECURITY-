@@ -117,3 +117,18 @@ test('ticket claim is exclusive and cannot be overwritten by another staff membe
  assert.equal(s.claim(t.ticket_id,'g1','staff2'),false);
  assert.equal(s.getById(t.ticket_id,'g1').claimed_by,'staff1');
 });
+
+test('ticket status transitions require the expected current state',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-state-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  const ticket=service.create({guildId:'g1',channelId:'c1',openerId:'u1'});
+  assert.equal(service.setStatus(ticket.ticket_id,'g1','closed','staff','open'),true);
+  assert.equal(service.setStatus(ticket.ticket_id,'g1','closed','staff','open'),false);
+  assert.equal(service.getById(ticket.ticket_id,'g1').status,'closed');
+  assert.equal(service.setStatus(ticket.ticket_id,'g1','open','staff','closed'),true);
+  assert.equal(service.setStatus(ticket.ticket_id,'g1','closed','staff','closed'),false);
+  assert.equal(service.getById(ticket.ticket_id,'g1').status,'open');
+ } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
