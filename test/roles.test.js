@@ -26,18 +26,18 @@ test('staff grants are guild-scoped, updateable, revocable, and ranked', () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-test('roles setup opens an independent roles control center',()=>{
- const setup=rolesCommand.data.toJSON().options.find(option=>option.name==='setup');
- assert.ok(setup);assert.deepEqual(setup.options||[],[]);
- const directory=mkdtempSync(join(tmpdir(),'demon-roles-panel-')),db=createDatabase(join(directory,'test.sqlite'));
- try{
-  const panel=buildRolesSetupPanel({guildId:'20000000000000001',guild:{name:'Test Server'}},{database:db});
-  assert.equal(panel.ephemeral,true);
-  assert.equal(panel.embeds[0].toJSON().title,'DEMON • Roles Control Center');
-  const ids=panel.components.flatMap(row=>row.components.map(component=>component.data.custom_id));
-  assert.ok(ids.includes('demon:rolespanel:disable-autorole:support'));
-  assert.ok(ids.includes('demon:rolespanel:autorole:support'));
-  assert.ok(ids.includes('demon:rolespanel:staff-role:support'));
-  assert.ok(ids.includes('demon:rolespanel:protect-role:support'));
- }finally{db.close();rmSync(directory,{recursive:true,force:true});}
+test('roles setup is a directory that points to independent feature panels', () => {
+  const setup = rolesCommand.data.toJSON().options.find(option => option.name === 'setup');
+  assert.ok(setup);
+  assert.deepEqual(setup.options || [], []);
+
+  const panel = buildRolesSetupPanel({ guild: { name: 'Test Server' } });
+  assert.equal(panel.ephemeral, true);
+  const embed = panel.embeds[0].toJSON();
+  assert.equal(embed.title, 'DEMON • Role Features Directory');
+  const fields = embed.fields.map(field => field.name + ' ' + field.value).join('\n');
+  for (const command of ['/autorole setup', '/reactionrole setup', '/temprole setup', '/staff setup', '/protectedrole setup', '/rolepanel setup']) {
+    assert.ok(fields.includes(command), 'missing independent setup command: ' + command);
+  }
+  assert.deepEqual(panel.components, []);
 });
