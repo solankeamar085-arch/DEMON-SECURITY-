@@ -15,8 +15,8 @@ export function parseStarEmoji(raw){
  const unicode=raw.trim();if(!unicode||unicode.length>32||/[\s<>]/u.test(unicode))throw new TypeError('Provide one Unicode emoji or a server custom emoji.');
  return {key:unicode,display:unicode};
 }
-export function canPublishToStarboard(channel,botMember){
- if(!channel?.isTextBased?.()||!botMember)return false;
+export function canPublishToStarboard(channel,botMember,guildId){
+ if(!channel?.isTextBased?.()||!botMember||(guildId&&channel.guild?.id!==guildId))return false;
  const permissions=channel.permissionsFor(botMember);
  return Boolean(permissions?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks,PermissionsBitField.Flags.ReadMessageHistory]));
 }
@@ -36,7 +36,7 @@ async function syncStar(reaction,client){
  const channel=await message.guild.channels.fetch(cfg.channel_id).catch(()=>null);
  if(!channel?.isTextBased())return;
  const botMember=await message.guild.members.fetchMe().catch(()=>null);
- if(!canPublishToStarboard(channel,botMember)){client.logger?.error('Starboard destination permissions missing',{guildId:message.guild.id,channelId:cfg.channel_id});return;}
+ if(!canPublishToStarboard(channel,botMember,message.guild.id)){client.logger?.error('Starboard destination permissions missing',{guildId:message.guild.id,channelId:cfg.channel_id});return;}
  if(count<cfg.threshold){
   if(existing){const old=await channel.messages.fetch(existing.starboard_message_id).catch(()=>null);if(old){try{await old.delete();}catch(error){client.logger?.error('Starboard post removal failed',{guildId:message.guild.id,messageId:existing.starboard_message_id,error:error.message});return;}}svc.remove(message.guild.id,message.id);}
   return;
