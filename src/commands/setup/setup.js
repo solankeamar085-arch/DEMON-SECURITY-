@@ -79,9 +79,12 @@ function categoryPayload(interaction, category, client) {
   const fields = [{name:'Available controls',value:item.commands}];
   let enabled = null;
   if (MODULE_KEYS.has(category)) {
-    enabled = createSecurityService(client.database).isEnabled(interaction.guildId,category);
+    const security=createSecurityService(client.database);
+    enabled = security.isEnabled(interaction.guildId,category);
     fields.unshift({name:'Protection state',value:enabled?'🟢 ENABLED':'⚪ DISABLED'});
-    fields.push({name:'Current implementation note',value:'This module currently records detections/incidents. It does not automatically delete messages, punish members, or roll back server changes.'});
+    if (category==='anti_nuke') { const cfg=security.getNukeConfig(interaction.guildId); fields.push({name:'Detection threshold',value:cfg.threshold+' sensitive audit actions / '+cfg.windowSeconds+' seconds'}); }
+    if (category==='anti_raid') { const cfg=security.getRaidConfig(interaction.guildId); fields.push({name:'Join detection settings',value:cfg.threshold+' joins / '+cfg.windowSeconds+' seconds · account age under '+cfg.minAccountAgeHours+' hours'}); }
+    fields.push({name:'Current implementation note',value:'Detection and incident alerts only. No automatic punishment, mass action, or server rollback is performed.'});
   } else if (category === 'welcome' || category === 'goodbye') {
     const cfg = createMemberMessageService(client.database).get(interaction.guildId,category);
     enabled = cfg ? Boolean(cfg.enabled) : null;
@@ -112,6 +115,10 @@ function categoryPayload(interaction, category, client) {
     .setFooter({text:'Server-specific setup • Use Back to return to categories'});
   const buttons = [];
   if (enabled !== null) buttons.push(new ButtonBuilder().setCustomId('demon:setup:toggle:'+category).setLabel(enabled?'Turn Off':'Turn On').setStyle(enabled?ButtonStyle.Danger:ButtonStyle.Success));
+  if (category === 'anti_nuke' || category === 'anti_raid') {
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:security-config:'+category).setLabel('Configure Thresholds').setStyle(ButtonStyle.Primary));
+    buttons.push(new ButtonBuilder().setCustomId('demon:setup:security-whitelist:'+category).setLabel('Whitelist Commands').setStyle(ButtonStyle.Secondary));
+  }
   if (category === 'welcome' || category === 'goodbye') {
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:channel:'+category).setLabel('Set Channel').setStyle(ButtonStyle.Primary));
     buttons.push(new ButtonBuilder().setCustomId('demon:setup:message-edit:'+category).setLabel('Edit Message').setStyle(ButtonStyle.Primary));
@@ -150,6 +157,35 @@ export async function handleSetupInteraction(i,client) {
   if (i.isStringSelectMenu() && action==='category') {
     if (!CATEGORY_MAP.has(i.values[0]) || !canAccessCategory(i,client,i.values[0])) { await i.reply({content:'Your delegated DEMON access does not include this setup category.',ephemeral:true}); return true; }
     await i.update(categoryPayload(i,i.values[0],client));
+    return true;
+  }
+  if (i.isButton() && action==='security-config' && ['anti_nuke','anti_raid'].includes(parts[3])) {
+    const category=parts[3];
+    if (!canAccessCategory(i,client,category)) { await i.reply({content:'Your delegated access does not allow changing security configuration.',ephemeral:true}); return true; }
+    const service=createSecurityService(client.database);
+    const cfg=category==='anti_nuke'?service.getNukeConfig(i.guildId):service.getRaidConfig(i.guildId);
+    const modal=new ModalBuilder().setCustomId('demon:setup:security-modal:'+category).setTitle(category==='anti_nuke'?'Configure Anti-Nuke':'Configure Anti-Raid');
+    const fields=category==='anti_nuke' ? [['threshold','Sensitive action threshold (2–15)',cfg.threshold],['window','Detection window seconds (5–60)',cfg.windowSeconds]] : [['threshold','Join threshold (3–30)',cfg.threshold],['window','Detection window seconds (5–120)',cfg.windowSeconds],['age','New account age hours (0–720)',cfg.minAccountAgeHours]];
+    for (const [id,label,value] of fields) modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(3).setValue(String(value))));
+    await i.showModal(modal);
+    return true;
+  }
+  if (i.isButton() && action==='security-whitelist' && ['anti_nuke','anti_raid'].includes(parts[3])) {
+    if (!canAccessCategory(i,client,parts[3])) { await i.reply({content:'Your delegated access does not allow security whitelist management.',ephemeral:true}); return true; }
+    await i.reply({content:'Manage trusted users and roles with /security whitelist-add, /security whitelist-remove, and /security whitelist-list. Choose the exact module scope to avoid exempting them from unrelated protections.',ephemeral:true});
+    return true;
+  }
+  if (typeof i.isModalSubmit==='function' && i.isModalSubmit() && action==='security-modal' && ['anti_nuke','anti_raid'].includes(parts[3])) {
+    const category=parts[3];
+    if (!canAccessCategory(i,client,category)) { await i.reply({content:'Your delegated access does not allow changing security configuration.',ephemeral:true}); return true; }
+    const number=id=>{ const raw=i.fields.getTextInputValue(id).trim(); if (!/^\d{1,3}$/.test(raw)) return NaN; return Number(raw); };
+    const threshold=number('threshold'), windowSeconds=number('window');
+    try {
+      const service=createSecurityService(client.database);
+      if (category==='anti_nuke') service.setNukeConfig(i.guildId,{threshold,windowSeconds},i.user.id);
+      else service.setRaidConfig(i.guildId,{threshold,windowSeconds,minAccountAgeHours:number('age')},i.user.id);
+      await i.reply({content:'Settings saved. These values control detection thresholds only. DEMON records incidents and alerts; it does not automatically punish members or roll back server changes.',ephemeral:true});
+    } catch(error) { await i.reply({content:'Settings were not saved: '+error.message,ephemeral:true}); }
     return true;
   }
   if (i.isButton() && action==='channel' && ['welcome','goodbye'].includes(parts[3])) {
