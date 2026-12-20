@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, PermissionsBitField } from 'discord.js';
+import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
 import { createRolePanelService, isSelfAssignableRole, buildRolePanelMessage } from '../../services/rolePanels.js';
 
 const manage = PermissionsBitField.Flags.ManageRoles;
@@ -16,7 +16,7 @@ export default {
       .addRoleOption(o => o.setName('role5').setDescription('Fifth role').setRequired(false)))
     .addSubcommand(s => s.setName('publish').setDescription('Publish a saved panel.')
       .addStringOption(o => o.setName('id').setDescription('Panel ID from /rolepanel list').setRequired(true).setMaxLength(32))
-      .addChannelOption(o => o.setName('channel').setDescription('Target text channel').setRequired(false)))
+      .addChannelOption(o => o.setName('channel').setDescription('Target text channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(false)))
     .addSubcommand(s => s.setName('list').setDescription('List this server role panels.'))
     .addSubcommand(s => s.setName('delete').setDescription('Delete a saved panel.')
       .addStringOption(o => o.setName('id').setDescription('Panel ID').setRequired(true).setMaxLength(32))),
@@ -36,7 +36,7 @@ export default {
         description: i.options.getString('description', true), creatorId: i.user.id,
         roles: unique.map(role => ({ roleId: role.id, label: role.name }))
       });
-      return i.reply({ content: `Draft saved. Panel ID: \`${panelId}\`. Publish with \`/rolepanel publish id:${panelId}\`.`, ephemeral: true });
+      return i.reply({ content: `Draft saved. Panel ID: \x60${panelId}\x60. Publish with \x60/rolepanel publish id:${panelId}\x60.`, ephemeral: true });
     }
     if (sub === 'publish') {
       const panel = service.get(i.options.getString('id', true), i.guildId);
@@ -44,6 +44,10 @@ export default {
       const channel = i.options.getChannel('channel') || i.channel;
       if (!channel?.isTextBased() || !channel.guild || channel.guild.id !== i.guildId) return i.reply({ content: 'Choose a text channel in this server.', ephemeral: true });
       const botMember = await i.guild.members.fetchMe();
+      if (!botMember.permissions.has(manage)) return i.reply({ content: 'DEMON needs Manage Roles permission before role panels can be published.', ephemeral: true });
+      const required = [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks];
+      if (!channel.permissionsFor(botMember)?.has(required)) return i.reply({ content: 'DEMON needs View Channel, Send Messages and Embed Links in the target channel.', ephemeral: true });
+      await i.guild.roles.fetch();
       const payload = buildRolePanelMessage(panel, i.guild, botMember, client.database);
       if (!payload.components.length) return i.reply({ content: 'No eligible roles remain in this panel. Edit by creating a new panel with safe roles.', ephemeral: true });
       const sent = await channel.send(payload);
@@ -52,7 +56,7 @@ export default {
     }
     if (sub === 'list') {
       const panels = service.list(i.guildId);
-      return i.reply({ content: panels.length ? panels.map(p => `• **${p.title}** — ID: \`${p.panel_id}\` — ${p.message_id ? `published in channel ${p.channel_id}` : 'draft'}`).join('\n') : 'No role panels saved for this server.', ephemeral: true });
+      return i.reply({ content: panels.length ? panels.map(p => `• **${p.title}** — ID: \x60${p.panel_id}\x60 — ${p.message_id ? `published in channel ${p.channel_id}` : 'draft'}`).join('\n') : 'No role panels saved for this server.', ephemeral: true });
     }
     const id = i.options.getString('id', true);
     const panel = service.get(id, i.guildId);
