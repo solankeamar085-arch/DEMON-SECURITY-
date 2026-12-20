@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ticketCommand from '../src/commands/tickets/ticket.js';
-import { buildTicketSetupPanel, removePublishedTicketPanel } from '../src/services/ticketSetupPanel.js';
+import { buildTicketSetupPanel, removePublishedTicketPanel, recoverTicketPanelPublishes } from '../src/services/ticketSetupPanel.js';
 function fakeDb(){
  const rows={settings:new Map(),tickets:[],members:[]};
  return {prepare(sql){return {
@@ -27,6 +27,49 @@ function fakeDb(){
   all(...a){if(sql.includes('FROM ticket_members'))return rows.members.filter(m=>m[0]===a[0]&&m[1]===a[1]).map(m=>({user_id:m[2]}));return rows.tickets.filter(x=>x.guild_id===a[0]).slice(0,a[1]);}
  }},transaction(fn){return (...args)=>fn(...args)}};
 }
+
+test('ticket panel startup recovery adopts an already-sent panel and releases a verified empty publish lock',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-recovery-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  service.configure({guildId:'g1',panelChannelId:'c1',actorId:'u1'});
+  assert.equal(service.beginPanelPublish('g1'),true);
+  const panelMessage={id:'m1',createdTimestamp:10,author:{id:'bot1'},components:[{components:[{customId:'demon:ticket:open'}]}]};
+  const channel={guild:{id:'g1'},messages:{fetch:async arg=>arg?.limit?new Map([['m1',panelMessage]]):null}};
+  const guild={channels:{fetch:async()=>channel}};
+  const client={database:db,user:{id:'bot1'},guilds:{cache:new Map([['g1',guild]]),fetch:async()=>guild},logger:{info(){},warn(){}}};
+  const result=await recoverTicketPanelPublishes(client);
+  assert.deepEqual(result,{recovered:1,released:0,deferred:0});
+  assert.equal(service.getSettings('g1').panel_message_id,'m1');
+  assert.equal(service.getSettings('g1').panel_publishing,0);
+
+  service.configure({guildId:'g2',panelChannelId:'c2',actorId:'u1'});
+  assert.equal(service.beginPanelPublish('g2'),true);
+  const emptyChannel={guild:{id:'g2'},messages:{fetch:async arg=>arg?.limit?new Map():null}};
+  const emptyGuild={channels:{fetch:async()=>emptyChannel}};
+  client.guilds.cache.set('g2',emptyGuild);
+  const second=await recoverTicketPanelPublishes(client);
+  assert.deepEqual(second,{recovered:0,released:1,deferred:0});
+  assert.equal(service.getSettings('g2').panel_publishing,0);
+  assert.equal(service.getSettings('g2').panel_message_id,null);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+test('ticket panel recovery retains its lock when Discord state cannot be verified',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-recovery-error-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const service=createTicketService(db);
+  service.configure({guildId:'g1',panelChannelId:'c1',actorId:'u1'});
+  service.beginPanelPublish('g1');
+  const guild={channels:{fetch:async()=>{throw Object.assign(new Error('Missing Access'),{code:50001});}}};
+  const client={database:db,user:{id:'bot1'},guilds:{cache:new Map([['g1',guild]]),fetch:async()=>guild},logger:{info(){},warn(){}}};
+  const result=await recoverTicketPanelPublishes(client);
+  assert.deepEqual(result,{recovered:0,released:0,deferred:1});
+  assert.equal(service.getSettings('g1').panel_publishing,1);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
 test('ticket settings and tickets are isolated by guild',()=>{
  const s=createTicketService(fakeDb());s.configure({guildId:'g1',panelChannelId:'p1',actorId:'u1'});s.configure({guildId:'g2',panelChannelId:'p2',actorId:'u2'});
  assert.equal(s.getSettings('g1').panel_channel_id,'p1');assert.equal(s.getSettings('g2').panel_channel_id,'p2');
