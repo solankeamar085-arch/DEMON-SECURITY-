@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTicketService, handleTicketInteraction, archiveTicketTranscript, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction, handleTicketMemberDeparture } from '../src/services/tickets.js';
+import { createTicketService, handleTicketInteraction, archiveTicketTranscript, hasTicketSupportRole, isPrivateTranscriptArchive, buildTicketTranscript, clearTicketParticipantAccess, buildTicketChannelOverwrites, cleanupTicketChannel, rollbackTicketCreation, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots, hasTicketBotPermissions, isTicketStaff, isCurrentTicketPanelInteraction, handleTicketMemberDeparture, reconcileTicketRecords, reportPendingTicketTransitions } from '../src/services/tickets.js';
 import { PermissionsBitField } from 'discord.js';
 import { createDatabase } from '../src/database/index.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
@@ -869,5 +869,24 @@ test('legacy ticket status updates cannot bypass an active transition lock',()=>
   assert.equal(svc.setStatus(ticket.ticket_id,'guild-a','closed','system','open'),false);
   assert.equal(svc.getById(ticket.ticket_id,'guild-a').status,'open');
   assert.equal(svc.getById(ticket.ticket_id,'guild-a').transitioning,1);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test('startup ticket transition report warns about pending locks without changing them',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-ticket-transition-startup-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try {
+  const svc=createTicketService(db);
+  const first=svc.create({guildId:'guild-a',channelId:'channel-a',openerId:'opener-a'});
+  const second=svc.create({guildId:'guild-b',channelId:'channel-b',openerId:'opener-b'});
+  svc.beginTransition(first.ticket_id,'guild-a','open');
+  svc.beginTransition(second.ticket_id,'guild-b','open');
+  const warnings=[];
+  const count=reportPendingTicketTransitions({database:db,logger:{warn:(message,meta)=>warnings.push({message,meta})}});
+  assert.equal(count,2);
+  assert.equal(warnings.length,2);
+  assert.equal(svc.getById(first.ticket_id,'guild-a').transitioning,1);
+  assert.equal(svc.getById(second.ticket_id,'guild-b').transitioning,1);
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
