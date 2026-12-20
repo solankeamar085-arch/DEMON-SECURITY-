@@ -42,7 +42,10 @@ async function publish(i,client,id,channelId){
  await i.guild.roles.fetch();
  const payload=buildRolePanelMessage(panel,i.guild,bot,client.database);
  if(!payload.components.length)return i.update({content:'No eligible roles remain. Nothing was published.',embeds:[],components:[]});
- const sent=await channel.send(payload);service.setPublished(id,i.guildId,channel.id,sent.id);
+ let sent=null;
+ if(panel.channel_id===channel.id&&panel.message_id){const existing=await channel.messages.fetch(panel.message_id).catch(()=>null);if(existing)sent=await existing.edit(payload).catch(()=>null);}
+ if(!sent){sent=await channel.send(payload);if(panel.channel_id&&panel.message_id&&panel.channel_id!==channel.id){const oldChannel=await i.guild.channels.fetch(panel.channel_id).catch(()=>null);if(oldChannel?.isTextBased())await oldChannel.messages.delete(panel.message_id).catch(()=>{});}}
+ service.setPublished(id,i.guildId,channel.id,sent.id);
  return i.update(detail(i,service.get(id,i.guildId),'Published successfully in <#'+channel.id+'>.'));
 }
 export async function handleRolePanelSetupPanel(i,client){
