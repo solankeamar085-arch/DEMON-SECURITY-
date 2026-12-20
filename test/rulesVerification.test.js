@@ -6,6 +6,7 @@ function fakeDb(){
  const rules=new Map(),verification=new Map(),accepted=new Set(),verified=new Set();
  return {prepare(sql){return {
   run(...a){
+   if(sql.startsWith('DELETE FROM rules_acceptances')){for(const k of [...accepted])if(k.startsWith(a[0]+':'))accepted.delete(k);return {changes:1};}
    if(sql.startsWith('INSERT INTO rules_panels')){rules.set(a[0],{guild_id:a[0],channel_id:a[1],title:a[2],description:a[3],banner_url:a[4],updated_by:a[5]});return {changes:1};}
    if(sql.startsWith('INSERT INTO verification_settings')){verification.set(a[0],{guild_id:a[0],channel_id:a[1],verified_role_id:a[2],unverified_role_id:a[3],log_channel_id:a[4],message:a[5],banner_url:a[6],enabled:1,updated_by:a[7]});return {changes:1};}
    if(sql.startsWith('UPDATE verification_settings SET enabled')){const r=verification.get(a[2]);if(r){r.enabled=a[0];r.updated_by=a[1];}return {changes:r?1:0};}
@@ -53,4 +54,16 @@ test('rules and verification panels expose their expected action buttons',()=>{
  const verify=buildVerificationPanel({message:'Press verify'},'Test Server');
  assert.equal(rules.components[0].components[0].data.custom_id,'demon:rules:accept');
  assert.equal(verify.components[0].components[0].data.custom_id,'demon:verify:complete');
+});
+
+
+test('changing published rules requires members to accept the updated rules again',()=>{
+ const svc=createRulesVerificationService(fakeDb());
+ svc.saveRules({guildId:'g1',channelId:'rules',title:'Rules v1',description:'Be respectful',actorId:'owner'});
+ assert.equal(svc.acceptRules('g1','u1'),true);
+ assert.equal(svc.hasAcceptedRules('g1','u1'),true);
+ svc.saveRules({guildId:'g1',channelId:'rules',title:'Rules v2',description:'Be respectful',actorId:'owner'});
+ assert.equal(svc.hasAcceptedRules('g1','u1'),false);
+ assert.equal(svc.acceptRules('g1','u1'),true);
+ assert.equal(svc.hasAcceptedRules('g1','u1'),true);
 });
