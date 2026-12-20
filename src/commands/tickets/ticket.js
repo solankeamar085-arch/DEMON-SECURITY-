@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createTicketService, archiveTicketTranscript, isTicketStaff, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite } from '../../services/tickets.js';
+import { createTicketService, archiveTicketTranscript, isTicketStaff, clearTicketParticipantAccess, captureTicketAccessOverwrite, restoreTicketAccessOverwrite, restoreTicketAccessSnapshots } from '../../services/tickets.js';
 import { buildTicketSetupPanel } from '../../services/ticketSetupPanel.js';
 import { sendGuildLog } from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageChannels;
