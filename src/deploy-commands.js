@@ -6,6 +6,35 @@ import { once } from 'node:events';
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.commands = new Collection();
 
+function commandRouteTree(command) {
+  return {
+    name: command.name,
+    options: (command.options || [])
+      .filter(option => option.type === 1 || option.type === 2)
+      .map(option => ({
+        name: option.name,
+        type: option.type,
+        options: option.type === 2
+          ? (option.options || []).filter(child => child.type === 1).map(child => ({ name: child.name, type: child.type }))
+          : []
+      }))
+  };
+}
+
+function commandPaths(command) {
+  const root = '/' + command.name;
+  const paths = [root];
+  for (const option of command.options || []) {
+    if (option.type === 1) paths.push(root + ' ' + option.name);
+    if (option.type === 2) {
+      for (const child of option.options || []) {
+        if (child.type === 1) paths.push(root + ' ' + option.name + ' ' + child.name);
+      }
+    }
+  }
+  return paths;
+}
+
 try {
   await loadCommands(client, new URL('./commands/', import.meta.url).pathname);
   const body = [...client.commands.values()].map(command => command.data.toJSON());
@@ -42,8 +71,24 @@ try {
     );
   }
 
-  console.log(`Verified exactly ${actualNames.length} global slash commands:`);
-  for (const name of actualNames) console.log('  /' + name);
+  // Verify the complete nested slash-command route tree, not just root names.
+  const expectedTree = body.map(commandRouteTree).sort((a, b) => a.name.localeCompare(b.name));
+  const actualTree = registered.map(commandRouteTree).sort((a, b) => a.name.localeCompare(b.name));
+  if (JSON.stringify(actualTree) !== JSON.stringify(expectedTree)) {
+    throw new Error(
+      'Nested command verification failed. Expected routes: ' +
+      body.flatMap(commandPaths).sort().join(' | ') +
+      '. Actual routes: ' + registered.flatMap(commandPaths).sort().join(' | ')
+    );
+  }
+
+  const expectedPaths = body.flatMap(commandPaths);
+  const duplicatePaths = expectedPaths.filter((path, index) => expectedPaths.indexOf(path) !== index);
+  if (duplicatePaths.length) {
+    throw new Error('Duplicate slash command paths detected: ' + [...new Set(duplicatePaths)].join(', '));
+  }
+
+  console.log(`Verified exactly ${actualNames.length} global slash-command roots and ${expectedPaths.length - actualNames.length} nested paths; no duplicate command paths.`);
 } finally {
   client.destroy();
 }
