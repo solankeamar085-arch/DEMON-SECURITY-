@@ -13,7 +13,13 @@ export default {
   const id=i.options.getString('user_id',true).trim();if(!/^\d{17,20}$/.test(id))return i.reply({content:'Enter a valid 17–20 digit Discord user ID.',ephemeral:true});
   const reason=i.options.getString('reason')||'No reason provided';await i.deferReply({ephemeral:true});
   try{
-   const ban=await i.guild.bans.fetch(id).catch(()=>null);if(!ban)return i.editReply('That user is not currently banned in this server.');
+   let ban;
+   try { ban=await i.guild.bans.fetch(id); }
+   catch(error) {
+    if(error?.code===10026)return i.editReply('That user is not currently banned in this server.');
+    client.logger?.warn('Could not verify ban status; no unban was attempted',{guildId:i.guildId,targetId:id,error:error?.message});
+    return i.editReply('Could not verify that ban with Discord. No unban was attempted; try again.');
+   }
    const service=createModerationService(client.database);
    let n; try { n=service.beginCase({guildId:i.guildId,action:'unban',targetId:id,moderatorId:i.user.id,reason}); } catch(error) { client.logger?.error('Could not create unban case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No unban was attempted; check the bot database and try again.'); }
    try { await i.guild.members.unban(id,`Case #${n} • ${reason} • Moderator: ${i.user.id}`); }
