@@ -12,10 +12,6 @@ export default {
       .addStringOption(o => o.setName('message_id').setDescription('Target message ID').setRequired(true).setMinLength(17).setMaxLength(20))
       .addStringOption(o => o.setName('emoji').setDescription('Unicode emoji or custom emoji such as <:name:id>').setRequired(true).setMaxLength(100))
       .addRoleOption(o => o.setName('role').setDescription('Safe role to grant').setRequired(true)))
-    .addSubcommand(s => s.setName('remove').setDescription('Remove a reaction role mapping.')
-      .addStringOption(o => o.setName('message_id').setDescription('Target message ID').setRequired(true).setMinLength(17).setMaxLength(20))
-      .addStringOption(o => o.setName('emoji').setDescription('Mapped emoji').setRequired(true).setMaxLength(100)))
-    .addSubcommand(s => s.setName('list').setDescription('List this server reaction roles.'))
     .addSubcommand(s => s.setName('cleanup').setDescription('Remove mappings for confirmed-deleted messages, channels or roles.')),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
