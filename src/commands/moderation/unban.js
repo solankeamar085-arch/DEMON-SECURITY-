@@ -29,7 +29,7 @@ export default {
     client.logger?.error('Unban applied but case completion could not be recorded',{guildId:i.guildId,caseNumber:n,error:error.message});
     return i.editReply(`Unban was applied, but case #${n} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
    }
-   await sendGuildLog(client,i.guildId,'moderation',{content:`**UNBAN • Case #${n}**\nUser ID: ${id}\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{users:[i.user.id]}});
+   await sendGuildLog(client,i.guildId,'moderation',{content:`**UNBAN • Case #${n}**\nUser ID: ${id}\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{parse:[],users:[i.user.id]}});
    return i.editReply(`Unban successful • Case #${n}\nUser ID: ${id}\nReason: ${reason}`);
   }catch(error){return i.editReply(`Unban failed: ${error.code===50013?'DEMON is missing Ban Members permission.':'Discord rejected the action. Check permissions and try again.'}`);}
  }
