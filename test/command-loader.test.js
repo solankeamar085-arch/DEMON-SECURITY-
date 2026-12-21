@@ -40,6 +40,13 @@ test('exactly the 28 approved public slash-command roots are registered', async 
     assert.ok(client.commands.has('automod'), 'AutoMod must have its own /automod root command');
     assert.ok(client.commands.get('moderation').data.toJSON().options.some(option => option.name === 'setup'), '/moderation setup must be available');
     const routedOptions = name => client.commands.get(name).data.toJSON().options;
+    assert.deepEqual(routedOptions('security').map(option => option.name), ['status', 'incidents', 'incident-close', 'whitelist-add', 'whitelist-remove', 'whitelist-list'], '/security must not duplicate per-module setup/toggle/config panels');
+    assert.deepEqual(routedOptions('community').map(option => option.name), ['setup', 'suggest', 'approve', 'reject', 'poll-end'], '/community setup panel owns suggestion channel, poll creation and recent lists');
+    const roleRoute = name => routedOptions('roles').find(option => option.name === name);
+    assert.deepEqual(roleRoute('autorole').options.map(option => option.name), ['setup'], 'AutoRole status/set/disable must stay in its single control panel');
+    assert.deepEqual(roleRoute('staff').options.map(option => option.name), ['setup'], 'Staff grant/revoke/list must stay in its single owner-only control panel');
+    assert.deepEqual(roleRoute('temprole').options.map(option => option.name), ['setup', 'add'], 'TemporaryRole listing/cancellation belongs to its panel; direct add remains available');
+    assert.deepEqual(roleRoute('reactionrole').options.map(option => option.name), ['setup', 'add', 'cleanup'], 'ReactionRole listing/removal belongs to its panel; direct add/cleanup remain available');
     assert.deepEqual(routedOptions('automod').map(option => option.name), ['setup'], '/automod should expose only its setup panel');
     assert.deepEqual(routedOptions('verification').map(option => option.name), ['setup'], '/verification should expose only its setup control panel');
     assert.deepEqual(routedOptions('backup').map(option => option.name), ['setup'], '/backup should expose only its setup control panel');
