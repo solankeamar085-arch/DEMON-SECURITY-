@@ -9,8 +9,14 @@ export default {
  .addStringOption(o=>o.setName('reason').setDescription('Reason for removing timeout').setMaxLength(500)),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
-  const user=i.options.getUser('member',true),target=await i.guild.members.fetch(user.id).catch(()=>null);
-  if(!target)return i.reply({content:'That user is not currently a member of this server.',ephemeral:true});
+  const user=i.options.getUser('member',true);
+  let target;
+  try { target=await i.guild.members.fetch(user.id); }
+  catch(error) {
+   if(error?.code===10007)return i.reply({content:'That user is not currently a member of this server.',ephemeral:true});
+   client.logger?.warn('Could not verify untimeout target membership; no action was attempted',{guildId:i.guildId,targetId:user.id,error:error?.message});
+   return i.reply({content:'Could not verify that member with Discord. No timeout removal was attempted; try again.',ephemeral:true});
+  }
   if(!(await requireGuildAccess(i,{permissions:PermissionsBitField.Flags.ModerateMembers,target})))return;
   if(!target.isCommunicationDisabled())return i.reply({content:'This member does not currently have an active timeout.',ephemeral:true});
   if(!target.moderatable)return i.reply({content:'DEMON cannot modify this member because of bot permissions or role hierarchy.',ephemeral:true});
