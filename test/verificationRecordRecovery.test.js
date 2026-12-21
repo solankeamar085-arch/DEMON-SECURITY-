@@ -42,3 +42,14 @@ test('verification reports manual review when record save and role rollback both
   assert.ok(f.errors.some(x=>String(x[0]).includes('manual review required')));
  }finally{f.close();}
 });
+
+test('verification preflight API failures receive a safe response instead of leaving the interaction pending',async()=>{
+ const f=fixture();
+ try {
+  f.interaction.guild.members.fetchMe=async()=>{throw new Error('simulated Discord API outage');};
+  await handleRulesVerificationButton(f.interaction,f.client);
+  assert.ok(f.replies.some(x=>String(x).includes('could not validate the verification role')));
+  assert.equal(f.assigned.has(roleId),false);
+  assert.equal(f.svc.isVerified(guildId,userId),false);
+ } finally { f.close(); }
+});
