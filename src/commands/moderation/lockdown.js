@@ -31,17 +31,35 @@ export default {
    }
    try{svc.recordLockdownApplied(i.guildId,channel.id,i.user.id,previous);}
    catch{return i.reply({content:'Channel is locked and its previous permission state is saved, but the audit entry failed. You can still use /lockdown unlock.',ephemeral:true});}
-   if(!await sendGuildLog(client,i.guildId,'moderation',{content:'**LOCKDOWN** • <#'+channel.id+'> locked for @everyone by <@'+i.user.id+'>.',allowedMentions:{parse:[]}})) client.logger?.warn('Channel locked but moderation log was not delivered',{guildId:i.guildId,channelId:channel.id});
+   try {
+    const delivered=await sendGuildLog(client,i.guildId,'moderation',{content:'**LOCKDOWN** • <#'+channel.id+'> locked for @everyone by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
+    if(!delivered)client.logger?.warn('Channel locked but moderation log was not delivered',{guildId:i.guildId,channelId:channel.id});
+   } catch(error) {
+    client.logger?.warn('Channel locked but moderation log delivery failed',{guildId:i.guildId,channelId:channel.id,error:error.message});
+   }
    return i.reply({content:'Channel <#'+channel.id+'> is locked for @everyone. Existing role-specific allows may still grant access.',ephemeral:true});
   }
   const saved=svc.getLockdown(i.guildId,channel.id);
   if(!saved)return i.reply({content:'No saved DEMON lockdown exists for this channel. Nothing was changed.',ephemeral:true});
   const restored=saved.previous_send_messages===1?true:saved.previous_send_messages===0?false:null;
-  try{
+  try {
    await channel.permissionOverwrites.edit(everyone,{SendMessages:restored},'Restore channel permissions after DEMON lockdown by '+i.user.id);
+  } catch(error) {
+   client.logger?.warn('Channel unlock permission update failed; recovery record retained',{guildId:i.guildId,channelId:channel.id,error:error.message});
+   return i.reply({content:'Could not restore this channel permission state. The saved recovery record is retained; try again after checking permissions.',ephemeral:true});
+  }
+  try {
    svc.clearLockdown(i.guildId,channel.id,i.user.id);
-   if(!await sendGuildLog(client,i.guildId,'moderation',{content:'**UNLOCK** • <#'+channel.id+'> restored its previous @everyone Send Messages state by <@'+i.user.id+'>.',allowedMentions:{parse:[]}})) client.logger?.warn('Channel unlocked but moderation log was not delivered',{guildId:i.guildId,channelId:channel.id});
-   return i.reply({content:'Restored the saved @everyone Send Messages permission state for <#'+channel.id+'>.',ephemeral:true});
-  }catch{return i.reply({content:'Could not unlock this channel. The saved state is retained; try again after checking permissions.',ephemeral:true});}
+  } catch(error) {
+   client.logger?.error('Channel permissions restored but lockdown recovery record could not be cleared',{guildId:i.guildId,channelId:channel.id,error:error.message});
+   return i.reply({content:'The previous channel permission state was restored, but DEMON could not clear its recovery record because the audit save failed. The record is retained; contact an administrator before retrying.',ephemeral:true});
+  }
+  try {
+   const delivered=await sendGuildLog(client,i.guildId,'moderation',{content:'**UNLOCK** • <#'+channel.id+'> restored its previous @everyone Send Messages state by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
+   if(!delivered)client.logger?.warn('Channel unlocked but moderation log was not delivered',{guildId:i.guildId,channelId:channel.id});
+  } catch(error) {
+   client.logger?.warn('Channel unlocked but moderation log delivery failed',{guildId:i.guildId,channelId:channel.id,error:error.message});
+  }
+  return i.reply({content:'Restored the saved @everyone Send Messages permission state for <#'+channel.id+'>.',ephemeral:true});
  }
 };
