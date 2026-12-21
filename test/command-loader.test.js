@@ -35,6 +35,12 @@ test('exactly the 28 approved public slash-command roots are registered', async 
     assert.deepEqual(routedOptions('verification').map(option => option.name), ['setup'], '/verification should expose only its setup control panel');
     assert.deepEqual(routedOptions('backup').map(option => option.name), ['setup'], '/backup should expose only its setup control panel');
     assert.deepEqual(routedOptions('logs').map(option => option.name), ['setup'], '/logs should expose only its setup control panel');
+    const roleActions = routedOptions('roles').find(option => option.name === 'role');
+    assert.ok(roleActions, '/roles role utility must remain available');
+    assert.deepEqual(roleActions.options.map(option => option.name), ['info', 'create'], 'protected-role actions must exist only in /protectedrole setup, not duplicate /roles role actions');
+    assert.deepEqual(routedOptions('protectedrole').map(option => option.name), ['setup'], '/protectedrole must remain the single protected-role control panel');
+    assert.deepEqual(routedOptions('logs').map(option => option.name), ['setup'], '/logs should expose its log-routing control panel');
+    assert.ok(routedOptions('general').some(option => option.name === 'logs-setup'), '/general logs-setup must remain the separate initial private-channel provisioning workflow');
     const rolePanelRoute = routedOptions('roles').find(option => option.name === 'rolepanel');
     assert.ok(rolePanelRoute, '/roles rolepanel control center must remain available');
     assert.deepEqual(rolePanelRoute.options.map(option => option.name), ['setup'], 'role panel management should expose only its setup control panel');
