@@ -155,3 +155,27 @@ test('verification log channel validation checks guild, channel type and bot sen
     assert.match(foreign.reason, /from this server/);
   } finally { f.close(); }
 });
+
+
+test('verification setup publish refuses invalid configuration without enabling or saving it', async () => {
+  const f = fixture();
+  try {
+    let response;
+    const interaction = {
+      customId: 'demon:verifysetup:publish:80000000000000001:' + verifiedId,
+      inGuild: () => true,
+      isButton: () => true,
+      isChannelSelectMenu: () => false,
+      isRoleSelectMenu: () => false,
+      isModalSubmit: () => false,
+      guildId,
+      guild: f.guild,
+      user: { id: ownerId },
+      memberPermissions: { has: () => true },
+      reply: async value => { response = value; }
+    };
+    await handleVerificationSetupPanel(interaction, { database: f.db });
+    assert.match(response.content, /channel is missing/i);
+    assert.equal(createRulesVerificationService(f.db).getVerification(guildId), null);
+  } finally { f.close(); }
+});
