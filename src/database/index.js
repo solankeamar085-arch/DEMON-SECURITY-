@@ -358,6 +358,7 @@ export function createDatabase(databasePath) {
   if (!rulesPanelColumns.has('panel_message_id')) db.exec('ALTER TABLE rules_panels ADD COLUMN panel_message_id TEXT');
   const verificationColumns = new Set(db.prepare('PRAGMA table_info(verification_settings)').all().map(column => column.name));
   if (!verificationColumns.has('panel_message_id')) db.exec('ALTER TABLE verification_settings ADD COLUMN panel_message_id TEXT');
+  db.exec('UPDATE verification_settings SET enabled=0 WHERE panel_message_id IS NULL');
   const ticketSettingColumns = new Set(db.prepare('PRAGMA table_info(ticket_settings)').all().map(column => column.name));
   if (!ticketSettingColumns.has('max_open_tickets')) db.exec('ALTER TABLE ticket_settings ADD COLUMN max_open_tickets INTEGER NOT NULL DEFAULT 1');
   if (!ticketSettingColumns.has('panel_message_id')) db.exec('ALTER TABLE ticket_settings ADD COLUMN panel_message_id TEXT');
