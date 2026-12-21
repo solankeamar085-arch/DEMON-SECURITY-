@@ -16,7 +16,7 @@ export default {
   if(!target.moderatable)return i.reply({content:'DEMON cannot modify this member because of bot permissions or role hierarchy.',ephemeral:true});
   const reason=i.options.getString('reason')||'No reason provided';await i.deferReply({ephemeral:true});
   const service=createModerationService(client.database);
-  const n=service.beginCase({guildId:i.guildId,action:'untimeout',targetId:user.id,moderatorId:i.user.id,reason});
+  let n; try { n=service.beginCase({guildId:i.guildId,action:'untimeout',targetId:user.id,moderatorId:i.user.id,reason}); } catch(error) { client.logger?.error('Could not create untimeout case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No timeout removal was attempted; check the bot database and try again.'); }
   try{
    await target.timeout(null,`Case #${n} • ${reason} • Moderator: ${i.user.id}`);
    try { service.completeCase(i.guildId,n,i.user.id); }
