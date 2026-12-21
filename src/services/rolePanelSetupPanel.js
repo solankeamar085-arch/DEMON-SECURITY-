@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionsBitField, StringSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType, RoleSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
-import { createRolePanelService, buildRolePanelMessage, isSelfAssignableRole, canManageRoleTarget, deletePublishedRolePanelMessage } from './rolePanels.js';
+import { createRolePanelService, buildRolePanelMessage, isSelfAssignableRole, canManageRoleTarget, deletePublishedRolePanelMessage, commitRolePanelPublication } from './rolePanels.js';
 const P='demon:rolepanelsetup:', MANAGE=PermissionsBitField.Flags.ManageRoles;
 const CH=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks];
 const drafts=new Map();
@@ -43,15 +43,31 @@ async function publish(i,client,id,channelId){
  const payload=buildRolePanelMessage(panel,i.guild,bot,client.database);
  if(!payload.components.length)return i.update({content:'No eligible roles remain. Nothing was published.',embeds:[],components:[]});
  let sent=null;
- if(panel.channel_id===channel.id&&panel.message_id){const existing=await channel.messages.fetch(panel.message_id).catch(()=>null);if(existing)sent=await existing.edit(payload).catch(()=>null);}
- if(!sent){
-  sent=await channel.send(payload);
-  if(panel.message_id&&!(await deletePublishedRolePanelMessage(i.guild,panel))){
-   await sent.delete().catch(()=>{});
-   return i.update({content:'The new panel was not saved because the previous published message could not be safely removed. Check DEMON channel permissions and try again.',embeds:[],components:[]});
+ if(panel.channel_id===channel.id&&panel.message_id){
+  const existing=await channel.messages.fetch(panel.message_id).catch(()=>null);
+  if(existing){
+   try { sent=await existing.edit(payload); }
+   catch(error){ client.logger?.warn?.('Role panel edit failed; attempting replacement publish',{guildId:i.guildId,panelId:id,error:error.message}); }
   }
  }
- service.setPublished(id,i.guildId,channel.id,sent.id);
+ if(!sent){
+  try { sent=await channel.send(payload); }
+  catch(error){ client.logger?.warn?.('Role panel send failed',{guildId:i.guildId,panelId:id,error:error.message});return i.update({content:'DEMON could not publish this panel. Check channel permissions and try again.',embeds:[],components:[]}); }
+  const committed=await commitRolePanelPublication({service,guild:i.guild,panel,channelId:channel.id,message:sent,logger:client.logger});
+  if(!committed.ok){
+   const detail=committed.reason==='save_failed'
+    ? 'The public message was not saved to the database. DEMON attempted to remove it; check the channel if it is still visible, then retry.'
+    : 'The previous panel could not be safely retired. DEMON rolled back the saved reference and attempted to remove the new message. Check the channel before retrying.';
+   return i.update({content:detail,embeds:[],components:[]});
+  }
+ } else {
+  try {
+   if(!service.setPublished(id,i.guildId,channel.id,sent.id)) throw new Error('Panel record no longer exists.');
+  } catch(error) {
+   client.logger?.error?.('Role panel edit succeeded but publication metadata could not be confirmed',{guildId:i.guildId,panelId:id,error:error.message});
+   return i.update({content:'The existing public message was edited, but its database record could not be confirmed. Do not publish another copy yet; an administrator should review the panel record.',embeds:[],components:[]});
+  }
+ }
  return i.update(detail(i,service.get(id,i.guildId),'Published successfully in <#'+channel.id+'>.'));
 }
 export async function handleRolePanelSetupPanel(i,client){
