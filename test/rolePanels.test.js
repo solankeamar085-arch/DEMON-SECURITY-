@@ -521,7 +521,7 @@ test('TemporaryRole setup panel cancels an assignment when the member has left t
    update:async payload=>{response=payload;return payload;},reply:async payload=>{response=payload;return payload;}};
   const client={database:db,logger:{warn:()=>{},error:()=>{}}};
   await handleTemporaryRoleSetupPanel(interaction,client);
-  assert.match(response.embeds?.[0]?.description||response.content,/Temporary assignment cancelled/i);
+  assert.match(response.embeds?.[0]?.toJSON?.().description||response.content,/Temporary assignment cancelled/i);
   assert.equal(svc.list(guildId).length,0);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
