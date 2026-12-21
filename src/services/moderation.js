@@ -23,6 +23,7 @@ export function createModerationService(db) {
     return db.prepare('SELECT case_number,action,target_id,moderator_id,reason,expires_at,status,created_at FROM moderation_cases WHERE guild_id=? AND target_id=? ORDER BY case_number DESC LIMIT ?').all(guildId,targetId,Math.min(25,Math.max(1,Number(limit)||10)));
   }
   function getWarnings(guildId,targetId) {
+    if(!/^\\d{17,20}$/.test(String(guildId))||!/^\\d{17,20}$/.test(String(targetId))) return [];
     return db.prepare("SELECT case_number,reason,moderator_id,created_at FROM moderation_cases WHERE guild_id=? AND target_id=? AND action='warn' ORDER BY case_number DESC LIMIT 25").all(guildId,targetId);
   }
   function listRecentCases(guildId,limit=10) {
