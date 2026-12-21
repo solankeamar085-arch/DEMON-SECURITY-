@@ -36,7 +36,7 @@ export default {
     if (sub === 'list') {
       const rows = service.list(i.guildId);
       const lines = rows.slice(0, 20).map(row => `• ${row.emoji_display} → <@&${row.role_id}> on message \`${row.message_id}\` in <#${row.channel_id}>`);
-      return i.reply({ content: rows.length ? lines.join('\\n') : 'No reaction roles configured.', ephemeral: true });
+      return i.reply({ content: rows.length ? lines.join('\n') : 'No reaction roles configured.', ephemeral: true });
     }
     const messageId = i.options.getString('message_id', true);
     let emoji;
