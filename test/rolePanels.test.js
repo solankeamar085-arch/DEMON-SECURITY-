@@ -384,3 +384,14 @@ test('TemporaryRole command fails closed on transient target member lookup error
  assert.match(replies[0].content,/could not verify that member/i);
  assert.doesNotMatch(replies[0].content,/not currently in this server/i);
 });
+
+
+test('self-service role eligibility blocks additional administrative permissions',()=>{
+ const guild={id:'20000000000000001'};
+ const bot={roles:{highest:{position:20}}};
+ const role={
+  id:'40000000000000001',guild,managed:false,position:5,
+  permissions:{has:flag=>flag===PermissionsBitField.Flags.ManageEvents}
+ };
+ assert.equal(isSelfAssignableRole(role,bot),false);
+});
