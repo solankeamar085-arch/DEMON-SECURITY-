@@ -167,6 +167,18 @@ export async function handleSetupInteraction(i,client) {
   if (!canOpenSetup(i,client)) { await i.reply({content:'You need Manage Server permission or a DEMON staff role delegated by the server owner.',ephemeral:true}); return true; }
   const parts=i.customId.split(':');
   const action=parts[2];
+  // Re-check category authorization on every setup interaction; the ephemeral
+  // panel is not an authorization boundary and custom IDs can be replayed.
+  if (['channel','message-edit','preview','channel-select','message-modal'].includes(action)
+      && ['welcome','goodbye'].includes(parts[3])
+      && !canAccessCategory(i,client,parts[3])) {
+    await i.reply({content:'Your delegated DEMON access does not include Welcome/Goodbye configuration.',ephemeral:true});
+    return true;
+  }
+  if (action === 'back' && CATEGORY_MAP.has(parts[3]) && !canAccessCategory(i,client,parts[3])) {
+    await i.reply({content:'Your delegated DEMON access does not include this setup category.',ephemeral:true});
+    return true;
+  }
   if (i.isStringSelectMenu() && action==='category') {
     if (!CATEGORY_MAP.has(i.values[0]) || !canAccessCategory(i,client,i.values[0])) { await i.reply({content:'Your delegated DEMON access does not include this setup category.',ephemeral:true}); return true; }
     await i.update(categoryPayload(i,i.values[0],client));
