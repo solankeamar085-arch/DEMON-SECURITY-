@@ -228,7 +228,7 @@ export async function handleSecuritySetupPanel(i, client) {
     }
     return i.update(panelPayload(i, client, command, 'Detection settings saved. Protection enable/disable state was not changed.'));
   }
-  if (!i.isButton()) return;
+  if (!i.isButton()) return replyEphemeral(i, { content: 'This security panel action is not supported or has expired. Reopen the setup command and try again.' });
   if (action === 'toggle') {
     const enabled = !service.isEnabled(i.guildId, module.key);
     if (enabled && AUDIT_LOG_MODULES.has(command) && !hasAuditLogAccess(i.guild)) {
