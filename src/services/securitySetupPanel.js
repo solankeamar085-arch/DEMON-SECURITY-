@@ -28,6 +28,11 @@ const MODULES = {
 };
 const customId = (command, action) => PREFIX + command + ':' + action;
 
+function replyEphemeral(i, payload) {
+  const response = { ...payload, ephemeral: true };
+  return i.deferred || i.replied ? i.followUp(response) : i.reply(response);
+}
+
 function configDescription(service, guildId, module) {
   if (module.config === 'nuke') {
     const cfg = service.getNukeConfig(guildId);
@@ -166,20 +171,24 @@ export async function handleSecuritySetupPanel(i, client) {
   }
   const service = createSecurityService(client.database);
   if (i.isUserSelectMenu() && action === 'add-user') {
-    const added = service.addWhitelist(i.guildId, i.values[0], 'user', module.key, i.user.id);
+    const member = await i.guild.members.fetch(i.values[0]).catch(() => null);
+    if (!member || member.guild?.id !== i.guildId) {
+      return replyEphemeral(i, { content: 'Choose a current member of this server. Users outside this server cannot be trusted here.' });
+    }
+    const added = service.addWhitelist(i.guildId, member.id, 'user', module.key, i.user.id);
     return i.update(panelPayload(i, client, command, added ? 'User added to this protection’s trusted list.' : 'That user is already trusted.'));
   }
   if (i.isRoleSelectMenu() && action === 'add-role') {
     const role = await i.guild.roles.fetch(i.values[0]).catch(() => null);
-    if (!role || role.id === i.guildId || role.managed || role.guild.id !== i.guildId) return i.reply({ content: 'Choose a normal, non-managed role other than @everyone.', ephemeral: true });
+    if (!role || role.id === i.guildId || role.managed || role.guild.id !== i.guildId) return replyEphemeral(i, { content: 'Choose a normal, non-managed role other than @everyone.' });
     const added = service.addWhitelist(i.guildId, role.id, 'role', module.key, i.user.id);
     return i.update(panelPayload(i, client, command, added ? 'Role added to this protection’s trusted list.' : 'That role is already trusted.'));
   }
   if (i.isChannelSelectMenu() && action === 'add-channel') {
-    if (!CHANNEL_WHITELIST_MODULES.has(command)) return i.reply({ content: 'Channel whitelist is not supported by this detector.', ephemeral: true });
+    if (!CHANNEL_WHITELIST_MODULES.has(command)) return replyEphemeral(i, { content: 'Channel whitelist is not supported by this detector.' });
     const channel = await i.guild.channels.fetch(i.values[0]).catch(() => null);
     if (!channel || channel.guild?.id !== i.guildId || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) {
-      return i.reply({ content: 'Choose a text or announcement channel from this server.', ephemeral: true });
+      return replyEphemeral(i, { content: 'Choose a text or announcement channel from this server.' });
     }
     const added = service.addChannelWhitelist(i.guildId, channel.id, module.key, i.user.id);
     return i.update(panelPayload(i, client, command, added ? 'Channel added to this protection’s trusted list. Detection is skipped in that channel.' : 'That channel is already trusted.'));
@@ -187,7 +196,7 @@ export async function handleSecuritySetupPanel(i, client) {
   if (i.isStringSelectMenu() && action === 'remove-whitelist') {
     const [subjectType, subjectId, moduleKey] = i.values[0].split(':');
     if (!['user', 'role', 'channel'].includes(subjectType) || !/^\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
-      return i.reply({ content: 'That trusted-list entry is invalid or no longer available.', ephemeral: true });
+      return replyEphemeral(i, { content: 'That trusted-list entry is invalid or no longer available.' });
     }
     const removed = subjectType === 'channel'
       ? service.removeChannelWhitelist(i.guildId, subjectId, moduleKey, i.user.id)
@@ -208,7 +217,7 @@ export async function handleSecuritySetupPanel(i, client) {
         service.setRaidConfig(i.guildId, { threshold, windowSeconds, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
       }
     } catch (error) {
-      return i.reply({ content: error.message, ephemeral: true });
+      return replyEphemeral(i, { content: error.message });
     }
     return i.update(panelPayload(i, client, command, 'Detection settings saved. Protection enable/disable state was not changed.'));
   }
@@ -216,13 +225,13 @@ export async function handleSecuritySetupPanel(i, client) {
   if (action === 'toggle') {
     const enabled = !service.isEnabled(i.guildId, module.key);
     if (enabled && AUDIT_LOG_MODULES.has(command) && !hasAuditLogAccess(i.guild)) {
-      return i.reply({ content: 'I need the **View Audit Log** permission before enabling this detector. Grant that permission to DEMON, then refresh this panel and try again.', ephemeral: true });
+      return replyEphemeral(i, { content: 'I need the **View Audit Log** permission before enabling this detector. Grant that permission to DEMON, then refresh this panel and try again.' });
     }
     service.setModule(i.guildId, module.key, enabled, i.user.id);
     return i.update(panelPayload(i, client, command, module.label + ' is now ' + (enabled ? 'ENABLED' : 'DISABLED') + '.'));
   }
   if (action === 'config') {
-    if (!module.config) return i.reply({ content: 'This detector does not yet have configurable thresholds.', ephemeral: true });
+    if (!module.config) return replyEphemeral(i, { content: 'This detector does not yet have configurable thresholds.' });
     return i.showModal(makeConfigModal(command, module, service, i.guildId));
   }
   if (action === 'incidents') {
@@ -231,7 +240,7 @@ export async function handleSecuritySetupPanel(i, client) {
       ? rows.map(row => '**#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.status.toUpperCase() + '**\n' + row.incident_type + (row.actor_id ? ' • <@' + row.actor_id + '>' : '')).join('\n\n').slice(0, 3900)
       : 'No recent incidents.';
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Recent Security Incidents').setDescription(description).setFooter({ text: 'Incident review only • No automatic punishment.' });
-    return i.reply({ embeds: [embed], ephemeral: true, allowedMentions: { parse: [] } });
+    return replyEphemeral(i, { embeds: [embed], allowedMentions: { parse: [] } });
   }
   if (action === 'whitelist' || action === 'refresh') return i.update(panelPayload(i, client, command));
 }
