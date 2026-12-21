@@ -14,18 +14,16 @@ test('warn command does not claim success when its case and audit record cannot 
     const actorId = '50000000000000001';
     const targetId = '30000000000000001';
     const replies = [];
+    const target = {
+      id: targetId,
+      guild: null,
+      roles: { highest: { comparePositionTo: () => -1 } }
+    };
     const guild = {
       id: guildId,
       ownerId: actorId,
-      members: {
-        fetch: async () => ({
-          id: targetId,
-          guild: null,
-          roles: { highest: { comparePositionTo: () => -1 } }
-        })
-      }
+      members: { fetch: async () => target }
     };
-    const target = await guild.members.fetch(targetId);
     target.guild = guild;
     const interaction = {
       client: { database: db },
