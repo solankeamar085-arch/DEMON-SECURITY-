@@ -26,7 +26,8 @@ export function createRulesVerificationService(db) {
       .run(v.guildId,v.channelId,v.verifiedRoleId,v.unverifiedRoleId||null,v.logChannelId||null,v.message,v.bannerUrl||null,v.actorId);
     return getVerification(v.guildId);
   };
-  const setVerificationPanelMessage = (guildId,messageId) => db.prepare('UPDATE verification_settings SET panel_message_id=? WHERE guild_id=?').run(messageId,guildId).changes>0;\n  const setVerificationEnabled = (guildId, enabled, actorId) => db.prepare('UPDATE verification_settings SET enabled=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(enabled?1:0,actorId,guildId).changes>0;
+  const setVerificationPanelMessage = (guildId,messageId) => db.prepare('UPDATE verification_settings SET panel_message_id=? WHERE guild_id=?').run(messageId,guildId).changes>0;
+  const setVerificationEnabled = (guildId, enabled, actorId) => db.prepare('UPDATE verification_settings SET enabled=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(enabled?1:0,actorId,guildId).changes>0;
   const hasAcceptedRules = (guildId,userId) => !!db.prepare('SELECT 1 FROM rules_acceptances WHERE guild_id=? AND user_id=?').get(guildId,userId);
   const acceptRules = (guildId,userId) => db.prepare('INSERT OR IGNORE INTO rules_acceptances (guild_id,user_id) VALUES (?,?)').run(guildId,userId).changes>0;
   const isVerified = (guildId,userId) => !!db.prepare('SELECT 1 FROM verification_records WHERE guild_id=? AND user_id=?').get(guildId,userId);
