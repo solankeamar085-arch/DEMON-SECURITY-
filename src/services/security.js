@@ -15,6 +15,7 @@ export function createSecurityService(db){
   if(!validId(guildId))throw new TypeError('Invalid guild ID.');
   const row=db.prepare("SELECT config_json FROM guild_module_settings WHERE guild_id=? AND module_key='anti_raid'").get(guildId);
   let saved={};try{saved=JSON.parse(row?.config_json||'{}');}catch{}
+  if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
   return {
    threshold:Number.isInteger(saved.threshold)&&saved.threshold>=3&&saved.threshold<=30?saved.threshold:DEFAULT_RAID_CONFIG.threshold,
    windowSeconds:Number.isInteger(saved.windowSeconds)&&saved.windowSeconds>=5&&saved.windowSeconds<=120?saved.windowSeconds:DEFAULT_RAID_CONFIG.windowSeconds,
@@ -26,6 +27,7 @@ export function createSecurityService(db){
   const row=db.prepare("SELECT config_json FROM guild_module_settings WHERE guild_id=? AND module_key='anti_alt'").get(guildId);
   let saved={};
   try{saved=JSON.parse(row?.config_json||'{}');}catch{}
+  if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
   // Preserve the legacy Anti-Alt threshold for servers upgrading from the shared Anti-Raid setting.
   const legacy=saved.minAccountAgeHours===undefined?getRaidConfig(guildId).minAccountAgeHours:undefined;
   const value=saved.minAccountAgeHours??legacy;
@@ -45,6 +47,7 @@ export function createSecurityService(db){
   if(!validId(guildId))throw new TypeError('Invalid guild ID.');
   const row=db.prepare("SELECT config_json FROM guild_module_settings WHERE guild_id=? AND module_key='anti_nuke'").get(guildId);
   let saved={};try{saved=JSON.parse(row?.config_json||'{}');}catch{}
+  if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
   return {
    threshold:Number.isInteger(saved.threshold)&&saved.threshold>=2&&saved.threshold<=15?saved.threshold:5,
    windowSeconds:Number.isInteger(saved.windowSeconds)&&saved.windowSeconds>=5&&saved.windowSeconds<=60?saved.windowSeconds:10
