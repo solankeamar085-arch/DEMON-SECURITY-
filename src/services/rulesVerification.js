@@ -19,9 +19,9 @@ export function createRulesVerificationService(db) {
   const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
   const saveVerification = v => {
     db.prepare(`INSERT INTO verification_settings (guild_id,channel_id,verified_role_id,unverified_role_id,log_channel_id,message,banner_url,enabled,updated_by)
-      VALUES (?,?,?,?,?,?,?,1,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,verified_role_id=excluded.verified_role_id,
+      VALUES (?,?,?,?,?,?,?,0,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,verified_role_id=excluded.verified_role_id,
       unverified_role_id=excluded.unverified_role_id,log_channel_id=excluded.log_channel_id,message=excluded.message,banner_url=excluded.banner_url,
-      enabled=1,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
+      updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
       .run(v.guildId,v.channelId,v.verifiedRoleId,v.unverifiedRoleId||null,v.logChannelId||null,v.message,v.bannerUrl||null,v.actorId);
     return getVerification(v.guildId);
   };
