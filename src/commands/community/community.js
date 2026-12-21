@@ -47,10 +47,17 @@ export default {
    const bot=await i.guild.members.fetchMe(),perms=channel.permissionsFor(bot);
    if(!perms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.editReply('DEMON is missing View Channel, Send Messages or Embed Links in the suggestion channel. Ask an administrator to fix channel permissions.');
    const row=svc.createSuggestion({guildId:i.guildId,channelId:channel.id,authorId:i.user.id,content:i.options.getString('idea',true)});
-   let sent;
-   try{sent=await channel.send({embeds:[buildSuggestionEmbed(row)],allowedMentions:{parse:[]}});}
-   catch(error){svc.deleteUnpublishedSuggestion(row.suggestion_id,i.guildId);client.logger?.error('Suggestion publish failed',{guildId:i.guildId,suggestionId:row.suggestion_id,error:error.message});return i.editReply('Suggestion could not be published. No incomplete suggestion was saved; please try again later.');}
-   client.database.prepare('UPDATE suggestions SET message_id=? WHERE suggestion_id=? AND guild_id=?').run(sent.id,row.suggestion_id,i.guildId);
+   let sent=null;
+   try{
+    sent=await channel.send({embeds:[buildSuggestionEmbed(row)],allowedMentions:{parse:[]}});
+    const saved=client.database.prepare("UPDATE suggestions SET message_id=? WHERE suggestion_id=? AND guild_id=? AND status='pending' AND message_id IS NULL").run(sent.id,row.suggestion_id,i.guildId);
+    if(saved.changes!==1)throw new Error('Suggestion message reference was not saved.');
+   }catch(error){
+    if(sent){try{await sent.delete('Rolling back DEMON suggestion because its database reference could not be saved');}catch(cleanupError){client.logger?.error('Suggestion message rollback failed',{guildId:i.guildId,suggestionId:row.suggestion_id,error:cleanupError?.message||String(cleanupError)});}}
+    const removed=svc.deleteUnpublishedSuggestion(row.suggestion_id,i.guildId);
+    client.logger?.error('Suggestion publish failed',{guildId:i.guildId,suggestionId:row.suggestion_id,recordRemoved:removed,error:error?.message||String(error)});
+    return i.editReply('Suggestion could not be published safely. DEMON rolled back the incomplete suggestion record; please try again later.');
+   }
    return i.editReply('Suggestion #'+row.suggestion_id+' submitted in '+channel+'.');
   }
   if(sub==='suggestion-list'){
