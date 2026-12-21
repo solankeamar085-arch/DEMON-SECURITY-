@@ -24,9 +24,11 @@ export default {
     let caseNumber; try { caseNumber=service.beginCase({guildId:i.guildId,action:'ban',targetId:user.id,moderatorId:i.user.id,reason}); } catch(error) { client.logger?.error('Could not create ban case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No ban was attempted; check the bot database and try again.'); }
     try { await i.guild.members.ban(user.id,{reason:`Case #${caseNumber} • ${reason} • Moderator: ${i.user.id}`,deleteMessageSeconds:days*86400}); }
     catch(error) {
-      try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??null); }
-      catch(recordError) { client.logger?.error('Failed to mark rejected ban case as failed',{guildId:i.guildId,caseNumber,error:recordError.message}); }
-      return i.editReply('Ban was not confirmed by Discord. The moderation case records the failed attempt when database logging is available.');
+      if(Number.isInteger(error.status)&&error.status>=400&&error.status<500) {
+        try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??error.status); }
+        catch(recordError) { client.logger?.error('Failed to mark rejected ban case as failed',{guildId:i.guildId,caseNumber,error:recordError.message}); }
+      } else client.logger?.warn('Ban API result is ambiguous; case left pending for review',{guildId:i.guildId,caseNumber,error:error.message});
+      return i.editReply('Ban was not confirmed. A definitive Discord rejection is marked failed; an uncertain result remains pending for review.');
     }
     try { service.completeCase(i.guildId,caseNumber,i.user.id); }
     catch(error) {
