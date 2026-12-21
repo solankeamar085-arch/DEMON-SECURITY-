@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -179,4 +180,33 @@ test('verification setup publish refuses invalid configuration without enabling 
     assert.match(response.content, /channel is missing/i);
     assert.equal(createRulesVerificationService(f.db).getVerification(guildId), null);
   } finally { f.close(); }
+});
+
+test('database migration disables legacy verification until a current panel is published', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-verify-legacy-migration-'));
+  const file = join(directory, 'legacy.sqlite');
+  const legacy = new Database(file);
+  try {
+    legacy.exec(`
+      CREATE TABLE verification_settings (
+        guild_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, verified_role_id TEXT NOT NULL,
+        unverified_role_id TEXT, log_channel_id TEXT, message TEXT NOT NULL,
+        banner_url TEXT, enabled INTEGER NOT NULL DEFAULT 1, updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO verification_settings (guild_id,channel_id,verified_role_id,message,enabled,updated_by)
+      VALUES ('20000000000000001','40000000000000001','50000000000000001','Verify',1,'owner');
+    `);
+  } finally {
+    legacy.close();
+  }
+  const upgraded = createDatabase(file);
+  try {
+    const row = upgraded.prepare('SELECT enabled,panel_message_id FROM verification_settings WHERE guild_id=?').get(guildId);
+    assert.equal(row.enabled, 0);
+    assert.equal(row.panel_message_id, null);
+  } finally {
+    upgraded.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
