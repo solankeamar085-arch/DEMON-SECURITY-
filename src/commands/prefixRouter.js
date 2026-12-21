@@ -1,4 +1,5 @@
 import { Collection, CommandInteractionOptionResolver, PermissionsBitField } from 'discord.js';
+import { hasGuildPermission } from '../services/access.js';
 
 const CATEGORIES = {
   moderation: ['automod','ban','kick','lockdown','modlog','purge','slowmode','timeout','unban','untimeout','warn','warnconfig','warnings'],
@@ -61,7 +62,7 @@ export async function handlePrefixMessage(message,client,prefix){
   if(category==='ping')return message.reply('Pong! Gateway latency: '+client.ws.ping+'ms.');
   if(category==='prefix'){
     if(args[0]?.toLowerCase()!=='set')return message.reply('Usage: d!prefix set new-prefix');
-    if(!message.member.permissions.has(PermissionsBitField.Flags.ManageGuild))return message.reply('Manage Server permission required.');
+    if(!message.guild || !message.member || !hasGuildPermission(message.member, PermissionsBitField.Flags.ManageGuild, client.database))return message.reply('Manage Server permission required (or eligible DEMON High Staff access).');
     const next=args[1];if(!next||next.length>5||/\s/.test(next))return message.reply('Prefix must be 1–5 characters.');
     client.database.prepare('INSERT INTO guild_settings (guild_id,prefix) VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET prefix=excluded.prefix,updated_at=CURRENT_TIMESTAMP').run(message.guild.id,next);
     return message.reply('Prefix updated to '+next+'.');
