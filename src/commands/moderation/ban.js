@@ -20,8 +20,19 @@ export default {
     if (!target && !(await requireGuildAccess(i, { permissions: PermissionsBitField.Flags.BanMembers }))) return;
     if (target?.bannable === false) return i.reply({ content: 'DEMON cannot ban this member. Check bot permissions and role hierarchy.', ephemeral: true });
     await i.deferReply({ ephemeral: true });
-    await i.guild.members.ban(user.id, { reason: `Case pending • ${reason} • Moderator: ${i.user.id}`, deleteMessageSeconds: days * 86400 });
-    const caseNumber = createModerationService(client.database).addCase({ guildId: i.guildId, action: 'ban', targetId: user.id, moderatorId: i.user.id, reason });
+    const service=createModerationService(client.database);
+    const caseNumber=service.beginCase({guildId:i.guildId,action:'ban',targetId:user.id,moderatorId:i.user.id,reason});
+    try { await i.guild.members.ban(user.id,{reason:`Case #${caseNumber} • ${reason} • Moderator: ${i.user.id}`,deleteMessageSeconds:days*86400}); }
+    catch(error) {
+      try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??null); }
+      catch(recordError) { client.logger?.error('Failed to mark rejected ban case as failed',{guildId:i.guildId,caseNumber,error:recordError.message}); }
+      return i.editReply('Ban was not confirmed by Discord. The moderation case records the failed attempt when database logging is available.');
+    }
+    try { service.completeCase(i.guildId,caseNumber,i.user.id); }
+    catch(error) {
+      client.logger?.error('Ban applied but case completion could not be recorded',{guildId:i.guildId,caseNumber,error:error.message});
+      return i.editReply(`Ban was applied, but case #${caseNumber} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
+    }
     await sendGuildLog(client, i.guildId, 'moderation', { content: `**BAN • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
     await i.editReply(`**Ban successful** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}`);
   }
