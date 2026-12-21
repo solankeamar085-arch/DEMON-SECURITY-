@@ -8,6 +8,7 @@ import {createModerationToolsService} from '../src/services/moderationTools.js';
 import {createModerationService} from '../src/services/moderation.js';
 import moderationCommand from '../src/commands/moderation/moderation.js';
 import {buildModerationSetupPanel,handleModerationSetupPanel} from '../src/services/moderationSetupPanel.js';
+import lockdownCommand from '../src/commands/moderation/lockdown.js';
 test('warning thresholds are guild-scoped, bounded and count recorded warnings',()=>{
  const dir=mkdtempSync(join(tmpdir(),'demon-mod-tools-')),db=createDatabase(join(dir,'test.sqlite'));
  const tools=createModerationToolsService(db),mod=createModerationService(db);
@@ -90,5 +91,33 @@ test('moderation warning panel hides internal database errors',async()=>{
   assert.doesNotMatch(replies[0].content,/private SQL failure|SQL/i);
   assert.equal(createModerationToolsService(db).getWarningThreshold(guild),3);
   assert.equal(errors.length,1);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('lockdown retains its recovery record when Discord permission update fails',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-lockdown-api-failure-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const guildId='20000000000000001',channelId='30000000000000001',actorId='50000000000000001',everyoneId='60000000000000001';
+  const replies=[],warnings=[];
+  const channel={
+   id:channelId,permissionOverwrites:{cache:new Map(),edit:async()=>{throw new Error('Discord request timed out');}},
+  };
+  const guild={
+   id:guildId,ownerId:'70000000000000001',roles:{everyone:{id:everyoneId}},
+   members:{me:{permissionsIn:()=>({has:()=>true})}}
+  };
+  const client={database:db,logger:{warn:(message,meta)=>warnings.push({message,meta})}};
+  const interaction={
+   inGuild:()=>true,guildId,guild,client,user:{id:actorId},
+   member:{id:actorId,guild,permissions:{has:()=>true}},
+   options:{getChannel:()=>channel,getSubcommand:()=>'lock'},
+   reply:async payload=>{replies.push(payload);return payload;}
+  };
+  await lockdownCommand.execute(interaction,client);
+  const saved=createModerationToolsService(db).getLockdown(guildId,channelId);
+  assert.ok(saved,'recovery record must remain after an ambiguous Discord API failure');
+  assert.equal(saved.previous_send_messages,-1);
+  assert.match(replies[0].content,/saved previous permission state was retained/i);
+  assert.equal(warnings.length,1);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
