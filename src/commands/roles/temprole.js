@@ -65,6 +65,11 @@ export default {
   await member.roles.add(role,'Temporary role assigned by '+i.user.tag+': '+reason);
   try{svc.add({guildId:i.guildId,userId:member.id,roleId:role.id,expiresAt,actorId:i.user.id,reason});}
   catch(error){
+   // A concurrent command may have created the active assignment after the
+   // initial check. Preserve the role when that saved expiry now owns it.
+   if(error?.code==='TEMP_ROLE_ALREADY_ACTIVE'||svc.hasActive(i.guildId,member.id,role.id)) {
+    return i.reply({content:'An active temporary assignment already exists for this member and role. The existing expiry has been kept.',ephemeral:true});
+   }
    try {
     await member.roles.remove(role,'Temporary role schedule could not be saved');
     client.logger?.error('Temporary role schedule save failed; Discord role assignment was rolled back',{guildId:i.guildId,roleId:role.id,error:error.message});
