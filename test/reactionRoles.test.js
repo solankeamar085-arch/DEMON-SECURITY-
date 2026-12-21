@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createReactionRoleService, normalizeReactionEmoji, reactionEmojiKey, reconcileReactionRoleMappings } from '../src/services/reactionRoles.js';
+import { createRoleService } from '../src/services/roles.js';
+import { createReactionRoleService, normalizeReactionEmoji, reactionEmojiKey, reconcileReactionRoleMappings, registerReactionRoleListeners } from '../src/services/reactionRoles.js';
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'demon-reaction-'));
@@ -32,6 +33,30 @@ test('reaction emoji normalization accepts unicode and custom emoji formats', ()
   assert.throws(() => normalizeReactionEmoji('not emoji'), /Unicode emoji or a valid custom emoji/);
   assert.equal(reactionEmojiKey({ name: '🔥', id: null }), '🔥');
   assert.equal(reactionEmojiKey({ name: 'party', id: '123456789012345678' }), 'party:123456789012345678');
+});
+
+
+test('reaction removal still works after a mapped role becomes protected', async () => {
+  const ctx = setup();
+  try {
+    const guildId = '20000000000000001', roleId = '50000000000000001';
+    const service = createReactionRoleService(ctx.db);
+    service.add({ guildId, channelId: '30000000000000001', messageId: '40000000000000001', emojiKey: '🔥', emojiDisplay: '🔥', roleId, actorId: '60000000000000001' });
+    createRoleService(ctx.db).protectRole(guildId, roleId, 'Owner-only role', '60000000000000001');
+    let removeCount = 0, removeHandler;
+    const role = { id: roleId, guild: { id: guildId }, managed: false, position: 2, permissions: { has: () => false } };
+    const member = { roles: { cache: { has: id => id === roleId }, remove: async () => { removeCount++; } } };
+    const guild = {
+      id: guildId,
+      roles: { fetch: async () => role },
+      members: { fetchMe: async () => ({ permissions: { has: () => true }, roles: { highest: { position: 10 } } }), fetch: async () => member }
+    };
+    const client = { database: ctx.db, on: (event, handler) => { if (event === 'messageReactionRemove') removeHandler = handler; }, logger: { warn() {} } };
+    registerReactionRoleListeners(client);
+    const reaction = { partial: false, emoji: { name: '🔥', id: null }, message: { partial: false, id: '40000000000000001', guild } };
+    await removeHandler(reaction, { id: '70000000000000001', bot: false });
+    assert.equal(removeCount, 1);
+  } finally { ctx.close(); }
 });
 
 test('reaction role reconciliation removes only confirmed missing messages, channels and roles', async () => {
