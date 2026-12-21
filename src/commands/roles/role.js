@@ -3,12 +3,12 @@ import { inspectRole, createRoleService } from '../../services/roles.js';
 
 export default {
   category: 'roles',
-  data: new SlashCommandBuilder().setName('role').setDescription('Inspect, create and protect server roles.')
+  data: new SlashCommandBuilder().setName('role').setDescription('Inspect server roles and create basic roles.')
     .addSubcommand(s => s.setName('info').setDescription('View role details and permission risks.')
       .addRoleOption(o => o.setName('role').setDescription('Role to inspect').setRequired(true)))
     .addSubcommand(s => s.setName('create').setDescription('Create a basic role without privileged permissions.')
       .addStringOption(o => o.setName('name').setDescription('New role name').setRequired(true).setMaxLength(100))
-      .addStringOption(o => o.setName('color').setDescription('Hex color, e.g. #9f1239').setRequired(false)))
+      .addStringOption(o => o.setName('color').setDescription('Hex color, e.g. #9f1239').setRequired(false))),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     const service = createRoleService(client.database);
