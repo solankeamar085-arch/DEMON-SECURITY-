@@ -24,9 +24,11 @@ export default {
     let caseNumber; try { caseNumber=service.beginCase({guildId:i.guildId,action:'timeout',targetId:user.id,moderatorId:i.user.id,reason,expiresAt}); } catch(error) { client.logger?.error('Could not create timeout case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No timeout was attempted; check the bot database and try again.'); }
     try { await target.timeout(minutes*60000,`Case #${caseNumber} • ${reason} • Moderator: ${i.user.id}`); }
     catch(error) {
-      try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??null); }
-      catch(recordError) { client.logger?.error('Failed to mark rejected timeout case as failed',{guildId:i.guildId,caseNumber,error:recordError.message}); }
-      return i.editReply('Timeout was not confirmed by Discord. The moderation case records the failed attempt when database logging is available.');
+      if(Number.isInteger(error.status)&&error.status>=400&&error.status<500) {
+        try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??error.status); }
+        catch(recordError) { client.logger?.error('Failed to mark rejected timeout case as failed',{guildId:i.guildId,caseNumber,error:recordError.message}); }
+      } else client.logger?.warn('Timeout API result is ambiguous; case left pending for review',{guildId:i.guildId,caseNumber,error:error.message});
+      return i.editReply('Timeout was not confirmed. A definitive Discord rejection is marked failed; an uncertain result remains pending for review.');
     }
     try { service.completeCase(i.guildId,caseNumber,i.user.id); }
     catch(error) {
