@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createRoleService } from '../src/services/roles.js';
+import { PermissionsBitField } from 'discord.js';
+import { createRoleService, inspectRole } from '../src/services/roles.js';
 import rolesCommand from '../src/commands/roles/roles.js';
 import { buildRolesSetupPanel } from '../src/services/rolesSetupPanel.js';
 
@@ -40,4 +41,14 @@ test('roles setup is a directory that points to independent feature panels', () 
     assert.ok(fields.includes(command), 'missing independent setup command: ' + command);
   }
   assert.equal(panel.components, undefined);
+});
+
+
+test('role inspection flags additional elevated permissions as dangerous',()=>{
+ const role={
+  id:'40000000000000001',name:'Event Manager',hexColor:'#000000',position:4,managed:false,
+  permissions:{toArray:()=>['ManageEvents'],has:flag=>flag===PermissionsBitField.Flags.ManageEvents}
+ };
+ const details=inspectRole(role);
+ assert.deepEqual(details.dangerousPermissions,[PermissionsBitField.Flags.ManageEvents]);
 });
