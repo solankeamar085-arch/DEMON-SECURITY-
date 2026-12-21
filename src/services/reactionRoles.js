@@ -1,5 +1,5 @@
 import { PermissionsBitField } from 'discord.js';
-import { isSelfAssignableRole } from './rolePanels.js';
+import { isSelfAssignableRole, canBotManageRole } from './rolePanels.js';
 import { sendGuildLog } from './logChannels.js';
 
 export function reactionEmojiKey(emoji) {
@@ -107,11 +107,14 @@ export function registerReactionRoleListeners(client) {
         guild.members.fetchMe(),
         guild.members.fetch(user.id)
       ]);
-      if (!isSelfAssignableRole(role, botMember, client.database) || !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
+      if (!botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
       if (adding && !member.roles.cache.has(role.id)) {
+        if (!isSelfAssignableRole(role, botMember, client.database)) return;
         await member.roles.add(role, 'DEMON reaction role assignment');
         await deliverReactionRoleLog(client,guild.id,`Reaction role added: <@&${role.id}> to <@${user.id}>.`);
       } else if (!adding && member.roles.cache.has(role.id)) {
+        // Protection blocks new grants, not a member's ability to remove their own old role.
+        if (!canBotManageRole(role, botMember)) return;
         await member.roles.remove(role, 'DEMON reaction role removal');
         await deliverReactionRoleLog(client,guild.id,`Reaction role removed: <@&${role.id}> from <@${user.id}>.`);
       }
