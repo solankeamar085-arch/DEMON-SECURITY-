@@ -224,7 +224,12 @@ export async function handleSecuritySetupPanel(i, client) {
         service.setRaidConfig(i.guildId, { threshold, windowSeconds, minAccountAgeHours: Number(i.fields.getTextInputValue('age')) }, i.user.id);
       }
     } catch (error) {
-      return replyEphemeral(i, { content: error.message });
+      const isValidationError = error instanceof TypeError || error instanceof RangeError;
+      return replyEphemeral(i, {
+        content: isValidationError
+          ? error.message
+          : 'DEMON could not save these settings because of an internal error. No partial configuration was saved. Please try again later.'
+      });
     }
     return i.update(panelPayload(i, client, command, 'Detection settings saved. Protection enable/disable state was not changed.'));
   }
