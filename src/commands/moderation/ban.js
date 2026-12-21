@@ -14,7 +14,25 @@ export default {
     const user = i.options.getUser('member', true);
     const reason = i.options.getString('reason') || 'No reason provided';
     const days = i.options.getInteger('delete_days') ?? 0;
-    const target = await i.guild.members.fetch(user.id).catch(() => null);
+    let target = null;
+    try {
+      target = await i.guild.members.fetch(user.id);
+    } catch (error) {
+      // Only Discord's explicit Unknown Member response means the user is not
+      // currently in the guild. Network, permission, and server errors must
+      // not silently skip the actor's target-hierarchy check.
+      if (error?.code !== 10007) {
+        client.logger?.warn('Could not verify ban target membership; ban was not attempted', {
+          guildId: i.guildId,
+          targetId: user.id,
+          error: error?.message
+        });
+        return i.reply({
+          content: 'Could not verify whether that user is a current server member. No ban was attempted; try again.',
+          ephemeral: true
+        });
+      }
+    }
     if (target && !(await requireGuildAccess(i, { permissions: PermissionsBitField.Flags.BanMembers, target }))) return;
     if (user.id === i.user.id || user.id === i.guild.ownerId) return i.reply({ content: 'You cannot ban yourself or the server owner.', ephemeral: true });
     if (!target && !(await requireGuildAccess(i, { permissions: PermissionsBitField.Flags.BanMembers }))) return;
