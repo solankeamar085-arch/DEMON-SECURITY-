@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
 import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, handleRolePanelButton, deletePublishedRolePanelMessage } from '../src/services/rolePanels.js';
-import { createAutoRoleService } from '../src/services/autoRoles.js';
+import { createAutoRoleService, registerAutoRoleListener } from '../src/services/autoRoles.js';
 import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
 import autoRoleCommand from '../src/commands/roles/autorole.js';
@@ -337,4 +337,31 @@ test('role management helper enforces actor hierarchy and server-owner authority
   assert.equal(canManageRoleTarget(role, equal), false);
   assert.equal(canManageRoleTarget(role, owner), true);
   assert.equal(canManageRoleTarget(role, otherGuild), false);
+});
+
+
+test('AutoRole listener catches database failures without an unhandled rejection',async()=>{
+ let listener;
+ const warnings=[];
+ const client={
+  database:{prepare(){throw new Error('private database failure');}},
+  on:(event,handler)=>{if(event==='guildMemberAdd')listener=handler;},
+  logger:{warn:(message,meta)=>warnings.push({message,meta})}
+ };
+ registerAutoRoleListener(client);
+ await assert.doesNotReject(()=>listener({guild:{id:'20000000000000001'}}));
+ assert.equal(warnings.length,1);
+});
+
+test('role panel button handles database lookup failures without an unhandled rejection',async()=>{
+ const replies=[];
+ const interaction={
+  customId:'demon:rp:0123456789abcdef:40000000000000001',
+  inGuild:()=>true,guildId:'20000000000000001',
+  reply:async payload=>{replies.push(payload);}
+ };
+ const db={prepare(){throw new Error('private database failure');}};
+ assert.equal(await handleRolePanelButton(interaction,db),true);
+ assert.match(replies[0].content,/internal error/i);
+ assert.doesNotMatch(replies[0].content,/private database failure/i);
 });
