@@ -161,9 +161,16 @@ export function createSecuritySetupCommand(command) {
 }
 
 export async function handleSecuritySetupPanel(i, client) {
-  const [, , command, action] = i.customId.split(':');
+  const parts = typeof i.customId === 'string' ? i.customId.split(':') : [];
+  const command = parts[2];
+  const action = parts[3];
+  if (parts.length !== 4 || parts[0] !== 'demon' || parts[1] !== 'securitypanel' || !command || !action) {
+    return replyEphemeral(i, { content: 'This security panel action is invalid or expired. Reopen the setup command and try again.' });
+  }
   const module = MODULES[command];
-  if (!module) return;
+  if (!module) {
+    return replyEphemeral(i, { content: 'This security panel is not recognized. Reopen the correct setup command.' });
+  }
   if (!i.inGuild() || !hasInteractionPermission(i, MANAGE, client.database)) {
     const payload = { content: 'You need Manage Server permission to control this protection.', ephemeral: true };
     if (i.deferred || i.replied) return i.followUp(payload);
@@ -243,4 +250,5 @@ export async function handleSecuritySetupPanel(i, client) {
     return replyEphemeral(i, { embeds: [embed], allowedMentions: { parse: [] } });
   }
   if (action === 'whitelist' || action === 'refresh') return i.update(panelPayload(i, client, command));
+  return replyEphemeral(i, { content: 'This security panel action is not supported or has expired. Reopen the setup command and try again.' });
 }
