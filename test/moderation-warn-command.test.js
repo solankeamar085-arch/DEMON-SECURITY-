@@ -17,7 +17,7 @@ test('warn command does not claim success when its case and audit record cannot 
     const guild = { id: guildId, ownerId: '60000000000000001' };
     const actor = {
       id: actorId, guild,
-      permissions: { has: required => required.includes('ModerateMembers') },
+      permissions: { has: () => true },
       roles: { highest: { position: 10, comparePositionTo: other => 10 - other.position } }
     };
     const target = {
