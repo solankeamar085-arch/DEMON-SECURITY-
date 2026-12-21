@@ -75,10 +75,17 @@ export default {
    const pollPerms=i.channel.permissionsFor(await i.guild.members.fetchMe());
    if(!pollPerms?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in this channel to publish polls.',ephemeral:true});
    const row=svc.createPoll({guildId:i.guildId,channelId:i.channelId,creatorId:i.user.id,question,options,endsAt});
-   let sent;
-   try{sent=await i.channel.send(buildPollPayload(row));}
-   catch(error){svc.deleteUnpublishedPoll(row.poll_id,i.guildId);client.logger?.error('Poll publish failed',{guildId:i.guildId,pollId:row.poll_id,error:error.message});return i.reply({content:'Poll could not be published. No incomplete poll was saved; please try again later.',ephemeral:true});}
-   client.database.prepare('UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=?').run(sent.id,row.poll_id,i.guildId);
+   let sent=null;
+   try{
+    sent=await i.channel.send(buildPollPayload(row));
+    const saved=client.database.prepare("UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=? AND status='open' AND message_id IS NULL").run(sent.id,row.poll_id,i.guildId);
+    if(saved.changes!==1)throw new Error('Poll message reference was not saved.');
+   }catch(error){
+    if(sent){try{await sent.delete('Rolling back DEMON poll because its database reference could not be saved');}catch(cleanupError){client.logger?.error('Poll message rollback failed',{guildId:i.guildId,pollId:row.poll_id,error:cleanupError?.message||String(cleanupError)});}}
+    const removed=svc.deleteUnpublishedPoll(row.poll_id,i.guildId);
+    client.logger?.error('Poll publish failed',{guildId:i.guildId,pollId:row.poll_id,recordRemoved:removed,error:error?.message||String(error)});
+    return i.reply({content:'Poll could not be published safely. DEMON rolled back the incomplete poll record; please try again later.',ephemeral:true});
+   }
    if(endsAt)schedulePollExpiry(client,row.poll_id,i.guildId,endsAt);
    return i.reply({content:'Poll #'+row.poll_id+' published here.',ephemeral:true});
   }
