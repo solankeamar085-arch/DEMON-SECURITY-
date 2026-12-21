@@ -10,7 +10,7 @@ import { createAutoRoleService, registerAutoRoleListener } from '../src/services
 import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
 import autoRoleCommand from '../src/commands/roles/autorole.js';
-import { buildAutoRoleSetupPanel } from '../src/services/autoRoleSetupPanel.js';
+import { buildAutoRoleSetupPanel, handleAutoRoleSetupPanel } from '../src/services/autoRoleSetupPanel.js';
 import rolePanelCommand from '../src/commands/roles/rolepanel.js';
 import { buildRolePanelSetupPanel } from '../src/services/rolePanelSetupPanel.js';
 import reactionRoleCommand from '../src/commands/roles/reactionrole.js';
@@ -18,7 +18,7 @@ import { createReactionRoleService } from '../src/services/reactionRoles.js';
 import { buildReactionRoleSetupPanel, handleReactionRoleSetupPanel } from '../src/services/reactionRoleSetupPanel.js';
 import temporaryRoleCommand from '../src/commands/roles/temprole.js';
 import { createTemporaryRoleService } from '../src/services/temporaryRoles.js';
-import { buildTemporaryRoleSetupPanel } from '../src/services/temporaryRoleSetupPanel.js';
+import { buildTemporaryRoleSetupPanel, handleTemporaryRoleSetupPanel } from '../src/services/temporaryRoleSetupPanel.js';
 import staffCommand from '../src/commands/roles/staff.js';
 import { buildStaffSetupPanel } from '../src/services/staffSetupPanel.js';
 import protectedRoleCommand from '../src/commands/roles/protectedrole.js';
@@ -118,25 +118,35 @@ test('protected roles are isolated by guild, auditable and cannot be self-assign
   ctx.close();
 });
 
-test('Auto Role command refuses to enable when the bot lacks Manage Roles', async () => {
+test('AutoRole setup panel refuses role selection when the bot lacks Manage Roles', async () => {
   const ctx = setup();
   try {
+    const guildId = '20000000000000001';
     const role = {
-      id: '40000000000000001', name: 'Member', guild: { id: '20000000000000001' },
+      id: '40000000000000001', name: 'Member', guild: { id: guildId },
       managed: false, position: 2, permissions: { has: () => false }
     };
     let response;
     const interaction = {
       inGuild: () => true,
-      guildId: '20000000000000001',
+      isRoleSelectMenu: () => true,
+      customId: 'demon:autorolesetup:select',
+      values: [role.id],
+      guildId,
+      user: { id: '30000000000000001' },
       memberPermissions: { has: () => true },
-      options: { getSubcommand: () => 'set', getRole: () => role },
-      guild: { members: { fetchMe: async () => ({ permissions: { has: () => false }, roles: { highest: { position: 10 } } }) } },
+      guild: {
+        roles: { fetch: async () => role },
+        members: {
+          fetchMe: async () => ({ permissions: { has: () => false }, roles: { highest: { position: 10 } } }),
+          fetch: async id => ({ id, guild: { id: guildId }, roles: { highest: { position: 5 } } })
+        }
+      },
       reply: async value => { response = value; }
     };
-    await autoRoleCommand.execute(interaction, { database: ctx.db });
-    assert.match(response.content, /DEMON needs Manage Roles/);
-    assert.equal(createAutoRoleService(ctx.db).get(interaction.guildId), null);
+    await handleAutoRoleSetupPanel(interaction, { database: ctx.db });
+    assert.match(response.content, /unavailable or unsafe/i);
+    assert.equal(createAutoRoleService(ctx.db).get(guildId), null);
   } finally { ctx.close(); }
 });
 
@@ -350,7 +360,7 @@ test('staff list is restricted to the server owner', async () => {
       reply: async value => { response = value; }
     };
     await staffCommand.execute(interaction, { database: ctx.db });
-    assert.match(response.content, /Only the Server Owner/);
+    assert.match(response.content, /Only the server owner can manage DEMON staff access/);
     assert.equal(response.embeds, undefined);
   } finally { ctx.close(); }
 });
@@ -493,25 +503,25 @@ test('AutoRole listener skips bot accounts without loading or granting the confi
  assert.equal(fetches,0);
 });
 
-test('TemporaryRole remove cancels an assignment when the member has left the server',async()=>{
- const replies=[],guildId='20000000000000001',actorId='50000000000000001',userId='30000000000000001',roleId='40000000000000001';
+test('TemporaryRole setup panel cancels an assignment when the member has left the server',async()=>{
+ const guildId='20000000000000001',actorId='50000000000000001',userId='30000000000000001',roleId='40000000000000001';
  const dir=mkdtempSync(join(tmpdir(),'demon-temp-role-departed-cancel-'));
  const db=createDatabase(join(dir,'test.sqlite'));
  try{
-  const {createTemporaryRoleService}=await import('../src/services/temporaryRoles.js');
   const svc=createTemporaryRoleService(db);
   svc.add({guildId,userId,roleId,expiresAt:Date.now()+3600000,actorId,reason:'test'});
+  const assignment=svc.list(guildId)[0];
   const guild={id:guildId,ownerId:'60000000000000001',members:{
    fetchMe:async()=>({permissions:{has:()=>true},roles:{highest:{position:20}}}),
    fetch:async id=>{if(id===actorId)return {id:actorId,guild,roles:{highest:{position:10}}};throw Object.assign(new Error('Unknown Member'),{code:10007});}
-  }};
-  const role={id:roleId,guild,position:5,managed:false,permissions:{has:()=>false}};
-  const interaction={inGuild:()=>true,guildId,guild,user:{id:actorId,tag:'Staff#0001'},memberPermissions:{has:()=>true},
-   options:{getSubcommand:()=> 'remove',getUser:()=>({id:userId}),getRole:()=>role},
-   reply:async payload=>{replies.push(payload);return payload;}};
+  },roles:{fetch:async()=>({id:roleId,guild,managed:false,position:5})}};
+  let response;
+  const interaction={inGuild:()=>true,isStringSelectMenu:()=>false,isButton:()=>true,customId:'demon:temprolesetup:cancel:'+assignment.temporary_role_id,
+   guildId,guild,user:{id:actorId},memberPermissions:{has:()=>true},
+   update:async payload=>{response=payload;return payload;},reply:async payload=>{response=payload;return payload;}};
   const client={database:db,logger:{warn:()=>{},error:()=>{}}};
-  await temporaryRoleCommand.execute(interaction,client);
-  assert.match(replies[0].content,/assignment cancelled/i);
+  await handleTemporaryRoleSetupPanel(interaction,client);
+  assert.match(response.embeds?.[0]?.description||response.content,/Temporary assignment cancelled/i);
   assert.equal(svc.list(guildId).length,0);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
