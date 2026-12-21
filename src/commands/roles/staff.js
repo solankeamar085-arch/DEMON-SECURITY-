@@ -28,7 +28,7 @@ export default {
         service.grantStaff({ guildId: i.guildId, subjectId: subject.id, grantType, level: i.options.getString('level', true), actorId: i.user.id });
         return i.reply({ content: 'Staff access saved for ' + (isRole ? subject.name : subject.user.tag) + '.', ephemeral: true });
       }
-      const removed = service.revokeStaff(i.guildId, subject.id, grantType);
+      const removed = service.revokeStaff(i.guildId, subject.id, grantType, i.user.id);
       return i.reply({ content: removed ? 'Staff grant revoked.' : 'No matching staff grant was found.', ephemeral: true });
     }
     const rows = service.listStaff(i.guildId);
