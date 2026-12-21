@@ -152,3 +152,15 @@ test('updating rules invalidates the previous published panel message',()=>{
  svc.saveRules({guildId:'g1',channelId:'rules',title:'Rules v2',description:'New rules',actorId:'owner'});
  assert.equal(svc.getRules('g1').panel_message_id,null);
 });
+
+test('only the latest published verification panel can assign the verified role',async()=>{
+ const db=fakeDb(),svc=createRulesVerificationService(db),replies=[];
+ svc.saveVerification({guildId:'g1',channelId:'verify',verifiedRoleId:'role',message:'Verify',actorId:'owner'});
+ svc.setVerificationPanelMessage('g1','latest-verify-message');
+ svc.setVerificationEnabled('g1',true,'owner');
+ const interaction={isButton:()=>true,customId:'demon:verify:complete',inGuild:()=>true,guildId:'g1',channelId:'verify',user:{id:'u1'},message:{id:'old-verify-message'},reply:async p=>replies.push(p)};
+ await handleRulesVerificationButton(interaction,{database:db});
+ assert.equal(replies.length,1);
+ assert.match(replies[0].content,/latest published panel/);
+ assert.equal(svc.isVerified('g1','u1'),false);
+});
