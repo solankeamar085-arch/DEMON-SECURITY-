@@ -64,3 +64,26 @@ test('out-of-range saved Anti-Nuke values fall back independently without affect
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('literal null and non-object saved security configs recover safely', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-security-config-null-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    const service = createSecurityService(db);
+    const guildId = '20000000000000001';
+    const actorId = '50000000000000001';
+    service.setNukeConfig(guildId, { threshold: 7, windowSeconds: 45 }, actorId);
+    service.setRaidConfig(guildId, { threshold: 12, windowSeconds: 30, minAccountAgeHours: 96 }, actorId);
+    service.setAltConfig(guildId, { minAccountAgeHours: 240 }, actorId);
+
+    db.prepare("UPDATE guild_module_settings SET config_json='null' WHERE guild_id=? AND module_key IN ('anti_nuke','anti_raid','anti_alt')").run(guildId);
+
+    assert.deepEqual(service.getNukeConfig(guildId), { threshold: 5, windowSeconds: 10 });
+    assert.deepEqual(service.getRaidConfig(guildId), { threshold: 8, windowSeconds: 10, minAccountAgeHours: 168 });
+    // Legacy Anti-Alt fallback remains safe when its own saved JSON is not an object.
+    assert.deepEqual(service.getAltConfig(guildId), { minAccountAgeHours: 168 });
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
