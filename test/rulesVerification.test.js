@@ -13,9 +13,9 @@ function fakeDb(){
  return {prepare(sql){return {
   run(...a){
    if(sql.startsWith('DELETE FROM rules_acceptances')){for(const k of [...accepted])if(k.startsWith(a[0]+':'))accepted.delete(k);return {changes:1};}
-   if(sql.startsWith('INSERT INTO rules_panels')){rules.set(a[0],{guild_id:a[0],channel_id:a[1],title:a[2],description:a[3],banner_url:a[4],updated_by:a[5]});return {changes:1};}
-   if(sql.startsWith('INSERT INTO verification_settings')){verification.set(a[0],{guild_id:a[0],channel_id:a[1],verified_role_id:a[2],unverified_role_id:a[3],log_channel_id:a[4],message:a[5],banner_url:a[6],enabled:1,updated_by:a[7]});return {changes:1};}
-   if(sql.startsWith('UPDATE verification_settings SET enabled')){const r=verification.get(a[2]);if(r){r.enabled=a[0];r.updated_by=a[1];}return {changes:r?1:0};}
+   if(sql.startsWith('INSERT INTO rules_panels')){rules.set(a[0],{guild_id:a[0],channel_id:a[1],title:a[2],description:a[3],banner_url:a[4],panel_message_id:null,updated_by:a[5]});return {changes:1};}\n   if(sql.startsWith('UPDATE rules_panels SET panel_message_id')){const r=rules.get(a[1]);if(r)r.panel_message_id=a[0];return {changes:r?1:0};}
+   if(sql.startsWith('INSERT INTO verification_settings')){verification.set(a[0],{guild_id:a[0],channel_id:a[1],verified_role_id:a[2],unverified_role_id:a[3],log_channel_id:a[4],message:a[5],banner_url:a[6],panel_message_id:null,enabled:1,updated_by:a[7]});return {changes:1};}
+   if(sql.startsWith('UPDATE verification_settings SET panel_message_id')){const r=verification.get(a[1]);if(r)r.panel_message_id=a[0];return {changes:r?1:0};}\n   if(sql.startsWith('UPDATE verification_settings SET enabled')){const r=verification.get(a[2]);if(r){r.enabled=a[0];r.updated_by=a[1];}return {changes:r?1:0};}
    if(sql.startsWith('INSERT OR IGNORE INTO rules_acceptances')){const k=a.join(':');if(accepted.has(k))return {changes:0};accepted.add(k);return {changes:1};}
    if(sql.startsWith('INSERT OR IGNORE INTO verification_records')){const k=a.join(':');if(verified.has(k))return {changes:0};verified.add(k);return {changes:1};}
    return {changes:0};
@@ -95,6 +95,7 @@ test('verification remains successful when optional unverified-role removal fail
   const verifiedId='50000000000000001',pendingId='60000000000000001';
   const svc=createRulesVerificationService(db);
   svc.saveVerification({guildId,channelId,verifiedRoleId:verifiedId,unverifiedRoleId:pendingId,message:'Verify',actorId:userId});
+  svc.setVerificationPanelMessage(guildId,'active-verification-message');
   svc.setVerificationEnabled(guildId,true,userId);
   const verified={id:verifiedId,guild:{id:guildId},managed:false,position:5};
   const pending={id:pendingId,guild:{id:guildId},managed:false,position:4};
@@ -116,7 +117,7 @@ test('verification remains successful when optional unverified-role removal fail
   const replies=[];
   const interaction={
    isButton:()=>true,customId:'demon:verify:complete',inGuild:()=>true,
-   guildId,channelId,user:{id:userId},guild,
+   guildId,channelId,user:{id:userId},guild,message:{id:'active-verification-message'},
    deferReply:async()=>{},editReply:async value=>replies.push(value)
   };
   await handleRulesVerificationButton(interaction,{database:db,logger:{warn:(...args)=>warnings.push(args)}});
@@ -127,4 +128,25 @@ test('verification remains successful when optional unverified-role removal fail
  } finally {
   db.close();rmSync(directory,{recursive:true,force:true});
  }
+});
+
+test('only the latest published rules panel can record acceptance',async()=>{
+ const db=fakeDb(),svc=createRulesVerificationService(db),replies=[];
+ svc.saveRules({guildId:'g1',channelId:'rules',title:'Rules v1',description:'Old rules',actorId:'owner'});
+ svc.setRulesPanelMessage('g1','latest-message');
+ const stale={isButton:()=>true,customId:'demon:rules:accept',inGuild:()=>true,guildId:'g1',channelId:'rules',user:{id:'u1'},message:{id:'old-message'},reply:async p=>replies.push(p)};
+ await handleRulesVerificationButton(stale,{database:db});
+ assert.equal(svc.hasAcceptedRules('g1','u1'),false);
+ assert.match(replies[0].content,/latest published rules panel/);
+ const current={...stale,message:{id:'latest-message'},reply:async p=>replies.push(p)};
+ await handleRulesVerificationButton(current,{database:db});
+ assert.equal(svc.hasAcceptedRules('g1','u1'),true);
+});
+
+test('updating rules invalidates the previous published panel message',()=>{
+ const db=fakeDb(),svc=createRulesVerificationService(db);
+ svc.saveRules({guildId:'g1',channelId:'rules',title:'Rules v1',description:'Old rules',actorId:'owner'});
+ svc.setRulesPanelMessage('g1','old-message');
+ svc.saveRules({guildId:'g1',channelId:'rules',title:'Rules v2',description:'New rules',actorId:'owner'});
+ assert.equal(svc.getRules('g1').panel_message_id,null);
 });
