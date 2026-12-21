@@ -492,3 +492,26 @@ test('AutoRole listener skips bot accounts without loading or granting the confi
  await listener(botMember);
  assert.equal(fetches,0);
 });
+
+test('TemporaryRole remove cancels an assignment when the member has left the server',async()=>{
+ const replies=[],guildId='20000000000000001',actorId='50000000000000001',userId='30000000000000001',roleId='40000000000000001';
+ const dir=mkdtempSync(join(tmpdir(),'demon-temp-role-departed-cancel-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const {createTemporaryRoleService}=await import('../src/services/temporaryRoles.js');
+  const svc=createTemporaryRoleService(db);
+  svc.add({guildId,userId,roleId,expiresAt:Date.now()+3600000,actorId,reason:'test'});
+  const guild={id:guildId,ownerId:'60000000000000001',members:{
+   fetchMe:async()=>({permissions:{has:()=>true},roles:{highest:{position:20}}}),
+   fetch:async id=>{if(id===actorId)return {id:actorId,guild,roles:{highest:{position:10}}};throw Object.assign(new Error('Unknown Member'),{code:10007});}
+  }};
+  const role={id:roleId,guild,position:5,managed:false,permissions:{has:()=>false}};
+  const interaction={inGuild:()=>true,guildId,guild,user:{id:actorId,tag:'Staff#0001'},memberPermissions:{has:()=>true},
+   options:{getSubcommand:()=> 'remove',getUser:()=>({id:userId}),getRole:()=>role},
+   reply:async payload=>{replies.push(payload);return payload;}};
+  const client={database:db,logger:{warn:()=>{},error:()=>{}}};
+  await temporaryRoleCommand.execute(interaction,client);
+  assert.match(replies[0].content,/assignment cancelled/i);
+  assert.equal(svc.list(guildId).length,0);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
