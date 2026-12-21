@@ -21,7 +21,7 @@ export default {
     const expiresAt = new Date(Date.now() + minutes * 60000).toISOString();
     await i.deferReply({ ephemeral: true });
     const service=createModerationService(client.database);
-    const caseNumber=service.beginCase({guildId:i.guildId,action:'timeout',targetId:user.id,moderatorId:i.user.id,reason,expiresAt});
+    let caseNumber; try { caseNumber=service.beginCase({guildId:i.guildId,action:'timeout',targetId:user.id,moderatorId:i.user.id,reason,expiresAt}); } catch(error) { client.logger?.error('Could not create timeout case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No timeout was attempted; check the bot database and try again.'); }
     try { await target.timeout(minutes*60000,`Case #${caseNumber} • ${reason} • Moderator: ${i.user.id}`); }
     catch(error) {
       try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??null); }
