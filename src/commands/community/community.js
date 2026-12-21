@@ -7,22 +7,15 @@ export default {
  category:'community',
  data:new SlashCommandBuilder().setName('community').setDescription('Suggestions and community polls.')
  .addSubcommand(s=>s.setName('setup').setDescription('Open the Community Control Center.'))
- .addSubcommand(s=>s.setName('suggestion-setup').setDescription('Set the public suggestion channel.')
-  .addChannelOption(o=>o.setName('channel').setDescription('Suggestion channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
  .addSubcommand(s=>s.setName('suggest').setDescription('Submit a server suggestion.')
   .addStringOption(o=>o.setName('idea').setDescription('Your suggestion').setRequired(true).setMaxLength(1500)))
- .addSubcommand(s=>s.setName('suggestion-list').setDescription('List recent suggestions.'))
  .addSubcommand(s=>s.setName('approve').setDescription('Approve a pending suggestion.')
   .addIntegerOption(o=>o.setName('id').setDescription('Suggestion ID').setRequired(true).setMinValue(1)))
  .addSubcommand(s=>s.setName('reject').setDescription('Reject a pending suggestion.')
   .addIntegerOption(o=>o.setName('id').setDescription('Suggestion ID').setRequired(true).setMinValue(1)))
- .addSubcommand(s=>s.setName('poll').setDescription('Create a button-vote poll.')
-  .addStringOption(o=>o.setName('question').setDescription('Poll question').setRequired(true).setMaxLength(200))
-  .addStringOption(o=>o.setName('options').setDescription('2–5 options separated by semicolons').setRequired(true).setMaxLength(400))
-  .addIntegerOption(o=>o.setName('duration').setDescription('Duration in hours (1–168)').setMinValue(1).setMaxValue(168)))
  .addSubcommand(s=>s.setName('poll-end').setDescription('Close a poll and show results.')
   .addIntegerOption(o=>o.setName('id').setDescription('Poll ID').setRequired(true).setMinValue(1)))
- .addSubcommand(s=>s.setName('poll-list').setDescription('List recent polls.')),
+,
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   const svc=createCommunityService(client.database),sub=i.options.getSubcommand();
@@ -40,7 +33,7 @@ export default {
    return i.reply({content:'Suggestion channel set to '+channel+'.',ephemeral:true});
   }
   if(sub==='suggest'){
-   const cfg=svc.suggestionSettings(i.guildId);if(!cfg)return i.reply({content:'Suggestions are not configured. Ask an administrator to run /community suggestion-setup.',ephemeral:true});
+   const cfg=svc.suggestionSettings(i.guildId);if(!cfg)return i.reply({content:'Suggestions are not configured. Ask an administrator to open /community setup.',ephemeral:true});
    await i.deferReply({ephemeral:true});
    const channel=await i.guild.channels.fetch(cfg.channel_id).catch(()=>null);
    if(!channel?.isTextBased())return i.editReply('Suggestion channel is unavailable. Ask an administrator to configure it again.');
