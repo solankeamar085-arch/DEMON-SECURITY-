@@ -44,6 +44,9 @@ try {
   const ready = once(client, 'ready');
   await client.login(config.token);
   await ready;
+  if (client.user.id !== config.clientId) {
+    throw new Error('DISCORD_CLIENT_ID does not match the bot account authenticated by DISCORD_TOKEN. No command registration was changed.');
+  }
 
   // Fetch the complete current guild list before clearing legacy guild-scoped registrations.
   const guilds = await client.guilds.fetch();
