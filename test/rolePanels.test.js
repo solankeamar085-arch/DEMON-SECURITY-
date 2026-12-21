@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, handleRolePanelButton, deletePublishedRolePanelMessage, commitRolePanelPublication } from '../src/services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, canBotManageRole, canManageRoleTarget, handleRolePanelButton, deletePublishedRolePanelMessage, commitRolePanelPublication } from '../src/services/rolePanels.js';
 import { createAutoRoleService, registerAutoRoleListener } from '../src/services/autoRoles.js';
 import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
@@ -187,6 +187,35 @@ test('AutoRole has an independent setup command and private control panel', asyn
     assert.equal(response.components.length, 2);
     assert.equal(response.components[0].toJSON().components[0].custom_id, 'demon:autorolesetup:select');
     assert.equal(typeof buildAutoRoleSetupPanel, 'function');
+  } finally { ctx.close(); }
+});
+
+
+test('self-service role panel lets a member remove a role protected after it was granted', async () => {
+  const ctx = setup();
+  try {
+    const guildId = '20000000000000001', roleId = '40000000000000001';
+    const protectedRoles = createRoleService(ctx.db);
+    protectedRoles.protectRole(guildId, roleId, 'Owner-only role', '30000000000000001');
+    const panelId = createRolePanelService(ctx.db).create({
+      guildId, title: 'Roles', description: 'Choose', creatorId: '30000000000000001',
+      roles: [{ roleId, label: 'Member' }]
+    });
+    let removed = 0, response;
+    const role = { id: roleId, guild: { id: guildId }, managed: false, position: 2, name: 'Member', permissions: { has: () => false } };
+    const member = { roles: { cache: { has: id => id === roleId }, remove: async () => { removed++; } } };
+    const bot = { permissions: { has: () => true }, roles: { highest: { position: 10 } } };
+    const interaction = {
+      customId: 'demon:rp:' + panelId + ':' + roleId, guildId, user: { id: '50000000000000001' },
+      inGuild: () => true,
+      guild: { roles: { fetch: async () => role }, members: { fetchMe: async () => bot, fetch: async () => member } },
+      deferReply: async () => {}, editReply: async value => { response = value; }
+    };
+    assert.equal(await handleRolePanelButton(interaction, ctx.db), true);
+    assert.equal(removed, 1);
+    assert.match(response, /Removed/);
+    assert.equal(isSelfAssignableRole(role, bot, ctx.db), false);
+    assert.equal(canBotManageRole(role, bot), true);
   } finally { ctx.close(); }
 });
 
