@@ -96,8 +96,8 @@ test('verification remains successful when optional unverified-role removal fail
   const svc=createRulesVerificationService(db);
   svc.saveVerification({guildId,channelId,verifiedRoleId:verifiedId,unverifiedRoleId:pendingId,message:'Verify',actorId:userId});
   svc.setVerificationEnabled(guildId,true,userId);
-  const verified={id:verifiedId,managed:false,position:5};
-  const pending={id:pendingId,managed:false,position:4};
+  const verified={id:verifiedId,guild:{id:guildId},managed:false,position:5};
+  const pending={id:pendingId,guild:{id:guildId},managed:false,position:4};
   const bot={permissions:{has:()=>true},roles:{highest:{position:10}}};
   const warnings=[];
   const member={
