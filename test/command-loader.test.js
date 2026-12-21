@@ -8,13 +8,17 @@ import { PermissionsBitField } from 'discord.js';
 
 const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
 
+// Canonical public slash-command roots approved for Discord autocomplete.
+// Keep this exact list in sync with the owner's 28-command allowlist.
 const EXPECTED_CATEGORIES = [
-  'backup', 'community', 'embeds', 'general', 'moderation', 'protectedrole', 'roles',
-  'rules', 'scan', 'security', 'setup', 'ticket', 'logs', 'utility', 'verification', 'welcome',
-  'automod', 'fix', 'antinuke', 'antiraid', 'antibot', 'antispam', 'antilink', 'antiphishing', 'antiwebhook', 'antieveryone', 'antimassmention', 'antialt'
+  'backup', 'community', 'embeds', 'general', 'logs', 'fix', 'automod',
+  'moderation', 'protectedrole', 'roles', 'rules', 'antialt', 'antibot',
+  'antieveryone', 'antilink', 'antimassmention', 'antinuke', 'antiphishing',
+  'antiraid', 'antispam', 'antiwebhook', 'scan', 'security', 'setup',
+  'ticket', 'utility', 'verification', 'welcome'
 ].sort();
 
-test('all legacy modules are preserved behind category slash commands', async () => {
+test('exactly the 28 approved public slash-command roots are registered', async () => {
   const client = new Client({ intents: [GatewayIntentBits.Guilds] });
   client.commands = new Collection();
 
