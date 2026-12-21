@@ -11,7 +11,7 @@ function fixture({rollbackFails=false}={}){
  const dir=mkdtempSync(join(tmpdir(),'demon-verification-recovery-'));
  const db=createDatabase(join(dir,'test.sqlite'));
  const svc=createRulesVerificationService(db);
- svc.saveVerification({guildId,channelId,verifiedRoleId:roleId,message:'Verify',actorId:userId});
+ svc.saveVerification({guildId,channelId,verifiedRoleId:roleId,message:'Verify',actorId:userId});\n svc.setVerificationPanelMessage(guildId,'active-verification-message');
  svc.setVerificationEnabled(guildId,true,userId);
  db.exec("CREATE TRIGGER fail_verification_record BEFORE INSERT ON verification_records BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END;");
  const role={id:roleId,guild:{id:guildId},managed:false,position:5};
@@ -20,7 +20,7 @@ function fixture({rollbackFails=false}={}){
  const member={roles:{cache:{has:id=>assigned.has(id)},add:async r=>assigned.add(r.id),remove:async r=>{if(rollbackFails)throw new Error('simulated rollback failure');assigned.delete(r.id);}}};
  const guild={members:{fetch:async()=>member,fetchMe:async()=>bot},roles:{fetch:async()=>role},channels:{fetch:async()=>null}};
  const replies=[],errors=[];
- const interaction={isButton:()=>true,customId:'demon:verify:complete',inGuild:()=>true,guildId,channelId,user:{id:userId},guild,deferReply:async()=>{},editReply:async value=>replies.push(value)};
+ const interaction={isButton:()=>true,customId:'demon:verify:complete',inGuild:()=>true,guildId,channelId,user:{id:userId},guild,message:{id:'active-verification-message'},deferReply:async()=>{},editReply:async value=>replies.push(value)};
  const client={database:db,logger:{error:(...args)=>errors.push(args),warn:()=>{}}};
  return {dir,db,svc,assigned,replies,errors,interaction,client,close(){db.close();rmSync(dir,{recursive:true,force:true});}};
 }
