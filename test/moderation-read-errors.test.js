@@ -7,6 +7,7 @@ function interactionFor(commandName) {
   const guildId = '20000000000000001';
   const actorId = '50000000000000001';
   const replies = [];
+  const database = { prepare: () => { throw new Error('private database failure'); } };
   const guild = { id: guildId, ownerId: actorId };
   return {
     replies,
@@ -16,14 +17,14 @@ function interactionFor(commandName) {
       guild,
       member: { id: actorId, guild, permissions: { has: () => true } },
       user: { id: actorId },
-      client: { database: { prepare: () => { throw new Error('private database failure'); } } },
+      client: { database },
       options: {
         getSubcommand: () => 'status',
         getUser: () => ({ id: '30000000000000001', tag: 'Member#0001' })
       },
       reply: async payload => { replies.push(payload); return payload; }
     },
-    client: { logger: { error: () => {} } }
+    client: { database, logger: { error: () => {} } }
   };
 }
 
