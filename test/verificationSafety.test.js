@@ -95,6 +95,7 @@ test('slash verification enable does not enable an invalid saved configuration',
       guildId, channelId: '80000000000000001', verifiedRoleId: verifiedId,
       message: 'Verify', actorId: ownerId
     });
+    service.setVerificationPanelMessage(guildId, 'active-verification-message');
     service.setVerificationEnabled(guildId, false, ownerId);
     let response;
     const interaction = {
