@@ -45,6 +45,12 @@ export default {
   let member;
   try { member=await i.guild.members.fetch(user.id); }
   catch(error) {
+   if(error?.code===10007&&sub==='remove') {
+    const count=svc.cancel(i.guildId,user.id,role.id);
+    scheduleTemporaryRoleExpiry(client);
+    if(count)await logRoleAction(client,i.guildId,'⏱️ Temporary role <@&'+role.id+'> assignment cancelled for departed member <@'+user.id+'> by <@'+i.user.id+'>.');
+    return i.reply({content:count?'Temporary assignment cancelled. The member has left the server, so no Discord role removal was needed.':'No active temporary assignment found.',ephemeral:true});
+   }
    if(error?.code===10007)return i.reply({content:'That member is not currently in this server.',ephemeral:true});
    client.logger?.warn('Could not verify temporary role target membership; no role change was attempted',{guildId:i.guildId,targetId:user.id,error:error?.message});
    return i.reply({content:'Could not verify that member with Discord. No temporary role change was attempted; try again.',ephemeral:true});
