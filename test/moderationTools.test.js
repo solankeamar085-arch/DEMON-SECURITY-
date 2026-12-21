@@ -79,7 +79,7 @@ test('moderation warning panel hides internal database errors',async()=>{
   const guild='20000000000000001',actor='50000000000000001',errors=[],replies=[];
   db.exec("CREATE TRIGGER reject_mod_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'private SQL failure'); END");
   const interaction={
-   guildId:guild,guild:{ownerId:'60000000000000001'},user:{id:actor},
+   inGuild:()=>true,guildId:guild,guild:{ownerId:'60000000000000001'},user:{id:actor},
    member:{id:actor,guild:{ownerId:'60000000000000001'},permissions:{has:()=>true}},
    customId:'demon:moderationpanel:warning-modal',deferred:false,replied:false,
    isModalSubmit:()=>true,fields:{getTextInputValue:()=> '5'},
