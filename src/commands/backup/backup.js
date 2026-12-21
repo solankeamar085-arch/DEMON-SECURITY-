@@ -5,14 +5,7 @@ const ownerOnly=i=>i.user.id===i.guild.ownerId;
 export default {
  category:'backup',
  data:new SlashCommandBuilder().setName('backup').setDescription('Create and manage server configuration backups.')
- .addSubcommand(s=>s.setName('setup').setDescription('Open the Backup Control Center.'))
- .addSubcommand(s=>s.setName('create').setDescription('Save the current server configuration.'))
- .addSubcommand(s=>s.setName('list').setDescription('List saved configuration backups.'))
- .addSubcommand(s=>s.setName('restore').setDescription('Replace current configuration with a saved backup.')
-  .addIntegerOption(o=>o.setName('id').setDescription('Backup ID').setRequired(true).setMinValue(1))
-  .addBooleanOption(o=>o.setName('confirm').setDescription('Confirm replacing current configuration').setRequired(true)))
- .addSubcommand(s=>s.setName('delete').setDescription('Delete a saved backup.')
-  .addIntegerOption(o=>o.setName('id').setDescription('Backup ID').setRequired(true).setMinValue(1))),
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the Backup Control Center.')),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!ownerOnly(i))return i.reply({content:'Only the server owner can create, restore or delete configuration backups.',ephemeral:true});
