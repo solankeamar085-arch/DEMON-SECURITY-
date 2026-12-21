@@ -50,6 +50,37 @@ export function buildVerificationPanel(row,guildName) {
   if(row.banner_url)e.setImage(row.banner_url);
   return {embeds:[e],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('demon:verify:complete').setLabel('Verify').setStyle(ButtonStyle.Success).setEmoji('✅'))],allowedMentions:{parse:[]}};
 }
+
+export async function handleVerificationMemberJoin(member,client) {
+  if (!member?.guild || member.user?.bot) return false;
+  const guildId=member.guild.id;
+  try {
+    const service=createRulesVerificationService(client.database);
+    const cfg=service.getVerification(guildId);
+    if (!cfg?.enabled) return false;
+    const returningVerified=service.isVerified(guildId,member.id);
+    const roleId=returningVerified?cfg.verified_role_id:cfg.unverified_role_id;
+    if (!roleId || member.roles.cache.has(roleId)) return false;
+    const [role,bot]=await Promise.all([
+      member.guild.roles.fetch(roleId),
+      member.guild.members.fetchMe()
+    ]);
+    const roleService=createRoleService(client.database);
+    if (!role || role.guild?.id!==guildId || role.managed || role.id===guildId ||
+        role.position>=bot.roles.highest.position ||
+        !bot.permissions.has(PermissionsBitField.Flags.ManageRoles) ||
+        roleService.isRoleProtected(guildId,role.id)) {
+      client.logger?.warn?.('Verification join role assignment skipped: role is unavailable or not manageable',{guildId,userId:member.id,roleId});
+      return false;
+    }
+    await member.roles.add(role,returningVerified?'Restore previous DEMON verification on rejoin':'Assign DEMON unverified role on join');
+    return true;
+  } catch(error) {
+    client.logger?.warn?.('Verification join role assignment failed',{guildId,userId:member.id,error:error.message});
+    return false;
+  }
+}
+
 export async function handleRulesVerificationButton(i,client) {
   if(!i.isButton()||!['demon:rules:accept','demon:verify:complete'].includes(i.customId))return false;
   if(!i.inGuild()){await i.reply({content:'This button only works inside its server.',ephemeral:true});return true;}
