@@ -18,7 +18,7 @@ export default {
     const reason = i.options.getString('reason') || 'No reason provided';
     await i.deferReply({ ephemeral: true });
     const service=createModerationService(client.database);
-    const caseNumber=service.beginCase({guildId:i.guildId,action:'kick',targetId:user.id,moderatorId:i.user.id,reason});
+    let caseNumber; try { caseNumber=service.beginCase({guildId:i.guildId,action:'kick',targetId:user.id,moderatorId:i.user.id,reason}); } catch(error) { client.logger?.error('Could not create kick case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No kick was attempted; check the bot database and try again.'); }
     try { await target.kick(`Case #${caseNumber} • ${reason} • Moderator: ${i.user.id}`); }
     catch(error) {
       try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??null); }
