@@ -10,7 +10,11 @@ const DANGEROUS = [
   PermissionsBitField.Flags.Administrator, PermissionsBitField.Flags.ManageGuild,
   PermissionsBitField.Flags.ManageRoles, PermissionsBitField.Flags.ManageChannels,
   PermissionsBitField.Flags.BanMembers, PermissionsBitField.Flags.KickMembers,
-  PermissionsBitField.Flags.ManageWebhooks, PermissionsBitField.Flags.MentionEveryone
+  PermissionsBitField.Flags.ManageWebhooks, PermissionsBitField.Flags.MentionEveryone,
+  PermissionsBitField.Flags.ModerateMembers, PermissionsBitField.Flags.ManageMessages,
+  PermissionsBitField.Flags.ViewAuditLog, PermissionsBitField.Flags.ManageEvents,
+  PermissionsBitField.Flags.ManageGuildExpressions, PermissionsBitField.Flags.ManageNicknames,
+  PermissionsBitField.Flags.ManageThreads
 ];
 
 export function inspectRole(role) {
