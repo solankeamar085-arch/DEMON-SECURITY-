@@ -77,3 +77,27 @@ test('valid security panel action on the wrong interaction type is acknowledged'
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('security incident review menu closes only the selected guild incident', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-security-incident-review-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    createRoleService(db).grantStaff({ guildId, subjectId: staffRoleId, grantType: 'role', level: 'high', actorId: ownerId });
+    const service = createSecurityService(db);
+    const incidentId = service.recordIncident({ guildId, type: 'test.review', severity: 'medium', actorId: staffId });
+    let updatePayload = null;
+    const i = interaction('demon:securitypanel:antinuke:close-incident');
+    i.values = [String(incidentId)];
+    i.isModalSubmit = () => false;
+    i.isStringSelectMenu = () => true;
+    i.update = async payload => { updatePayload = payload; return payload; };
+    await handleSecuritySetupPanel(i, { database: db });
+    assert.equal(service.listIncidents(guildId, { status: 'open' }).length, 0);
+    assert.equal(service.listIncidents(guildId, { status: 'closed' })[0].id, incidentId);
+    assert.match(updatePayload.content, /marked reviewed and closed/i);
+    assert.equal(updatePayload.components.length, 1);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
