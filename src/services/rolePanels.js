@@ -13,11 +13,16 @@ const BLOCKED = [
   PermissionsBitField.Flags.ManageThreads
 ];
 
-export function isSelfAssignableRole(role, botMember, db = null) {
+export function canBotManageRole(role, botMember) {
   if (!role || !botMember || role.id === role.guild.id || role.managed) return false;
+  return role.position < botMember.roles.highest.position;
+}
+
+export function isSelfAssignableRole(role, botMember, db = null) {
+  if (!canBotManageRole(role, botMember)) return false;
   if (db && createRoleService(db).isRoleProtected(role.guild.id, role.id)) return false;
   if (BLOCKED.some(permission => role.permissions.has(permission))) return false;
-  return role.position < botMember.roles.highest.position;
+  return true;
 }
 
 // Manage Roles permission alone does not grant authority over roles above the actor.
@@ -181,15 +186,19 @@ export async function handleRolePanelButton(interaction, db) {
       await interaction.editReply('DEMON needs Manage Roles permission to assign self-service roles.');
       return true;
     }
-    if (!isSelfAssignableRole(role, botMember, db)) {
-      await interaction.editReply('This role is no longer eligible for self-assignment. Please contact a server administrator.');
-      return true;
-    }
     const member = await interaction.guild.members.fetch(interaction.user.id);
     if (member.roles.cache.has(roleId)) {
+      if (!canBotManageRole(role, botMember)) {
+        await interaction.editReply('DEMON can no longer manage this role. Please contact a server administrator.');
+        return true;
+      }
       await member.roles.remove(role, 'Self-service role panel toggle');
       await interaction.editReply(`Removed **${role.name}**.`);
     } else {
+      if (!isSelfAssignableRole(role, botMember, db)) {
+        await interaction.editReply('This role is no longer eligible for self-assignment. Please contact a server administrator.');
+        return true;
+      }
       await member.roles.add(role, 'Self-service role panel toggle');
       await interaction.editReply(`Added **${role.name}**.`);
     }
