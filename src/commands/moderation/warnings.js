@@ -18,7 +18,7 @@ export default {
       return i.reply({ content: 'DEMON could not load warning history because of an internal error. No records were changed; try again later.', ephemeral: true });
     }
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle(`Warnings • ${user.tag}`)
-      .setDescription(rows.length ? rows.map(row => `**Case #${row.case_number}** • <t:${Math.floor(new Date(row.created_at + ' UTC').getTime()/1000)}:R>\\nModerator: <@${row.moderator_id}>\\nReason: ${row.reason}`).join('\\n\\n').slice(0, 4000) : 'No warnings recorded for this member.')
+      .setDescription(rows.length ? rows.map(row => `**Case #${row.case_number}** • <t:${Math.floor(new Date(row.created_at + ' UTC').getTime()/1000)}:R>\nModerator: <@${row.moderator_id}>\nReason: ${row.reason}`).join('\n\n').slice(0, 4000) : 'No warnings recorded for this member.')
       .setFooter({ text: 'Showing up to 25 latest warnings' });
     await i.reply({ embeds: [embed], ephemeral: true, allowedMentions: { parse: [] } });
   }
