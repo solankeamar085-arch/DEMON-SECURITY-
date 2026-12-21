@@ -21,10 +21,7 @@ export default {
    .addRoleOption(o=>o.setName('role').setDescription('Temporary role').setRequired(true))
    .addIntegerOption(o=>o.setName('minutes').setDescription('Duration in minutes (1–43200)').setRequired(true).setMinValue(1).setMaxValue(43200))
    .addStringOption(o=>o.setName('reason').setDescription('Reason').setMaxLength(300)))
-  .addSubcommand(s=>s.setName('remove').setDescription('Remove a temporary role now.')
-   .addUserOption(o=>o.setName('member').setDescription('Member').setRequired(true))
-   .addRoleOption(o=>o.setName('role').setDescription('Role to remove').setRequired(true)))
-  .addSubcommand(s=>s.setName('list').setDescription('List active temporary roles.')),
+,
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Roles permission.',ephemeral:true});
