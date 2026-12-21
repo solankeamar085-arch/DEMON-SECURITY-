@@ -39,16 +39,20 @@ export default {
 
     const stats = warningCount === null ? 'Warning total: temporarily unavailable.' : `Warnings: ${warningCount}/${threshold}`;
     const thresholdNotice = warningCount !== null && warningCount >= threshold
-      ? '\n⚠️ Warning threshold reached. Staff review recommended; no automatic punishment is applied.'
+      ? '\\n⚠️ Warning threshold reached. Staff review recommended; no automatic punishment is applied.'
       : '';
-    const logDelivered = await sendGuildLog(client, i.guildId, 'moderation', {
-      content: `**WARN • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}\n${stats}${thresholdNotice}`,
-      allowedMentions: { parse: [], users: [user.id, i.user.id] }
-    });
-    if (!logDelivered) client.logger?.warn('Warning recorded but moderation log was not delivered', { guildId: i.guildId, caseNumber });
+    try {
+      const logDelivered = await sendGuildLog(client, i.guildId, 'moderation', {
+        content: `**WARN • Case #${caseNumber}**\\nMember: <@${user.id}>\\nModerator: <@${i.user.id}>\\nReason: ${reason}\\n${stats}${thresholdNotice}`,
+        allowedMentions: { parse: [], users: [user.id, i.user.id] }
+      });
+      if (!logDelivered) client.logger?.warn('Warning recorded but moderation log was not delivered', { guildId: i.guildId, caseNumber });
+    } catch (error) {
+      client.logger?.warn('Warning recorded but moderation log delivery failed', { guildId: i.guildId, caseNumber, error: error.message });
+    }
 
     return i.reply({
-      content: `**Warning recorded** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}\n${stats}${thresholdNotice}`,
+      content: `**Warning recorded** • Case #${caseNumber}\\nMember: <@${user.id}>\\nReason: ${reason}\\n${stats}${thresholdNotice}`,
       ephemeral: true,
       allowedMentions: { parse: [] }
     });
