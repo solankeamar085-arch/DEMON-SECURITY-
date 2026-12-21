@@ -29,7 +29,7 @@ function modalInteraction(db, values) {
     isChannelSelectMenu: () => false, isStringSelectMenu: () => false,
     isModalSubmit: () => true, isButton: () => false,
     fields: { getTextInputValue: name => {
-      if (!Object.hasOwn(values, name)) throw new Error('Missing field: ' + name);
+      if (!Object.hasOwn(values, name)) throw new TypeError('Missing field: ' + name);
       return values[name];
     } },
     reply: async payload => { response = payload; return payload; },
@@ -64,6 +64,27 @@ test('security config modal handles a missing required field without saving part
     await handleSecuritySetupPanel(interaction, { database: db });
     assert.match(interaction.response.content, /Missing field: window/);
     assert.deepEqual(createSecurityService(db).getNukeConfig(guildId), before);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('security config modal hides internal database errors and preserves saved configuration', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-security-modal-db-error-'));
+  const db = createDatabase(join(directory, 'test.sqlite'));
+  try {
+    createRoleService(db).grantStaff({ guildId, subjectId: staffRoleId, grantType: 'role', level: 'high', actorId: ownerId });
+    const service = createSecurityService(db);
+    const before = service.getNukeConfig(guildId);
+    db.exec(`CREATE TRIGGER fail_nuke_audit BEFORE INSERT ON audit_events
+      WHEN NEW.event_type = 'security.nuke_config_changed'
+      BEGIN SELECT RAISE(ABORT, 'simulated audit failure'); END;`);
+    const interaction = modalInteraction(db, { threshold: '7', window: '20' });
+    await handleSecuritySetupPanel(interaction, { database: db });
+    assert.match(interaction.response.content, /internal error/i);
+    assert.doesNotMatch(interaction.response.content, /simulated audit failure|SQLITE|constraint/i);
+    assert.deepEqual(service.getNukeConfig(guildId), before);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });
