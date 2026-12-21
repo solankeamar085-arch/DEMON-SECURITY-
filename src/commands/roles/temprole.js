@@ -2,7 +2,16 @@ import {SlashCommandBuilder,PermissionsBitField} from 'discord.js';
 import {createTemporaryRoleService,scheduleTemporaryRoleExpiry} from '../../services/temporaryRoles.js';
 import {isSelfAssignableRole,canManageRoleTarget} from '../../services/rolePanels.js';
 import {buildTemporaryRoleSetupPanel} from '../../services/temporaryRoleSetupPanel.js';
+import {sendGuildLog} from '../../services/logChannels.js';
 const manage=PermissionsBitField.Flags.ManageRoles;
+async function logRoleAction(client,guildId,content){
+ try {
+  const delivered=await sendGuildLog(client,guildId,'roles',{content,allowedMentions:{parse:[]}});
+  if(!delivered)client.logger?.warn('Temporary role action completed but role log was not delivered',{guildId});
+ } catch(error) {
+  client.logger?.warn('Temporary role action completed but role log delivery failed',{guildId,error:error.message});
+ }
+}
 export default {
  category:'roles',
  data:new SlashCommandBuilder().setName('temprole').setDescription('Assign roles that automatically expire.')
@@ -41,7 +50,7 @@ export default {
    if(member.roles.cache.has(role.id))await member.roles.remove(role,'Temporary role manually removed by '+i.user.tag);
    const count=svc.cancel(i.guildId,member.id,role.id);
    scheduleTemporaryRoleExpiry(client);
-   if(count)await (await import('../../services/logChannels.js')).sendGuildLog(client,i.guildId,'roles',{content:'⏱️ Temporary role <@&'+role.id+'> cancelled for <@'+member.id+'> by <@'+i.user.id+'>.',allowedMentions:{parse:[]}});
+   if(count)await logRoleAction(client,i.guildId,'⏱️ Temporary role <@&'+role.id+'> cancelled for <@'+member.id+'> by <@'+i.user.id+'>.');
    return i.reply({content:count?'Temporary role cancelled and removed.':'No active temporary assignment found; role removed if it was present.',ephemeral:true});
   }
   if(svc.hasActive(i.guildId,member.id,role.id))return i.reply({content:'An active temporary assignment already exists for this member and role.',ephemeral:true});
@@ -50,9 +59,18 @@ export default {
   const minutes=i.options.getInteger('minutes',true),expiresAt=Date.now()+minutes*60000,reason=i.options.getString('reason')||'Temporary role';
   await member.roles.add(role,'Temporary role assigned by '+i.user.tag+': '+reason);
   try{svc.add({guildId:i.guildId,userId:member.id,roleId:role.id,expiresAt,actorId:i.user.id,reason});}
-  catch(error){await member.roles.remove(role,'Temporary role schedule could not be saved').catch(()=>{});throw error;}
+  catch(error){
+   try {
+    await member.roles.remove(role,'Temporary role schedule could not be saved');
+    client.logger?.error('Temporary role schedule save failed; Discord role assignment was rolled back',{guildId:i.guildId,roleId:role.id,error:error.message});
+    return i.reply({content:'DEMON could not save the temporary role schedule, so the role assignment was rolled back. No timed role was created; try again later.',ephemeral:true});
+   } catch(rollbackError) {
+    client.logger?.error('Temporary role schedule and rollback both failed; manual role review is required',{guildId:i.guildId,roleId:role.id,saveError:error.message,rollbackError:rollbackError.message});
+    return i.reply({content:'DEMON could not save the expiry schedule or remove the role afterward. The role may still be assigned without an expiry; ask a server administrator to review and remove it manually if needed.',ephemeral:true});
+   }
+  }
   scheduleTemporaryRoleExpiry(client);
-  await (await import('../../services/logChannels.js')).sendGuildLog(client,i.guildId,'roles',{content:'⏱️ Temporary role <@&'+role.id+'> assigned to <@'+member.id+'> by <@'+i.user.id+'> for '+minutes+' minute(s).',allowedMentions:{parse:[]}});
+  await logRoleAction(client,i.guildId,'⏱️ Temporary role <@&'+role.id+'> assigned to <@'+member.id+'> by <@'+i.user.id+'> for '+minutes+' minute(s).');
   return i.reply({content:'Assigned '+role+' to '+member+' for **'+minutes+' minute(s)**. It expires <t:'+Math.floor(expiresAt/1000)+':F>.',ephemeral:true,allowedMentions:{parse:[]}});
  }
 };
