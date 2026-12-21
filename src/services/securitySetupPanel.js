@@ -200,6 +200,16 @@ export async function handleSecuritySetupPanel(i, client) {
     const added = service.addChannelWhitelist(i.guildId, channel.id, module.key, i.user.id);
     return i.update(panelPayload(i, client, command, added ? 'Channel added to this protection’s trusted list. Detection is skipped in that channel.' : 'That channel is already trusted.'));
   }
+  if (i.isStringSelectMenu() && action === 'close-incident') {
+    const incidentId = Number(i.values?.[0]);
+    if (!Number.isSafeInteger(incidentId) || incidentId < 1) return replyEphemeral(i, { content: 'Choose a valid incident from this server.' });
+    const closed = service.closeIncident(i.guildId, incidentId, i.user.id);
+    const rows = service.listIncidents(i.guildId, { status: 'open', limit: 25 });
+    const menu = new StringSelectMenuBuilder().setCustomId(customId(command, 'close-incident')).setPlaceholder('Select an open incident to mark reviewed');
+    if (rows.length) menu.addOptions(rows.map(row => ({ label: ('#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.incident_type).slice(0, 100), value: String(row.id), description: ('Detected ' + row.created_at).slice(0, 100) })));
+    else menu.addOptions({ label: 'No open incidents', value: 'none', description: 'All incidents are currently reviewed.' }).setDisabled(true);
+    return i.update({ content: closed ? 'Incident #' + incidentId + ' marked reviewed and closed.' : 'That incident is already closed or does not exist in this server.', components: [new ActionRowBuilder().addComponents(menu)], allowedMentions: { parse: [] } });
+  }
   if (i.isStringSelectMenu() && action === 'remove-whitelist') {
     const [subjectType, subjectId, moduleKey] = i.values[0].split(':');
     if (!['user', 'role', 'channel'].includes(subjectType) || !/^\d{17,20}$/.test(subjectId) || !['all', module.key].includes(moduleKey)) {
@@ -252,7 +262,11 @@ export async function handleSecuritySetupPanel(i, client) {
       ? rows.map(row => '**#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.status.toUpperCase() + '**\n' + row.incident_type + (row.actor_id ? ' • <@' + row.actor_id + '>' : '')).join('\n\n').slice(0, 3900)
       : 'No recent incidents.';
     const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Recent Security Incidents').setDescription(description).setFooter({ text: 'Incident review only • No automatic punishment.' });
-    return replyEphemeral(i, { embeds: [embed], allowedMentions: { parse: [] } });
+    const openRows = service.listIncidents(i.guildId, { status: 'open', limit: 25 });
+    const closeMenu = new StringSelectMenuBuilder().setCustomId(customId(command, 'close-incident')).setPlaceholder('Mark an incident as reviewed and close it');
+    if (openRows.length) closeMenu.addOptions(openRows.map(row => ({ label: ('#' + row.id + ' • ' + row.severity.toUpperCase() + ' • ' + row.incident_type).slice(0, 100), value: String(row.id), description: ('Detected ' + row.created_at).slice(0, 100) })));
+    else closeMenu.addOptions({ label: 'No open incidents', value: 'none', description: 'All incidents are currently reviewed.' }).setDisabled(true);
+    return replyEphemeral(i, { embeds: [embed], components: [new ActionRowBuilder().addComponents(closeMenu)], allowedMentions: { parse: [] } });
   }
   if (action === 'whitelist' || action === 'refresh') return i.update(panelPayload(i, client, command));
   return replyEphemeral(i, { content: 'This security panel action is not supported or has expired. Reopen the setup command and try again.' });
