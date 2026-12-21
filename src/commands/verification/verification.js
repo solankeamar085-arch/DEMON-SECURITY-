@@ -18,6 +18,7 @@ export default {
   if(sub==='enable'||sub==='disable'){
    if(!cfg)return i.reply({content:'Run /verification setup first.',ephemeral:true});
    if(sub==='enable'){
+    if(!cfg.panel_message_id)return i.reply({content:'Publish the verification panel from /verification setup before enabling verification.',ephemeral:true});
     const validation=await validateVerificationSetup(i.guild,cfg,client.database);
     if(!validation.ok)return i.reply({content:validation.reason,ephemeral:true});
    }
