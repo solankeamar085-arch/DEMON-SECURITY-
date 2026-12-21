@@ -124,7 +124,7 @@ test('direct suggestion command rolls back the Discord message and record when i
  db.prepare=(sql)=>sql.startsWith('UPDATE suggestions SET message_id')?{run:()=>({changes:0})}:originalPrepare(sql);
  let deleted=false,response=null;
  const sent={id:'80000000000000001',delete:async()=>{deleted=true;}};
- const channel={id:'70000000000000001',guildId,permissionsFor:()=>({has:()=>true}),send:async()=>sent};
+ const channel={id:'70000000000000001',guildId,isTextBased:()=>true,permissionsFor:()=>({has:()=>true}),send:async()=>sent};
  const interaction={
   inGuild:()=>true,guildId,user:{id:userId},
   guild:{channels:{fetch:async()=>channel},members:{fetchMe:async()=>({})}},
