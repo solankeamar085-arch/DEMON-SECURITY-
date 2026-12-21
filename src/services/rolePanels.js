@@ -126,8 +126,13 @@ export async function handleRolePanelButton(interaction, db) {
     await interaction.reply({ content: 'This role panel is only available in its server.', ephemeral: true });
     return true;
   }
-  const service = createRolePanelService(db);
-  const panel = service.get(panelId, interaction.guildId);
+  let panel;
+  try {
+    panel = createRolePanelService(db).get(panelId, interaction.guildId);
+  } catch {
+    await interaction.reply({ content: 'DEMON could not load this role panel because of an internal error. No role changes were made; try again later.', ephemeral: true });
+    return true;
+  }
   if (!panel || !panel.roles.some(item => item.role_id === roleId)) {
     await interaction.reply({ content: 'This role panel is no longer valid.', ephemeral: true });
     return true;
