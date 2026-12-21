@@ -71,8 +71,22 @@ export async function handleCommunitySetupPanel(i,client){
   if(hours!==null&&(!Number.isInteger(hours)||hours<1||hours>168))return i.reply({content:'Duration must be 1–168 hours, or blank for no automatic end time.',ephemeral:true});
   const endsAt=hours?new Date(Date.now()+hours*3600000).toISOString():null;
   const row=service.createPoll({guildId:i.guildId,channelId:channel.id,creatorId:i.user.id,question,options,endsAt});
-  const sent=await channel.send(buildPollPayload(row));
-  client.database.prepare('UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=?').run(sent.id,row.poll_id,i.guildId);
+  let sent=null;
+  try {
+   sent=await channel.send(buildPollPayload(row));
+   const saved=client.database.prepare('UPDATE community_polls SET message_id=? WHERE poll_id=? AND guild_id=? AND status=\'open\' AND message_id IS NULL').run(sent.id,row.poll_id,i.guildId);
+   if(saved.changes!==1)throw new Error('Poll message reference was not saved.');
+  } catch(error) {
+   if(sent) {
+    try { await sent.delete('Rolling back DEMON poll because its database reference could not be saved'); }
+    catch(cleanupError) {
+     client.logger?.error?.('Community poll message rollback failed',{guildId:i.guildId,pollId:row.poll_id,error:cleanupError?.message||String(cleanupError)});
+    }
+   }
+   const removed=service.deleteUnpublishedPoll(row.poll_id,i.guildId);
+   client.logger?.error?.('Community setup poll publish failed',{guildId:i.guildId,pollId:row.poll_id,recordRemoved:removed,error:error?.message||String(error)});
+   return i.update(panelPayload(i,client,pollChannel,'Poll could not be published safely. DEMON rolled back the incomplete poll record; please try again.'));
+  }
   return i.update(panelPayload(i,client,pollChannel,'Poll #'+row.poll_id+' published in '+channel.toString()+'.'));
  }
  if(!i.isButton())return;
