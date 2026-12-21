@@ -3,12 +3,12 @@ import { EmbedBuilder, PermissionsBitField, SlashCommandBuilder } from 'discord.
 const MANAGE = PermissionsBitField.Flags.ManageRoles;
 
 const ROLE_FEATURES = [
-  { name: 'AutoRole', command: '/autorole setup', description: 'Choose the role assigned to eligible new members.' },
-  { name: 'ReactionRole', command: '/reactionrole setup', description: 'Manage reaction-to-role mappings.' },
-  { name: 'TemporaryRole', command: '/temprole setup', description: 'Review and cancel temporary role assignments.' },
-  { name: 'Staff', command: '/staff setup', description: 'Owner-managed DEMON staff access grants.' },
+  { name: 'AutoRole', command: '/roles autorole setup', description: 'Choose the role assigned to eligible new members.' },
+  { name: 'ReactionRole', command: '/roles reactionrole setup', description: 'Manage reaction-to-role mappings.' },
+  { name: 'TemporaryRole', command: '/roles temprole setup', description: 'Review and cancel temporary role assignments.' },
+  { name: 'Staff', command: '/roles staff setup', description: 'Owner-managed DEMON staff access grants.' },
   { name: 'ProtectedRole', command: '/protectedrole setup', description: 'Protect roles from DEMON-managed automatic assignment.' },
-  { name: 'RolePanel', command: '/rolepanel setup', description: 'Create, edit, publish and manage self-service role panels.' }
+  { name: 'RolePanel', command: '/roles rolepanel setup', description: 'Create, edit, publish and manage self-service role panels.' }
 ];
 
 export function buildRolesSetupPanel(i) {
