@@ -11,7 +11,8 @@ function fixture({rollbackFails=false}={}){
  const dir=mkdtempSync(join(tmpdir(),'demon-verification-recovery-'));
  const db=createDatabase(join(dir,'test.sqlite'));
  const svc=createRulesVerificationService(db);
- svc.saveVerification({guildId,channelId,verifiedRoleId:roleId,message:'Verify',actorId:userId});\n svc.setVerificationPanelMessage(guildId,'active-verification-message');
+ svc.saveVerification({guildId,channelId,verifiedRoleId:roleId,message:'Verify',actorId:userId});
+ svc.setVerificationPanelMessage(guildId,'active-verification-message');
  svc.setVerificationEnabled(guildId,true,userId);
  db.exec("CREATE TRIGGER fail_verification_record BEFORE INSERT ON verification_records BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END;");
  const role={id:roleId,guild:{id:guildId},managed:false,position:5};
