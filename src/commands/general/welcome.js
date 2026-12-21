@@ -9,18 +9,8 @@ const PLACEHOLDERS = 'Tokens: {user}, {username}, {server}, {memberCount}, {user
 
 export default {
   category: 'welcome',
-  data: new SlashCommandBuilder().setName('welcome').setDescription('Configure welcome messages.')
-    .addSubcommand(s => s.setName('setup').setDescription('Open the Welcome Control Center.'))
-    .addSubcommand(s => s.setName('edit').setDescription('Edit message, channel or banner without resetting other settings.')
-      .addChannelOption(o => o.setName('channel').setDescription('New destination channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
-      .addStringOption(o => o.setName('message').setDescription(PLACEHOLDERS).setMaxLength(1000))
-      .addAttachmentOption(o => o.setName('banner').setDescription('Replace the banner image'))
-      .addBooleanOption(o => o.setName('clear_banner').setDescription('Remove the currently saved banner')))
-    .addSubcommand(s => s.setName('preview').setDescription('Show an ephemeral preview for yourself.'))
-    .addSubcommand(s => s.setName('test').setDescription('Alias for preview; does not post publicly.'))
-    .addSubcommand(s => s.setName('status').setDescription('Show current configuration.'))
-    .addSubcommand(s => s.setName('enable').setDescription('Enable configured messages.'))
-    .addSubcommand(s => s.setName('disable').setDescription('Disable configured messages.')),
+  data: new SlashCommandBuilder().setName('welcome').setDescription('Open the Welcome Control Center.')
+    .addSubcommand(s => s.setName('setup').setDescription('Configure welcome messages, preview and enable or disable them.')),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     if (!hasInteractionPermission(i, PermissionsBitField.Flags.ManageGuild, client.database)) return i.reply({ content: 'You need Manage Server permission.', ephemeral: true });
