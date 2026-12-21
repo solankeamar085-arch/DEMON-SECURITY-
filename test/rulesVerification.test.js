@@ -13,9 +13,11 @@ function fakeDb(){
  return {prepare(sql){return {
   run(...a){
    if(sql.startsWith('DELETE FROM rules_acceptances')){for(const k of [...accepted])if(k.startsWith(a[0]+':'))accepted.delete(k);return {changes:1};}
-   if(sql.startsWith('INSERT INTO rules_panels')){rules.set(a[0],{guild_id:a[0],channel_id:a[1],title:a[2],description:a[3],banner_url:a[4],panel_message_id:null,updated_by:a[5]});return {changes:1};}\n   if(sql.startsWith('UPDATE rules_panels SET panel_message_id')){const r=rules.get(a[1]);if(r)r.panel_message_id=a[0];return {changes:r?1:0};}
+   if(sql.startsWith('INSERT INTO rules_panels')){rules.set(a[0],{guild_id:a[0],channel_id:a[1],title:a[2],description:a[3],banner_url:a[4],panel_message_id:null,updated_by:a[5]});return {changes:1};}
+   if(sql.startsWith('UPDATE rules_panels SET panel_message_id')){const r=rules.get(a[1]);if(r)r.panel_message_id=a[0];return {changes:r?1:0};}
    if(sql.startsWith('INSERT INTO verification_settings')){verification.set(a[0],{guild_id:a[0],channel_id:a[1],verified_role_id:a[2],unverified_role_id:a[3],log_channel_id:a[4],message:a[5],banner_url:a[6],panel_message_id:null,enabled:1,updated_by:a[7]});return {changes:1};}
-   if(sql.startsWith('UPDATE verification_settings SET panel_message_id')){const r=verification.get(a[1]);if(r)r.panel_message_id=a[0];return {changes:r?1:0};}\n   if(sql.startsWith('UPDATE verification_settings SET enabled')){const r=verification.get(a[2]);if(r){r.enabled=a[0];r.updated_by=a[1];}return {changes:r?1:0};}
+   if(sql.startsWith('UPDATE verification_settings SET panel_message_id')){const r=verification.get(a[1]);if(r)r.panel_message_id=a[0];return {changes:r?1:0};}
+   if(sql.startsWith('UPDATE verification_settings SET enabled')){const r=verification.get(a[2]);if(r){r.enabled=a[0];r.updated_by=a[1];}return {changes:r?1:0};}
    if(sql.startsWith('INSERT OR IGNORE INTO rules_acceptances')){const k=a.join(':');if(accepted.has(k))return {changes:0};accepted.add(k);return {changes:1};}
    if(sql.startsWith('INSERT OR IGNORE INTO verification_records')){const k=a.join(':');if(verified.has(k))return {changes:0};verified.add(k);return {changes:1};}
    return {changes:0};
