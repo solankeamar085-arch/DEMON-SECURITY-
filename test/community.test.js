@@ -14,6 +14,7 @@ function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return 
  if(sql.startsWith('DELETE FROM suggestions')){const i=suggestions.findIndex(x=>x.suggestion_id===a[0]&&x.guild_id===a[1]&&x.status==='pending'&&x.message_id===null);if(i<0)return {changes:0};suggestions.splice(i,1);return {changes:1};}
  if(sql.startsWith('UPDATE suggestions SET status')){const r=suggestions.find(x=>x.suggestion_id===a[2]&&x.guild_id===a[3]&&x.status==='pending');if(r)r.status=a[0];return {changes:r?1:0};}
  if(sql.startsWith('INSERT INTO community_polls')){polls.push({poll_id:++pid,guild_id:a[0],channel_id:a[1],message_id:a[2],creator_id:a[3],question:a[4],options_json:a[5],ends_at:a[6],status:'open'});return {lastInsertRowid:pid};}
+ if(sql.startsWith('UPDATE community_polls SET message_id')){const p=polls.find(x=>x.poll_id===a[1]&&x.guild_id===a[2]&&x.status==='open'&&x.message_id===null);if(!p)return {changes:0};p.message_id=a[0];return {changes:1};}
  if(sql.startsWith('DELETE FROM community_polls')){const i=polls.findIndex(x=>x.poll_id===a[0]&&x.guild_id===a[1]&&x.status==='open'&&x.message_id===null);if(i<0)return {changes:0};polls.splice(i,1);return {changes:1};}
  if(sql.startsWith('INSERT INTO poll_votes')){const old=votes.find(x=>x.poll_id===a[0]&&x.user_id===a[2]);if(old)old.option_index=a[3];else votes.push({poll_id:a[0],guild_id:a[1],user_id:a[2],option_index:a[3]});return {changes:1};}
  if(sql.startsWith('UPDATE community_polls SET status')){const p=polls.find(x=>x.poll_id===a[1]&&x.guild_id===a[2]&&x.status==='open');if(p)p.status='closed';return {changes:p?1:0};}
@@ -96,4 +97,20 @@ test('community setup rolls back a poll record when Discord publishing fails',as
  await handleCommunitySetupPanel(interaction,{database:db,logger:{error:()=>{}}});
  assert.match(updated.embeds[0].data.description,/could not be published safely/i);
  assert.deepEqual(createCommunityService(db).listPolls(guildId),[]);
+});
+
+test('direct community poll command rolls back its record when Discord publishing fails',async()=>{
+ const db=fakeDb(),service=createCommunityService(db);
+ const channel={id:'70000000000000001',permissionsFor:()=>({has:()=>true}),send:async()=>{throw new Error('Discord send failed');}};
+ let response=null;
+ const interaction={
+  inGuild:()=>true,guildId:'20000000000000001',channelId:channel.id,channel,
+  guild:{members:{fetchMe:async()=>({})}},
+  user:{id:'50000000000000001'},
+  options:{getSubcommand:()=> 'poll',getString:name=>name==='question'?'Choose?':'Yes;No',getInteger:()=>null},
+  reply:async payload=>{response=payload;return payload;}
+ };
+ await communityCommand.execute(interaction,{database:db,logger:{error:()=>{}}});
+ assert.match(response.content,/rolled back the incomplete poll record/i);
+ assert.equal(service.listPolls(interaction.guildId).length,0);
 });
