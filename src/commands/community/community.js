@@ -31,7 +31,7 @@ export default {
    return i.reply(buildCommunitySetupPanel(i,client));
   }
   if(sub==='suggestion-setup'){
-   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
+   if(!hasInteractionPermission(i,manage,client.database))return i.reply({content:'You need Manage Server permission or eligible DEMON High Staff access.',ephemeral:true});
    const channel=i.options.getChannel('channel',true),bot=await i.guild.members.fetchMe();
    if(channel.guildId!==i.guildId)return i.reply({content:'Choose a text channel from this server.',ephemeral:true});
    const perms=channel.permissionsFor(bot);
@@ -54,12 +54,12 @@ export default {
    return i.editReply('Suggestion #'+row.suggestion_id+' submitted in '+channel+'.');
   }
   if(sub==='suggestion-list'){
-   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
+   if(!hasInteractionPermission(i,manage,client.database))return i.reply({content:'You need Manage Server permission or eligible DEMON High Staff access.',ephemeral:true});
    const rows=svc.listSuggestions(i.guildId);
    return i.reply({content:rows.length?rows.map(x=>'#'+x.suggestion_id+' • '+x.status+' • <@'+x.author_id+'> • '+x.content.slice(0,100)).join('\n'):'No suggestions yet.',ephemeral:true,allowedMentions:{parse:[]}});
   }
   if(sub==='approve'||sub==='reject'){
-   if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
+   if(!hasInteractionPermission(i,manage,client.database))return i.reply({content:'You need Manage Server permission or eligible DEMON High Staff access.',ephemeral:true});
    const id=i.options.getInteger('id',true),status=sub==='approve'?'approved':'rejected',row=svc.getSuggestion(id,i.guildId);
    if(!row)return i.reply({content:'Suggestion not found in this server.',ephemeral:true});
    if(!svc.setSuggestionStatus(id,i.guildId,status,i.user.id))return i.reply({content:'This suggestion has already been reviewed.',ephemeral:true});
