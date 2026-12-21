@@ -30,7 +30,7 @@ export default {
    client.logger?.error('Timeout removed but case completion could not be recorded',{guildId:i.guildId,caseNumber:n,error:error.message});
    return i.editReply(`Timeout was removed, but case #${n} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
   }
-  try { await sendGuildLog(client,i.guildId,'moderation',{content:`**UNTIMEOUT • Case #${n}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{users:[user.id,i.user.id]}}); }
+  try { if(!await sendGuildLog(client,i.guildId,'moderation',{content:`**UNTIMEOUT • Case #${n}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{parse:[],users:[user.id,i.user.id]}})) client.logger?.warn('Untimeout succeeded but moderation log was not delivered',{guildId:i.guildId,caseNumber:n}); }
   catch(error) { client.logger?.warn('Untimeout applied but moderation channel log delivery failed',{guildId:i.guildId,caseNumber:n,error:error.message}); }
   return i.editReply(`Timeout removed • Case #${n}\nMember: <@${user.id}>\nReason: ${reason}`);
  }
