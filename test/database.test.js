@@ -28,3 +28,35 @@ test('database creates isolated guild settings and audit tables', () => {
   db.close();
   rmSync(directory, { recursive: true, force: true });
 });
+
+
+test('guild-scoped child records cannot be attached to another guild parent', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-guild-guards-'));
+  const path = join(directory, 'test.sqlite');
+  const db = createDatabase(path);
+  try {
+    const guildA = '20000000000000001', guildB = '50000000000000001';
+    db.prepare("INSERT INTO role_panels (panel_id,guild_id,title,description,created_by) VALUES ('panel-a',?,?,?,?)").run(guildA,'Roles','Pick','30000000000000001');
+    db.prepare("INSERT INTO community_polls (guild_id,channel_id,creator_id,question,options_json) VALUES (?,?,?,?,?)").run(guildA,'60000000000000001','30000000000000001','Poll','[\"A\",\"B\"]');
+    db.prepare("INSERT INTO giveaways (guild_id,channel_id,host_id,prize,winner_count,ends_at) VALUES (?,?,?,?,?,?)").run(guildA,'60000000000000001','30000000000000001','Prize',1,'2099-01-01T00:00:00.000Z');
+    assert.throws(() => db.prepare("INSERT INTO role_panel_roles (panel_id,guild_id,role_id,label) VALUES ('panel-a',?,?,?)").run(guildB,'40000000000000001','Wrong guild'), /guild_id must match/);
+    assert.throws(() => db.prepare("INSERT INTO poll_votes (poll_id,guild_id,user_id,option_index) VALUES (1,?,?,0)").run(guildB,'30000000000000002'), /guild_id must match/);
+    assert.throws(() => db.prepare("INSERT INTO giveaway_entries (giveaway_id,guild_id,user_id) VALUES (1,?,?)").run(guildB,'30000000000000002'), /guild_id must match/);
+    assert.throws(() => db.prepare("INSERT INTO giveaway_winners (giveaway_id,guild_id,user_id) VALUES (1,?,?)").run(guildB,'30000000000000003'), /guild_id must match/);
+    db.prepare("INSERT INTO role_panel_roles (panel_id,guild_id,role_id,label) VALUES ('panel-a',?,?,?)").run(guildA,'40000000000000001','Valid');
+    db.prepare("INSERT INTO poll_votes (poll_id,guild_id,user_id,option_index) VALUES (1,?, ?,0)").run(guildA,'30000000000000002');
+    db.prepare("INSERT INTO giveaway_entries (giveaway_id,guild_id,user_id) VALUES (1,?,?)").run(guildA,'30000000000000002');
+    db.prepare("INSERT INTO giveaway_winners (giveaway_id,guild_id,user_id) VALUES (1,?,?)").run(guildA,'30000000000000003');
+  } finally { db.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('guild isolation guards are installed idempotently on database reopen', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'demon-guild-migrate-'));
+  const path = join(directory, 'test.sqlite');
+  let db = createDatabase(path); db.close();
+  db = createDatabase(path);
+  try {
+    const triggers = db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE '%guild_%_guard'").all().map(row => row.name);
+    for (const name of ['role_panel_roles_guild_insert_guard','poll_votes_guild_insert_guard','giveaway_entries_guild_insert_guard','giveaway_winners_guild_insert_guard','ticket_members_guild_insert_guard']) assert.ok(triggers.includes(name), name);
+  } finally { db.close(); rmSync(directory, { recursive: true, force: true }); }
+});
