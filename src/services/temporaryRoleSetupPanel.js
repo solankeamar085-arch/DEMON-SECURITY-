@@ -39,10 +39,24 @@ export async function handleTemporaryRoleSetupPanel(i,client){
   if(!Number.isSafeInteger(id)||!row)return i.reply({content:'Assignment changed or no longer exists. Refresh the panel.',ephemeral:true});
   const guild=i.guild,bot=await guild.members.fetchMe();
   if(!bot.permissions.has(MANAGE))return i.reply({content:'DEMON needs Manage Roles permission to cancel this assignment.',ephemeral:true});
-  const [member,role,actor]=await Promise.all([guild.members.fetch(row.user_id).catch(()=>null),guild.roles.fetch(row.role_id).catch(()=>null),guild.members.fetch(i.user.id)]);
-  if(!member)return i.reply({content:'Member is no longer in this server. Assignment remains active for review.',ephemeral:true});
-  if(member.roles.cache.has(row.role_id)){
-   if(!role||role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'Role is missing, managed, or above DEMON. Assignment remains active so it can be retried after fixing hierarchy.',ephemeral:true});
+  let member=null,role=null;
+  try { member=await guild.members.fetch(row.user_id); }
+  catch(error) {
+   if(error?.code!==10007) {
+    client.logger?.warn('Temporary role panel cancellation could not verify member; assignment remains active',{guildId:i.guildId,roleId:row.role_id,error:error?.message});
+    return i.reply({content:'Could not verify the member with Discord. Assignment remains active; try again.',ephemeral:true});
+   }
+  }
+  try { role=await guild.roles.fetch(row.role_id); }
+  catch(error) {
+   if(error?.code!==10011) {
+    client.logger?.warn('Temporary role panel cancellation could not verify role; assignment remains active',{guildId:i.guildId,roleId:row.role_id,error:error?.message});
+    return i.reply({content:'Could not verify the role with Discord. Assignment remains active; try again.',ephemeral:true});
+   }
+  }
+  if(member&&role&&member.roles.cache.has(row.role_id)){
+   if(role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'Role is managed or above DEMON. Assignment remains active so it can be retried after fixing hierarchy.',ephemeral:true});
+   const actor=await guild.members.fetch(i.user.id);
    if(!canManageRoleTarget(role,actor))return i.reply({content:'You cannot manage a role at or above your highest role. Assignment remains active.',ephemeral:true});
    await member.roles.remove(role,'DEMON temporary role cancelled from setup panel');
   }
