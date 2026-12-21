@@ -15,7 +15,7 @@ export default {
   try{
    const ban=await i.guild.bans.fetch(id).catch(()=>null);if(!ban)return i.editReply('That user is not currently banned in this server.');
    const service=createModerationService(client.database);
-   const n=service.beginCase({guildId:i.guildId,action:'unban',targetId:id,moderatorId:i.user.id,reason});
+   let n; try { n=service.beginCase({guildId:i.guildId,action:'unban',targetId:id,moderatorId:i.user.id,reason}); } catch(error) { client.logger?.error('Could not create unban case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No unban was attempted; check the bot database and try again.'); }
    try { await i.guild.members.unban(id,`Case #${n} • ${reason} • Moderator: ${i.user.id}`); }
    catch(error) {
     try { service.failCase(i.guildId,n,i.user.id,error.code??null); }
