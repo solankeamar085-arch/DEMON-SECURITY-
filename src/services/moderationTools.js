@@ -8,10 +8,12 @@ export function createModerationToolsService(db){
  function setWarningThreshold(guildId,threshold,actorId){
   if(!ID.test(String(guildId))||!ID.test(String(actorId)))throw new TypeError('Invalid Discord ID.');
   if(!Number.isInteger(threshold)||threshold<1||threshold>25)throw new RangeError('Warning threshold must be between 1 and 25.');
-  db.prepare(`INSERT INTO moderation_settings(guild_id,warning_threshold,updated_by) VALUES(?,?,?)
-   ON CONFLICT(guild_id) DO UPDATE SET warning_threshold=excluded.warning_threshold,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(guildId,threshold,actorId);
-  recordAuditEvent(db,{guildId,actorId,eventType:'moderation.warning_threshold_changed',details:{threshold}});
-  return threshold;
+  return db.transaction(() => {
+   db.prepare(`INSERT INTO moderation_settings(guild_id,warning_threshold,updated_by) VALUES(?,?,?)
+    ON CONFLICT(guild_id) DO UPDATE SET warning_threshold=excluded.warning_threshold,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`).run(guildId,threshold,actorId);
+   recordAuditEvent(db,{guildId,actorId,eventType:'moderation.warning_threshold_changed',details:{threshold}});
+   return threshold;
+  })();
  }
  function countWarnings(guildId,targetId){
   if(!ID.test(String(guildId))||!ID.test(String(targetId)))return 0;
@@ -35,10 +37,12 @@ export function createModerationToolsService(db){
  }
  function clearLockdown(guildId,channelId,actorId){
   if(!ID.test(String(guildId))||!ID.test(String(channelId))||!ID.test(String(actorId)))throw new TypeError('Invalid Discord ID.');
-  const row=getLockdown(guildId,channelId);if(!row)return null;
-  db.prepare('DELETE FROM channel_lockdowns WHERE guild_id=? AND channel_id=?').run(guildId,channelId);
-  recordAuditEvent(db,{guildId,actorId,eventType:'moderation.channel_unlocked',details:{channelId,restoredState:row.previous_send_messages}});
-  return row;
+  return db.transaction(() => {
+   const row=getLockdown(guildId,channelId);if(!row)return null;
+   db.prepare('DELETE FROM channel_lockdowns WHERE guild_id=? AND channel_id=?').run(guildId,channelId);
+   recordAuditEvent(db,{guildId,actorId,eventType:'moderation.channel_unlocked',details:{channelId,restoredState:row.previous_send_messages}});
+   return row;
+  })();
  }
  function listLockdowns(guildId){
   if(!ID.test(String(guildId)))return [];
