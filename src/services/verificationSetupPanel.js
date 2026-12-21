@@ -130,10 +130,14 @@ export async function handleVerificationSetupPanel(i,client){
   const unverified=current?.unverified_role_id?await i.guild.roles.fetch(current.unverified_role_id).catch(()=>null):null;
   if(!verified||verified.managed||verified.id===i.guildId||verified.position>=bot.roles.highest.position||createRoleService(client.database).isRoleProtected(i.guildId,verified.id))return i.reply({content:'Verified role is unavailable, protected or above DEMON’s highest role.',ephemeral:true});
   if(unverified&&(unverified.managed||unverified.id===i.guildId||unverified.id===verified.id||unverified.position>=bot.roles.highest.position||createRoleService(client.database).isRoleProtected(i.guildId,unverified.id)))return i.reply({content:'Unverified role must be a separate, unprotected normal role below DEMON’s highest role.',ephemeral:true});
+  const candidate={guild_id:i.guildId,channel_id:channelId,verified_role_id:verified.id,unverified_role_id:unverified?.id||null};
+  const validation=await validateVerificationSetup(i.guild,candidate,client.database);
+  if(!validation.ok)return i.reply({content:validation.reason,ephemeral:true});
   const cfg=service.saveVerification({guildId:i.guildId,channelId,verifiedRoleId:verified.id,unverifiedRoleId:unverified?.id||null,logChannelId:current?.log_channel_id||null,message:current?.message||'Press Verify below to receive access to the server.',bannerUrl:current?.banner_url||null,actorId:i.user.id});
   const result=await publish(i,client,cfg);
-  if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
-  return i.update(panelPayload(i,client,{channel:cfg.channel_id,verified:cfg.verified_role_id},'Verification panel published in '+result.channel.toString()+'.'));
+  if(!result.ok){service.setVerificationEnabled(i.guildId,false,i.user.id);return i.reply({content:result.reason,ephemeral:true});}
+  service.setVerificationEnabled(i.guildId,true,i.user.id);
+  return i.update(panelPayload(i,client,{channel:cfg.channel_id,verified:cfg.verified_role_id},'Verification panel published and enabled in '+result.channel.toString()+'.'));
  }
  if(action==='toggle'){
   const cfg=service.getVerification(i.guildId);
