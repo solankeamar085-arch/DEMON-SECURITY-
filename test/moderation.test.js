@@ -34,3 +34,16 @@ test('recent moderation cases are listed in reverse case order and guild-scoped'
   assert.equal(service.listRecentCases(other,10).length,0);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('warning history rejects malformed guild and target IDs without querying',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-warning-scope-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const service=createModerationService(db),guild='20000000000000001',target='30000000000000001',actor='50000000000000001';
+  service.addCase({guildId:guild,action:'warn',targetId:target,moderatorId:actor,reason:'Valid warning'});
+  assert.equal(service.getWarnings(guild,target).length,1);
+  assert.deepEqual(service.getWarnings('invalid',target),[]);
+  assert.deepEqual(service.getWarnings(guild,'invalid'),[]);
+  assert.deepEqual(service.getWarnings(null,target),[]);
+  assert.deepEqual(service.getWarnings(guild,null),[]);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
