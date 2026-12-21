@@ -35,7 +35,12 @@ export default {
       client.logger?.error('Ban applied but case completion could not be recorded',{guildId:i.guildId,caseNumber,error:error.message});
       return i.editReply(`Ban was applied, but case #${caseNumber} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
     }
-    if(!await sendGuildLog(client, i.guildId, 'moderation', { content: `**BAN • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`, allowedMentions: { parse: [], users: [user.id, i.user.id] } })) client.logger?.warn('Moderation action succeeded but moderation log was not delivered',{guildId:i.guildId,caseNumber});
+    try {
+      const delivered = await sendGuildLog(client, i.guildId, 'moderation', { content: `**BAN • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`, allowedMentions: { parse: [], users: [user.id, i.user.id] } });
+      if (!delivered) client.logger?.warn('Ban succeeded but moderation log was not delivered', { guildId: i.guildId, caseNumber });
+    } catch (logError) {
+      client.logger?.warn('Ban succeeded but moderation log delivery failed', { guildId: i.guildId, caseNumber, error: logError.message });
+    }
     await i.editReply(`**Ban successful** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}`);
   }
 };
