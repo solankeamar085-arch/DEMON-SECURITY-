@@ -15,11 +15,21 @@ export default {
   if(!target.isCommunicationDisabled())return i.reply({content:'This member does not currently have an active timeout.',ephemeral:true});
   if(!target.moderatable)return i.reply({content:'DEMON cannot modify this member because of bot permissions or role hierarchy.',ephemeral:true});
   const reason=i.options.getString('reason')||'No reason provided';await i.deferReply({ephemeral:true});
+  const service=createModerationService(client.database);
+  const n=service.beginCase({guildId:i.guildId,action:'untimeout',targetId:user.id,moderatorId:i.user.id,reason});
   try{
-   await target.timeout(null,`${reason} • Moderator: ${i.user.id}`);
-   const n=createModerationService(client.database).addCase({guildId:i.guildId,action:'untimeout',targetId:user.id,moderatorId:i.user.id,reason});
+   await target.timeout(null,`Case #${n} • ${reason} • Moderator: ${i.user.id}`);
+   try { service.completeCase(i.guildId,n,i.user.id); }
+   catch(error) {
+    client.logger?.error('Timeout removed but case completion could not be recorded',{guildId:i.guildId,caseNumber:n,error:error.message});
+    return i.editReply(`Timeout was removed, but case #${n} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
+   }
    await sendGuildLog(client,i.guildId,'moderation',{content:`**UNTIMEOUT • Case #${n}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{users:[user.id,i.user.id]}});
    return i.editReply(`Timeout removed • Case #${n}\nMember: <@${user.id}>\nReason: ${reason}`);
-  }catch(error){return i.editReply(`Could not remove timeout: ${error.code===50013?'DEMON is missing Moderate Members permission.':'Discord rejected the action.'}`);}
+  }catch(error){
+   try { service.failCase(i.guildId,n,i.user.id,error.code??null); }
+   catch(recordError) { client.logger?.error('Failed to mark rejected untimeout case as failed',{guildId:i.guildId,caseNumber:n,error:recordError.message}); }
+   return i.editReply(`Could not remove timeout: ${error.code===50013?'DEMON is missing Moderate Members permission.':'Discord rejected the action.'}`);
+  }
  }
 };
