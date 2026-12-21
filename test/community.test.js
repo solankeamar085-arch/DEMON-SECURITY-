@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCommunityService,buildSuggestionEmbed,buildPollPayload,handlePollButton} from '../src/services/community.js';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createDatabase} from '../src/database/index.js';
+import {createRoleService} from '../src/services/roles.js';
 import communityCommand from '../src/commands/community/community.js';
 import {buildCommunitySetupPanel} from '../src/services/communitySetupPanel.js';
 function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return {prepare(sql){return {run(...a){
@@ -54,4 +59,25 @@ test('poll button records a vote only in the configured channel',async()=>{
  assert.equal(await handlePollButton(interaction,{database:db}),true);
  assert.match(reply.content,/vote has been recorded/i);
  assert.deepEqual(s.pollCounts(p),[{label:'A',votes:0},{label:'B',votes:1}]);
+});
+
+
+test('community suggestion setup accepts delegated high staff access', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'demon-community-staff-'));
+ const db=createDatabase(join(dir,'test.sqlite'));
+ const guildId='20000000000000001',actorId='30000000000000001',roleId='40000000000000001';
+ try {
+  createRoleService(db).grantStaff({guildId,subjectId:roleId,grantType:'role',level:'high',actorId:'10000000000000001'});
+  let reply;
+  const channel={id:'50000000000000001',guildId,permissionsFor:()=>({has:()=>true})};
+  const interaction={
+   client:{database:db},guildId,user:{id:actorId},guild:{id:guildId,ownerId:'10000000000000001',members:{fetchMe:async()=>({})}},
+   member:{roles:[roleId],permissions:'0'},memberPermissions:{has:()=>false},inGuild:()=>true,
+   options:{getSubcommand:()=> 'suggestion-setup',getChannel:()=>channel},
+   reply:async payload=>{reply=payload;}
+  };
+  await communityCommand.execute(interaction,{database:db});
+  assert.match(reply.content,/Suggestion channel set/);
+  assert.equal(createCommunityService(db).suggestionSettings(guildId).channel_id,channel.id);
+ } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
