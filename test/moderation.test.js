@@ -47,3 +47,35 @@ test('warning history rejects malformed guild and target IDs without querying',(
   assert.deepEqual(service.getWarnings(guild,null),[]);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('moderation action cases move from pending to active or failed exactly once',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-mod-action-state-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const service=createModerationService(db),guild='20000000000000001',target='30000000000000001',actor='50000000000000001';
+  const pending=service.beginCase({guildId:guild,action:'ban',targetId:target,moderatorId:actor,reason:'Review'});
+  assert.equal(service.getCase(guild,pending).status,'pending');
+  assert.equal(service.completeCase(guild,pending,actor),true);
+  assert.equal(service.getCase(guild,pending).status,'active');
+  assert.equal(service.completeCase(guild,pending,actor),false);
+  const failed=service.beginCase({guildId:guild,action:'kick',targetId:target,moderatorId:actor,reason:'Rejected'});
+  assert.equal(service.failCase(guild,failed,actor,50013),true);
+  assert.equal(service.getCase(guild,failed).status,'failed');
+  assert.equal(service.failCase(guild,failed,actor,50013),false);
+  const events=db.prepare("SELECT event_type FROM audit_events WHERE guild_id=? ORDER BY id").all(guild).map(x=>x.event_type);
+  assert.deepEqual(events,['moderation.action_pending','moderation.action_completed','moderation.action_pending','moderation.action_failed']);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+test('moderation action state and audit writes roll back together',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-mod-action-atomic-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const service=createModerationService(db),guild='20000000000000001',target='30000000000000001',actor='50000000000000001';
+  db.exec("CREATE TRIGGER reject_pending_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+  assert.throws(()=>service.beginCase({guildId:guild,action:'ban',targetId:target,moderatorId:actor}),/audit unavailable/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM moderation_cases').get().count,0);
+  db.exec('DROP TRIGGER reject_pending_audit');
+  const n=service.beginCase({guildId:guild,action:'ban',targetId:target,moderatorId:actor});
+  db.exec("CREATE TRIGGER reject_finish_audit BEFORE INSERT ON audit_events WHEN NEW.event_type='moderation.action_completed' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+  assert.throws(()=>service.completeCase(guild,n,actor),/audit unavailable/);
+  assert.equal(service.getCase(guild,n).status,'pending');
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
