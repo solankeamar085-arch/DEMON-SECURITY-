@@ -1,4 +1,5 @@
-import { CommandInteractionOptionResolver, PermissionsBitField } from 'discord.js';
+import { CommandInteractionOptionResolver } from 'discord.js';
+import { hasInteractionPermission } from '../services/access.js';
 
 const CATEGORY_MAP = {
   backup: ['backup'],
@@ -63,11 +64,10 @@ function actionOption(commandName, json) {
   };
 }
 
-function hasPermission(interaction, json) {
+function hasPermission(interaction, json, db) {
   if (!json.default_member_permissions) return true;
   const required = BigInt(json.default_member_permissions);
-  const actual = interaction.memberPermissions?.bitfield ?? 0n;
-  return (BigInt(actual) & required) === required;
+  return hasInteractionPermission(interaction, required, db);
 }
 
 function makeLegacyInteraction(interaction, client, legacyCommand, legacyName, nestedSubcommand) {
@@ -148,7 +148,7 @@ export function buildCategoryCommands(client) {
         }
         const nestedSubcommand = group ? selected : (directRootAction ? selected : null);
         const legacyJson = legacy.data.toJSON();
-        if (!hasPermission(interaction, legacyJson)) {
+        if (!hasPermission(interaction, legacyJson, activeClient.database)) {
           return interaction.reply({ content: 'You do not have the Discord permissions required for this command.', ephemeral: true });
         }
         const adapted = makeLegacyInteraction(interaction, activeClient, legacy, legacyName, nestedSubcommand);
