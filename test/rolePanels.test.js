@@ -365,3 +365,22 @@ test('role panel button handles database lookup failures without an unhandled re
  assert.match(replies[0].content,/internal error/i);
  assert.doesNotMatch(replies[0].content,/private database failure/i);
 });
+
+
+test('TemporaryRole command fails closed on transient target member lookup errors',async()=>{
+ const replies=[],guildId='20000000000000001',actorId='50000000000000001';
+ const guild={id:guildId,ownerId:'60000000000000001',members:{
+  fetchMe:async()=>({permissions:{has:()=>true},roles:{highest:{position:20}}}),
+  fetch:async id=>{if(id===actorId)return {id:actorId,guild,roles:{highest:{position:10}}};throw Object.assign(new Error('network unavailable'),{code:'ECONNRESET'});}
+ }};
+ const role={id:'40000000000000001',guild,position:5,managed:false,permissions:{has:()=>false}};
+ const interaction={
+  inGuild:()=>true,guildId,guild,user:{id:actorId,tag:'Staff#0001'},
+  memberPermissions:{has:()=>true},
+  options:{getSubcommand:()=> 'add',getUser:()=>({id:'30000000000000001'}),getRole:()=>role,getInteger:()=>30,getString:()=> 'test'},
+  reply:async payload=>{replies.push(payload);return payload;}
+ };
+ await temporaryRoleCommand.execute(interaction,{database:{},logger:{warn:()=>{}}});
+ assert.match(replies[0].content,/could not verify that member/i);
+ assert.doesNotMatch(replies[0].content,/not currently in this server/i);
+});
