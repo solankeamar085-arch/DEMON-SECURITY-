@@ -5,7 +5,7 @@ const CATEGORY_MAP = {
   backup: ['backup'],
   rules: ['rules'],
   verification: ['verification'],
-  moderation: ['moderation', 'ban', 'casereview', 'kick', 'lockdown', 'modlog', 'purge', 'slowmode', 'timeout', 'unban', 'untimeout', 'warn', 'warnconfig', 'warnings'],
+  moderation: ['moderation', 'ban', 'casereview', 'kick', 'lockdown', 'modlog', 'purge', 'slowmode', 'timeout', 'unban', 'untimeout', 'warn', 'warnings'],
   roles: ['roles', 'autorole', 'permissions', 'reactionrole', 'role', 'rolepanel', 'staff', 'temprole'],
   community: ['community', 'giveaway', 'invites', 'starboard'],
   security: ['security'],
@@ -17,6 +17,9 @@ const CATEGORY_MAP = {
 };
 
 const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
+
+// This legacy command duplicates the warning-threshold control in /moderation setup.
+const HIDDEN_LEGACY_COMMANDS = new Set(['warnconfig']);
 
 const ROOT_DESCRIPTIONS = {
   backup: 'Create, list and restore configuration backups.',
@@ -158,7 +161,7 @@ export function buildCategoryCommands(client) {
   }
 
   for (const [name, command] of legacyCommands) {
-    if (claimed.has(name)) continue;
+    if (claimed.has(name) || HIDDEN_LEGACY_COMMANDS.has(name)) continue;
     routed.set(name, command);
   }
 
