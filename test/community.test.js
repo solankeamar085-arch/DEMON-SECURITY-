@@ -89,7 +89,7 @@ test('community setup rolls back a poll record when Discord publishing fails',as
  const interaction={
   customId:'demon:communitysetup:poll-modal:'+channel.id,isModalSubmit:()=>true,isButton:()=>false,isChannelSelectMenu:()=>false,
   inGuild:()=>true,guildId,guild:{id:guildId,ownerId,name:'Test Server',channels:{fetch:async()=>channel},members:{fetchMe:async()=>({})}},
-  user:{id:ownerId},member:{permissions:{has:()=>true}},memberPermissions:{has:()=>true},
+  user:{id:ownerId},member:{id:ownerId,guild:{id:guildId,ownerId},permissions:{has:()=>true}},memberPermissions:{has:()=>true},
   fields:{getTextInputValue:key=>({question:'Choose',options:'A;B',duration:''})[key]},
   update:async payload=>{updated=payload;}
  };
