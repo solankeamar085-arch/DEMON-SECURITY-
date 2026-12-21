@@ -52,6 +52,39 @@ export async function deletePublishedRolePanelMessage(guild, panel) {
   }
 }
 
+// Persist the new public message reference before retiring the previous message.
+// If persistence or old-message cleanup fails, roll back the pointer and remove the new message.
+export async function commitRolePanelPublication({ service, guild, panel, channelId, message, logger = null }) {
+  const previous = { channel_id: panel.channel_id, message_id: panel.message_id };
+  let saved = false;
+  try {
+    saved = service.setPublished(panel.panel_id, guild.id, channelId, message.id);
+    if (!saved) throw new Error('Role panel record no longer exists.');
+  } catch (error) {
+    let cleaned = true;
+    try { await message.delete(); } catch (cleanupError) {
+      if (cleanupError?.code !== 10008) cleaned = false;
+    }
+    logger?.error?.('Role panel publication could not be saved', { guildId: guild.id, panelId: panel.panel_id, error: error.message, newMessageCleanupFailed: !cleaned });
+    return { ok: false, reason: 'save_failed', cleanupFailed: !cleaned };
+  }
+
+  const previousIsDifferent = previous.message_id &&
+    (previous.channel_id !== channelId || previous.message_id !== message.id);
+  if (previousIsDifferent) {
+    const removed = await deletePublishedRolePanelMessage(guild, previous);
+    if (!removed) {
+      let rolledBack = false;
+      try { rolledBack = service.setPublished(panel.panel_id, guild.id, previous.channel_id, previous.message_id); }
+      catch (error) { logger?.error?.('Role panel publication pointer rollback failed', { guildId: guild.id, panelId: panel.panel_id, error: error.message }); }
+      let cleaned = true;
+      try { await message.delete(); } catch (error) { if (error?.code !== 10008) cleaned = false; }
+      return { ok: false, reason: 'old_message_cleanup_failed', rolledBack, cleanupFailed: !cleaned };
+    }
+  }
+  return { ok: true };
+}
+
 export function createRolePanelService(db) {
   function create({ guildId, title, description, creatorId, roles }) {
     if (!Array.isArray(roles) || roles.length < 1 || roles.length > 5) throw new TypeError('A panel needs 1–5 roles.');
