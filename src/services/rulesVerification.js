@@ -104,10 +104,25 @@ export async function handleRulesVerificationButton(i,client) {
     await i.editReply(error.code===10007?'Could not find your server membership.':'Could not check your membership right now. Please try again.');
     return true;
   }
-  const role=await i.guild.roles.fetch(cfg.verified_role_id).catch(()=>null);
-  const bot=await i.guild.members.fetchMe();
-  const roleService=createRoleService(client.database);
-  if(!role||role.managed||role.id===i.guild.id||roleService.isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
+  let role,bot,roleService;
+  try {
+    [role,bot]=await Promise.all([
+      i.guild.roles.fetch(cfg.verified_role_id),
+      i.guild.members.fetchMe()
+    ]);
+    roleService=createRoleService(client.database);
+    if(!role||role.guild?.id!==i.guildId||role.managed||role.id===i.guild.id||
+       roleService.isRoleProtected(i.guildId,role.id)||
+       !bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||
+       role.position>=bot.roles.highest.position) {
+      await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');
+      return true;
+    }
+  } catch(error) {
+    client.logger?.warn?.('Verification preflight failed',{guildId:i.guildId,userId:i.user.id,error:error.message});
+    await i.editReply('DEMON could not validate the verification role and permissions right now. Please try again or contact a server administrator.');
+    return true;
+  }
   if(member.roles.cache.has(cfg.verified_role_id)){
     try { svc.recordVerified(i.guildId,i.user.id); }
     catch(error) {
