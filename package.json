@@ -11,8 +11,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "better-sqlite3": "^12.4.1",
-    "discord.js": "^14.22.1",
-    "dotenv": "^16.6.1"
+    "better-sqlite3": "12.4.1",
+    "discord.js": "14.22.1",
+    "dotenv": "16.6.1"
   }
 }
