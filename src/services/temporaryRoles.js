@@ -31,7 +31,7 @@ export function createTemporaryRoleService(db) {
   return {add,cancel,list,due,nextExpiry,markExpired,hasActive};
 }
 
-async function expireDue(client) {
+export async function expireDue(client) {
   const svc=createTemporaryRoleService(client.database);
   for(const item of svc.due()) {
     try {
@@ -84,14 +84,38 @@ export function scheduleTemporaryRoleExpiry(client) {
   // Keep overdue assignments on a bounded retry interval when a guild, member, or permission is unavailable.
   const delay=temporaryRoleExpiryDelay(next);
   const timer=setTimeout(async()=>{
-    await expireDue(client);
-    scheduleTemporaryRoleExpiry(client);
+    try {
+      await expireDue(client);
+    } catch(error) {
+      client.logger?.error('Temporary role expiry worker could not load due assignments',{error:error.message});
+    }
+    try {
+      scheduleTemporaryRoleExpiry(client);
+    } catch(error) {
+      client.logger?.error('Temporary role expiry scheduler failed; retrying in one minute',{error:error.message});
+      const retry=setTimeout(()=>{
+        try { scheduleTemporaryRoleExpiry(client); }
+        catch(retryError) { client.logger?.error('Temporary role expiry scheduler retry failed',{error:retryError.message}); }
+      },60_000);
+      retry.unref?.();
+      timers.set(client,retry);
+    }
   },delay);
   timer.unref?.();
   timers.set(client,timer);
 }
 
 export async function resumeTemporaryRoles(client) {
-  await expireDue(client);
-  scheduleTemporaryRoleExpiry(client);
+  try { await expireDue(client); }
+  catch(error) { client.logger?.error('Temporary role startup recovery failed; active assignments remain saved',{error:error.message}); }
+  try { scheduleTemporaryRoleExpiry(client); }
+  catch(error) {
+    client.logger?.error('Temporary role startup scheduler failed; retrying in one minute',{error:error.message});
+    const retry=setTimeout(()=>{
+      try { scheduleTemporaryRoleExpiry(client); }
+      catch(retryError) { client.logger?.error('Temporary role startup scheduler retry failed',{error:retryError.message}); }
+    },60_000);
+    retry.unref?.();
+    timers.set(client,retry);
+  }
 }
