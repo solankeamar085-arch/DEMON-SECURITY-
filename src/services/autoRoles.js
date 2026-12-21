@@ -20,6 +20,8 @@ export function createAutoRoleService(db) {
 
 export function registerAutoRoleListener(client) {
   client.on('guildMemberAdd', async member => {
+    // AutoRole is for human members; never grant the default member role to bots.
+    if (member.user?.bot) return;
     try {
       const config = createAutoRoleService(client.database).get(member.guild.id);
       if (!config?.enabled) return;
