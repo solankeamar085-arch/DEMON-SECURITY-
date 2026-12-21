@@ -40,6 +40,7 @@ test('exactly the 28 approved public slash-command roots are registered', async 
     assert.ok(client.commands.has('automod'), 'AutoMod must have its own /automod root command');
     assert.ok(client.commands.get('moderation').data.toJSON().options.some(option => option.name === 'setup'), '/moderation setup must be available');
     const routedOptions = name => client.commands.get(name).data.toJSON().options;
+    assert.ok(!client.commands.has('warnconfig'), 'warning threshold must have one public route through /moderation setup');
     assert.deepEqual(routedOptions('security').map(option => option.name), ['status', 'incidents', 'incident-close', 'whitelist-add', 'whitelist-remove', 'whitelist-list'], '/security must not duplicate per-module setup/toggle/config panels');
     assert.deepEqual(routedOptions('community').map(option => option.name), ['setup', 'suggest', 'approve', 'reject', 'poll-end', 'giveaway', 'invites', 'starboard'], '/community setup panel owns suggestion channel, poll creation and recent lists');
     const roleRoute = name => routedOptions('roles').find(option => option.name === name);
