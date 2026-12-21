@@ -37,7 +37,7 @@ test('roles setup is a directory that points to independent feature panels', () 
   const embed = panel.embeds[0].toJSON();
   assert.equal(embed.title, 'DEMON • Role Features Directory');
   const fields = embed.fields.map(field => field.name + ' ' + field.value).join('\n');
-  for (const command of ['/autorole setup', '/reactionrole setup', '/temprole setup', '/staff setup', '/protectedrole setup', '/rolepanel setup']) {
+  for (const command of ['/roles autorole setup', '/roles reactionrole setup', '/roles temprole setup', '/roles staff setup', '/protectedrole setup', '/roles rolepanel setup']) {
     assert.ok(fields.includes(command), 'missing independent setup command: ' + command);
   }
   assert.equal(panel.components, undefined);
