@@ -29,8 +29,14 @@ export default {
     client.logger?.error('Unban applied but case completion could not be recorded',{guildId:i.guildId,caseNumber:n,error:error.message});
     return i.editReply(`Unban was applied, but case #${n} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
    }
-   if(!await sendGuildLog(client,i.guildId,'moderation',{content:`**UNBAN • Case #${n}**\nUser ID: ${id}\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{parse:[],users:[i.user.id]}})) client.logger?.warn('Unban succeeded but moderation log was not delivered',{guildId:i.guildId,caseNumber:n});
+   try {
+   const delivered=await sendGuildLog(client,i.guildId,'moderation',{content:`**UNBAN • Case #${n}**\nUser ID: ${id}\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{parse:[],users:[i.user.id]}} );
+   if(!delivered) client.logger?.warn('Unban succeeded but moderation log was not delivered',{guildId:i.guildId,caseNumber:n});
+   } catch(logError) { client.logger?.warn('Unban succeeded but moderation log delivery failed',{guildId:i.guildId,caseNumber:n,error:logError.message}); }
    return i.editReply(`Unban successful • Case #${n}\nUser ID: ${id}\nReason: ${reason}`);
-  }catch(error){return i.editReply(`Unban failed: ${error.code===50013?'DEMON is missing Ban Members permission.':'Discord rejected the action. Check permissions and try again.'}`);}
+  }catch(error){
+   client.logger?.error('Unexpected unban command error',{guildId:i.guildId,error:error.message});
+   return i.editReply('An unexpected error occurred while processing the unban. Check the moderation case before retrying.');
+  }
  }
 };
