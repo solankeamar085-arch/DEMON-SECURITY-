@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, buildRolePanelMessage, deletePublishedRolePanelMessage } from '../../services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, buildRolePanelMessage, commitRolePanelPublication } from '../../services/rolePanels.js';
 import { buildRolePanelSetupPanel } from '../../services/rolePanelSetupPanel.js';
 
 const manage = PermissionsBitField.Flags.ManageRoles;
@@ -58,14 +58,25 @@ export default {
         const existing = await channel.messages.fetch(panel.message_id).catch(() => null);
         if (existing) sent = await existing.edit(payload).catch(() => null);
       }
-      if (!sent) {
-        sent = await channel.send(payload);
-        if (panel.message_id && !(await deletePublishedRolePanelMessage(i.guild, panel))) {
-          await sent.delete().catch(() => {});
-          return i.reply({ content: 'The new panel was not saved because the previous published message could not be safely removed. Check DEMON channel permissions and try again.', ephemeral: true });
-        }
+      if (sent) {
+        return i.reply({ content: `Role panel updated in <#${channel.id}>.`, ephemeral: true });
       }
-      service.setPublished(panel.panel_id, i.guildId, channel.id, sent.id);
+
+      sent = await channel.send(payload);
+      const publication = await commitRolePanelPublication({
+        service, guild: i.guild, panel, channelId: channel.id, message: sent, logger: client.logger
+      });
+      if (!publication.ok) {
+        const detail = publication.cleanupFailed
+          ? ' The new public message may still exist and needs administrator review.'
+          : publication.rolledBack === false
+            ? ' The stored publication reference may need administrator review.'
+            : '';
+        return i.reply({
+          content: 'The new role panel could not be safely published because its database reference or previous message cleanup failed.' + detail,
+          ephemeral: true
+        });
+      }
       return i.reply({ content: `Role panel published in <#${channel.id}>.`, ephemeral: true });
     }
     if (sub === 'list') {
