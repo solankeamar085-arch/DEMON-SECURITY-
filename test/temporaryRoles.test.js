@@ -56,3 +56,14 @@ test('temporary role expiry marks assignment complete when the member definitive
   assert.equal(svc.list(guildId).length,0);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('temporary role service prevents duplicate active assignments atomically',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-temp-role-duplicate-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const svc=createTemporaryRoleService(db);
+  const assignment={guildId:'20000000000000001',userId:'30000000000000001',roleId:'40000000000000001',expiresAt:Date.now()+60000,actorId:'50000000000000001',reason:'test'};
+  svc.add(assignment);
+  assert.throws(()=>svc.add(assignment),error=>error.code==='TEMP_ROLE_ALREADY_ACTIVE');
+  assert.equal(svc.list(assignment.guildId).length,1);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
