@@ -20,9 +20,9 @@ export function createAutoRoleService(db) {
 
 export function registerAutoRoleListener(client) {
   client.on('guildMemberAdd', async member => {
-    const config = createAutoRoleService(client.database).get(member.guild.id);
-    if (!config?.enabled) return;
     try {
+      const config = createAutoRoleService(client.database).get(member.guild.id);
+      if (!config?.enabled) return;
       const [role, botMember] = await Promise.all([
         member.guild.roles.fetch(config.role_id),
         member.guild.members.fetchMe()
