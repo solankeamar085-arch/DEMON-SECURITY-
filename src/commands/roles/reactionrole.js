@@ -61,12 +61,23 @@ export default {
     }
     const message = await channel.messages.fetch(messageId).catch(() => null);
     if (!message || message.guildId !== i.guildId) return i.reply({ content: 'Message not found in that server channel.', ephemeral: true });
+    let botReaction;
     try {
-      await message.react(emoji.display);
+      botReaction = await message.react(emoji.display);
     } catch {
       return i.reply({ content: 'I could not add that reaction. Check whether the emoji is available and I have Add Reactions permission.', ephemeral: true });
     }
-    service.add({ guildId: i.guildId, channelId: channel.id, messageId, emojiKey: emoji.key, emojiDisplay: emoji.display, roleId: role.id, actorId: i.user.id });
+    try {
+      service.add({ guildId: i.guildId, channelId: channel.id, messageId, emojiKey: emoji.key, emojiDisplay: emoji.display, roleId: role.id, actorId: i.user.id });
+    } catch (error) {
+      try { await botReaction.users.remove(client.user.id); }
+      catch (rollbackError) {
+        client.logger?.error?.('ReactionRole mapping save and reaction rollback both failed; manual review required', { guildId: i.guildId, channelId: channel.id, messageId, error: error.message, rollbackError: rollbackError.message });
+        return i.reply({ content: 'DEMON could not save the mapping or remove its reaction afterward. The reaction may remain visible but will not grant a role; ask a server administrator to remove it.', ephemeral: true });
+      }
+      client.logger?.error?.('ReactionRole mapping save failed; bot reaction was rolled back', { guildId: i.guildId, error: error.message });
+      return i.reply({ content: 'DEMON could not save the reaction-role mapping. Its reaction was rolled back; no mapping was created.', ephemeral: true });
+    }
     return i.reply({ content: `Reaction role saved: ${emoji.display} → ${role}. Members can add or remove the reaction to toggle the role.`, ephemeral: true });
   }
 };
