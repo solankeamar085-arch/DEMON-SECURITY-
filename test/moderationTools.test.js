@@ -46,3 +46,29 @@ test('moderation setup opens a dedicated control center',()=>{
   assert.ok(panel.components[0].components.some(component=>component.data.custom_id==='demon:moderationpanel:warning'));
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('warning threshold update rolls back when audit logging fails',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-warn-audit-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const tools=createModerationToolsService(db),guild='20000000000000001',actor='50000000000000001';
+  tools.setWarningThreshold(guild,4,actor);
+  db.exec("CREATE TRIGGER reject_mod_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+  assert.throws(()=>tools.setWarningThreshold(guild,7,actor),/audit unavailable/);
+  assert.equal(tools.getWarningThreshold(guild),4);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('unlock record remains when audit logging fails so recovery can be retried',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-unlock-audit-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const tools=createModerationToolsService(db),guild='20000000000000001',channel='30000000000000001',everyone='60000000000000001',actor='50000000000000001';
+  tools.saveLockdown({guildId:guild,channelId:channel,everyoneRoleId:everyone,previousState:-1,actorId:actor});
+  db.exec("CREATE TRIGGER reject_mod_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+  assert.throws(()=>tools.clearLockdown(guild,channel,actor),/audit unavailable/);
+  assert.equal(tools.getLockdown(guild,channel).previous_send_messages,-1);
+  db.exec('DROP TRIGGER reject_mod_audit');
+  assert.equal(tools.clearLockdown(guild,channel,actor).previous_send_messages,-1);
+  assert.equal(tools.getLockdown(guild,channel),null);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
