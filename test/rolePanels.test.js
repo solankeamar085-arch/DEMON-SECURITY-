@@ -479,3 +479,16 @@ test('RolePanel publication commits new metadata and retires the previous messag
   assert.deepEqual(saved, ['panel12345678901', guild.id, '30000000000000002', '50000000000000001']);
   assert.equal(oldDeleted, 1);
 });
+
+test('AutoRole listener skips bot accounts without loading or granting the configured role',async()=>{
+ let listener,fetches=0;
+ const client={
+  database:{prepare(){throw new Error('database should not be queried for bot joins');}},
+  on:(event,handler)=>{if(event==='guildMemberAdd')listener=handler;},
+  logger:{warn:()=>{}}
+ };
+ registerAutoRoleListener(client);
+ const botMember={user:{bot:true},guild:{id:'20000000000000001',roles:{fetch:async()=>{fetches++;},},members:{fetchMe:async()=>{fetches++;}}}};
+ await listener(botMember);
+ assert.equal(fetches,0);
+});
