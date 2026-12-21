@@ -154,6 +154,7 @@ export async function handleVerificationSetupPanel(i,client){
   const cfg=service.getVerification(i.guildId);
   if(!cfg)return i.reply({content:'Publish the verification panel first.',ephemeral:true});
   if(!cfg.enabled){
+   if(!cfg.panel_message_id)return i.reply({content:'Publish the verification panel before enabling verification.',ephemeral:true});
    const validation=await validateVerificationSetup(i.guild,cfg,client.database);
    if(!validation.ok)return i.reply({content:validation.reason,ephemeral:true});
   }
