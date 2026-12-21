@@ -77,6 +77,8 @@ export async function handleVerificationSetupPanel(i,client){
   if(action==='log'){
    if(![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(selected.type))return i.reply({content:'Choose a text or announcement channel for verification logs.',ephemeral:true});
    const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the initial verification panel before setting an optional log channel.',ephemeral:true});
+   const logValidation=await validateVerificationLogChannel(i.guild,selected.id);
+   if(!logValidation.ok)return i.reply({content:logValidation.reason,ephemeral:true});
    service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:selected.id,message:cfg.message,bannerUrl:cfg.banner_url,actorId:i.user.id});
    if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
    return i.update(panelPayload(i,client,state,'Verification log channel saved.'));
