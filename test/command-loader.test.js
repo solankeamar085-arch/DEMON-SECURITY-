@@ -8,6 +8,15 @@ import { PermissionsBitField } from 'discord.js';
 
 const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
 
+function assertUniqueOptionNames(options, route) {
+  const seen = new Set();
+  for (const option of options || []) {
+    assert.ok(!seen.has(option.name), route + ' contains duplicate option: ' + option.name);
+    seen.add(option.name);
+    assertUniqueOptionNames(option.options, route + ' ' + option.name);
+  }
+}
+
 // Canonical public slash-command roots approved for Discord autocomplete.
 // Keep this exact list in sync with the owner's 28-command allowlist.
 const EXPECTED_CATEGORIES = [
@@ -66,6 +75,7 @@ test('exactly the 28 approved public slash-command roots are registered', async 
       assert.equal(json.name, name);
       assert.ok(Array.isArray(json.options));
       assert.ok((json.options || []).length <= 25, name + ' exceeds Discord option limits');
+      assertUniqueOptionNames(json.options, '/' + name);
     }
 
     for (const [name, command] of client.legacyCommands) {
