@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
 import { loadCommands } from '../src/commands/loader.js';
 import { handlePrefixMessage } from '../src/commands/prefixRouter.js';
-import { CATEGORY_COMMAND_MAP } from '../src/commands/categoryRouter.js';
+import { CATEGORY_COMMAND_MAP, buildCategoryCommands } from '../src/commands/categoryRouter.js';
+import { PermissionsBitField } from 'discord.js';
 
 const FLATTENED_CATEGORY_ALIASES = { embeds: 'embed' };
 
@@ -96,6 +97,55 @@ test('every mapped legacy command is reachable under its intended category', asy
 
     assert.deepEqual([...client.commands.keys()].sort(), EXPECTED_CATEGORIES);
     assert.equal(client.commands.size, EXPECTED_CATEGORIES.length);
+  } finally {
+    client.destroy();
+  }
+});
+
+
+test('category router honors delegated High Staff for legacy ManageGuild command gates', async () => {
+  const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+  const executed = [];
+  const manageGuild = PermissionsBitField.Flags.ManageGuild.toString();
+  client.database = {
+    prepare(sql) {
+      assert.match(sql, /staff_grants/);
+      return { all: () => [{ subject_id: '40000000000000001', grant_type: 'role', access_level: 'high' }] };
+    }
+  };
+  client.commands = new Collection();
+  client.commands.set('community', {
+    data: {
+      name: 'community',
+      toJSON: () => ({
+        name: 'community',
+        description: 'Community actions',
+        default_member_permissions: manageGuild,
+        options: [{ type: 1, name: 'suggestion-setup', description: 'Configure suggestions' }]
+      })
+    },
+    async execute(i) { executed.push(i.options.getSubcommand()); }
+  });
+  buildCategoryCommands(client);
+
+  const interaction = {
+    guild: { id: '20000000000000001', ownerId: '10000000000000001' },
+    guildId: '20000000000000001',
+    user: { id: '30000000000000001' },
+    member: { roles: ['40000000000000001'] },
+    memberPermissions: { bitfield: 0n, has: () => false },
+    options: {
+      data: [],
+      resolved: {},
+      getSubcommandGroup: () => null,
+      getSubcommand: () => 'suggestion-setup'
+    },
+    async reply(payload) { throw new Error('Delegated High Staff was incorrectly denied: ' + payload.content); }
+  };
+
+  try {
+    await client.commands.get('community').execute(interaction, client);
+    assert.deepEqual(executed, ['suggestion-setup']);
   } finally {
     client.destroy();
   }
