@@ -20,8 +20,19 @@ export default {
     const reason = i.options.getString('reason') || 'No reason provided';
     const expiresAt = new Date(Date.now() + minutes * 60000).toISOString();
     await i.deferReply({ ephemeral: true });
-    await target.timeout(minutes * 60000, `Case pending • ${reason} • Moderator: ${i.user.id}`);
-    const caseNumber = createModerationService(client.database).addCase({ guildId: i.guildId, action: 'timeout', targetId: user.id, moderatorId: i.user.id, reason, expiresAt });
+    const service=createModerationService(client.database);
+    const caseNumber=service.beginCase({guildId:i.guildId,action:'timeout',targetId:user.id,moderatorId:i.user.id,reason,expiresAt});
+    try { await target.timeout(minutes*60000,`Case #${caseNumber} • ${reason} • Moderator: ${i.user.id}`); }
+    catch(error) {
+      try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??null); }
+      catch(recordError) { client.logger?.error('Failed to mark rejected timeout case as failed',{guildId:i.guildId,caseNumber,error:recordError.message}); }
+      return i.editReply('Timeout was not confirmed by Discord. The moderation case records the failed attempt when database logging is available.');
+    }
+    try { service.completeCase(i.guildId,caseNumber,i.user.id); }
+    catch(error) {
+      client.logger?.error('Timeout applied but case completion could not be recorded',{guildId:i.guildId,caseNumber,error:error.message});
+      return i.editReply(`Timeout was applied, but case #${caseNumber} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
+    }
     await sendGuildLog(client, i.guildId, 'moderation', { content: `**TIMEOUT • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
     await i.editReply(`**Timeout applied** • Case #${caseNumber}\nMember: <@${user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`);
   }
