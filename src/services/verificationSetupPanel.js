@@ -52,11 +52,19 @@ function panelPayload(i,client,state={}){
 }
 
 async function publish(i,client,cfg){
- const channel=await i.guild.channels.fetch(cfg.channel_id).catch(()=>null),bot=await i.guild.members.fetchMe();
- if(!channel||channel.type!==ChannelType.GuildText)return {ok:false,reason:'Verification channel is unavailable.'};
- if(!channel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Embed Links in the verification channel.'};
- await channel.send(buildVerificationPanel(cfg,i.guild.name));
- return {ok:true,channel};
+ try{
+  const [channel,bot]=await Promise.all([
+   i.guild.channels.fetch(cfg.channel_id),
+   i.guild.members.fetchMe()
+  ]);
+  if(!channel||channel.guild?.id!==i.guildId||channel.type!==ChannelType.GuildText)return {ok:false,reason:'Verification channel is unavailable.'};
+  if(!channel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Embed Links in the verification channel.'};
+  await channel.send(buildVerificationPanel(cfg,i.guild.name));
+  return {ok:true,channel};
+ }catch(error){
+  client.logger?.warn?.('Verification panel publish failed',{guildId:i.guildId,channelId:cfg.channel_id,error:error.message});
+  return {ok:false,reason:'DEMON could not publish the verification panel. Check channel access and try again.'};
+ }
 }
 
 export function buildVerificationSetupPanel(i,client){return panelPayload(i,client);}
@@ -109,7 +117,7 @@ export async function handleVerificationSetupPanel(i,client){
    const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:cfg.log_channel_id,message,bannerUrl:cfg.banner_url,actorId:i.user.id});
    if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
    const result=await publish(i,client,updated);
-   if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
+   if(!result.ok){service.setVerificationEnabled(i.guildId,false,i.user.id);return i.reply({content:result.reason+' Verification has been disabled until publishing succeeds.',ephemeral:true});}
    return i.update(panelPayload(i,client,state));
   }
   if(action==='banner-modal'){
@@ -167,7 +175,7 @@ export async function handleVerificationSetupPanel(i,client){
   const cfg=service.getVerification(i.guildId);if(!cfg)return i.reply({content:'Publish the panel first.',ephemeral:true});
   const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:cfg.log_channel_id,message:cfg.message,bannerUrl:null,actorId:i.user.id});
   if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
-  const result=await publish(i,client,updated);if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
+  const result=await publish(i,client,updated);if(!result.ok){service.setVerificationEnabled(i.guildId,false,i.user.id);return i.reply({content:result.reason+' Verification has been disabled until publishing succeeds.',ephemeral:true});}
   return i.update(panelPayload(i,client,state,'Verification banner cleared.'));
  }
 }
