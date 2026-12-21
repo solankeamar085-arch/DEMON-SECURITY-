@@ -35,7 +35,7 @@ export default {
       client.logger?.error('Timeout applied but case completion could not be recorded',{guildId:i.guildId,caseNumber,error:error.message});
       return i.editReply(`Timeout was applied, but case #${caseNumber} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
     }
-    await sendGuildLog(client, i.guildId, 'moderation', { content: `**TIMEOUT • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`, allowedMentions: { parse: [], users: [user.id, i.user.id] } });
+    if(!await sendGuildLog(client, i.guildId, 'moderation', { content: `**TIMEOUT • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`, allowedMentions: { parse: [], users: [user.id, i.user.id] } })) client.logger?.warn('Moderation action succeeded but moderation log was not delivered',{guildId:i.guildId,caseNumber:caseNumber});;
     await i.editReply(`**Timeout applied** • Case #${caseNumber}\nMember: <@${user.id}>\nDuration: ${minutes} minute(s)\nReason: ${reason}`);
   }
 };
