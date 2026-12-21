@@ -152,3 +152,27 @@ test('moderation panel case list handles database read failures safely',async()=
  assert.doesNotMatch(replies[0].content,/private database failure/i);
  assert.equal(errors.length,1);
 });
+
+
+test('unlock reports restored permissions separately when recovery record audit cannot be cleared',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'demon-unlock-audit-command-')),db=createDatabase(join(dir,'test.sqlite'));
+ try{
+  const guildId='20000000000000001',channelId='30000000000000001',actorId='50000000000000001',everyoneId='60000000000000001';
+  const tools=createModerationToolsService(db);
+  tools.saveLockdown({guildId,channelId,everyoneRoleId:everyoneId,previousState:-1,actorId});
+  db.exec("CREATE TRIGGER reject_unlock_audit BEFORE INSERT ON audit_events WHEN NEW.event_type='moderation.channel_unlocked' BEGIN SELECT RAISE(ABORT,'private audit failure'); END");
+  let restored=null;
+  const channel={id:channelId,permissionOverwrites:{cache:new Map(),edit:async(_role,permissions)=>{restored=permissions.SendMessages;}}};
+  const guild={id:guildId,ownerId:'70000000000000001',roles:{everyone:{id:everyoneId}},members:{me:{permissionsIn:()=>({has:()=>true})}}};
+  const replies=[];
+  const interaction={
+   inGuild:()=>true,guildId,guild,user:{id:actorId},member:{id:actorId,guild,permissions:{has:()=>true}},
+   options:{getChannel:()=>channel,getSubcommand:()=> 'unlock'},
+   reply:async payload=>{replies.push(payload);return payload;}
+  };
+  await lockdownCommand.execute(interaction,{database:db,logger:{error:()=>{},warn:()=>{}}});
+  assert.equal(restored,null);
+  assert.match(replies[0].content,/permission state was restored/i);
+  assert.ok(tools.getLockdown(guildId,channelId),'recovery record remains available for manual review');
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
