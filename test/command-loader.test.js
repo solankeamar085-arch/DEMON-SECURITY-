@@ -25,7 +25,7 @@ test('all legacy modules are preserved behind category slash commands', async ()
     assert.ok(client.commands.has('scan'), 'scan must be exposed as a standalone /scan command');
     assert.ok(client.commands.has('automod'), 'AutoMod must have its own /automod root command');
     assert.ok(client.commands.get('moderation').data.toJSON().options.some(option => option.name === 'setup'), '/moderation setup must be available');
-    assert.equal(client.legacyCommands.size, 58);
+    assert.equal(client.legacyCommands.size, 59);
     assert.equal(typeof handlePrefixMessage, 'function');
     for (const category of EXPECTED_CATEGORIES) {
       assert.ok(client.commands.has(category), 'missing category: ' + category);
