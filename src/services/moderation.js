@@ -37,6 +37,18 @@ export function createModerationService(db) {
     if(!/^\d{17,20}$/.test(String(guildId))||!/^\d{17,20}$/.test(String(actorId))||!Number.isSafeInteger(Number(caseNumber))||Number(caseNumber)<1) throw new TypeError('Invalid moderation case reference.');
     return finishPendingCase(guildId,Number(caseNumber),actorId,'failed',{errorCode:errorCode===null?null:String(errorCode).slice(0,40)});
   }
+  function reviewPendingCase(guildId,caseNumber,actorId,outcome,note='') {
+    if(!/^\\d{17,20}$/.test(String(guildId))||!/^\\d{17,20}$/.test(String(actorId))||!Number.isSafeInteger(Number(caseNumber))||Number(caseNumber)<1) throw new TypeError('Invalid moderation case reference.');
+    if(!['applied','not_applied'].includes(outcome)) throw new TypeError('Review outcome must be applied or not_applied.');
+    const reviewNote=String(note??'').replace(/[\\u0000-\\u001f\\u007f]/g,' ').trim().slice(0,300);
+    return db.transaction(()=>{
+      const status=outcome==='applied'?'active':'failed';
+      const result=db.prepare("UPDATE moderation_cases SET status=? WHERE guild_id=? AND case_number=? AND status='pending'").run(status,guildId,Number(caseNumber));
+      if(result.changes!==1)return false;
+      recordAuditEvent(db,{guildId,actorId,eventType:'moderation.action_reviewed',details:{caseNumber:Number(caseNumber),outcome,status,reviewNote,reviewedManually:true}});
+      return true;
+    })();
+  }
   function addCase(data) { return insertCase(normalizeCaseData(data)); }
   function getCase(guildId,caseNumber) {
     if(!/^\d{17,20}$/.test(String(guildId))||!Number.isSafeInteger(Number(caseNumber))||Number(caseNumber)<1) return null;
@@ -58,5 +70,5 @@ export function createModerationService(db) {
     if(!/^\d{17,20}$/.test(String(guildId))) return [];
     return db.prepare("SELECT case_number,action,target_id,moderator_id,reason,expires_at,status,created_at FROM moderation_cases WHERE guild_id=? AND status='pending' ORDER BY case_number DESC LIMIT ?").all(guildId,Math.min(25,Math.max(1,Number(limit)||25)));
   }
-  return {addCase,beginCase,completeCase,failCase,getCase,listCases,getWarnings,listRecentCases,listPendingCases};
+  return {addCase,beginCase,completeCase,failCase,reviewPendingCase,getCase,listCases,getWarnings,listRecentCases,listPendingCases};
 }
