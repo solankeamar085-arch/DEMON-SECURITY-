@@ -18,9 +18,11 @@ export default {
    let n; try { n=service.beginCase({guildId:i.guildId,action:'unban',targetId:id,moderatorId:i.user.id,reason}); } catch(error) { client.logger?.error('Could not create unban case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No unban was attempted; check the bot database and try again.'); }
    try { await i.guild.members.unban(id,`Case #${n} • ${reason} • Moderator: ${i.user.id}`); }
    catch(error) {
-    try { service.failCase(i.guildId,n,i.user.id,error.code??null); }
-    catch(recordError) { client.logger?.error('Failed to mark rejected unban case as failed',{guildId:i.guildId,caseNumber:n,error:recordError.message}); }
-    return i.editReply('Unban was not confirmed by Discord. The moderation case records the failed attempt when database logging is available.');
+    if(Number.isInteger(error.status)&&error.status>=400&&error.status<500) {
+     try { service.failCase(i.guildId,n,i.user.id,error.code??error.status); }
+     catch(recordError) { client.logger?.error('Failed to mark rejected unban case as failed',{guildId:i.guildId,caseNumber:n,error:recordError.message}); }
+    } else client.logger?.warn('Unban API result is ambiguous; case left pending for review',{guildId:i.guildId,caseNumber:n,error:error.message});
+    return i.editReply('Unban was not confirmed. A definitive Discord rejection is marked failed; an uncertain result remains pending for review.');
    }
    try { service.completeCase(i.guildId,n,i.user.id); }
    catch(error) {
