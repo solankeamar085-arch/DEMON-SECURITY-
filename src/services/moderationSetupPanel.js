@@ -57,7 +57,11 @@ export async function handleModerationSetupPanel(i,client){
  if(i.isModalSubmit()&&action==='warning-modal'){
   const count=Number(i.fields.getTextInputValue('count'));
   try{tools.setWarningThreshold(i.guildId,count,i.user.id);}
-  catch(error){return i.reply({content:error.message,ephemeral:true});}
+  catch(error){
+   if(error instanceof TypeError||error instanceof RangeError)return i.reply({content:error.message,ephemeral:true});
+   client.logger?.error('Moderation warning threshold save failed',{guildId:i.guildId,error:error.message});
+   return i.reply({content:'DEMON could not save this setting because of an internal error. No partial configuration was saved. Please try again later.',ephemeral:true});
+  }
   return i.update(panelPayload(i,client,'Warning notification threshold saved. No automatic punishment is configured.'));
  }
  if(!i.isButton())return;
