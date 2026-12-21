@@ -12,7 +12,7 @@ function fullMember(id, position, ownerId = '60000000000000001') {
     id,
     guild: { id: guildId, ownerId },
     permissions: { has: () => id === actorId },
-    roles: { highest: { comparePositionTo: other => position - other.position } }
+    roles: { highest: { position, comparePositionTo: other => position - other.position } }
   };
 }
 
