@@ -41,7 +41,7 @@ test('target access resolves raw interaction member and bot hierarchy before all
 });
 
 test('target access fails closed when bot role hierarchy is below target', async () => {
-  const actor = fullMember(actorId, 20);
+  const actor = fullMember(actorId, 20, actorId);
   const target = fullMember(targetId, 15);
   const bot = fullMember(botId, 12);
   const replies = [];
