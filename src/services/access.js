@@ -37,7 +37,9 @@ export function canManageTarget(actor, target) {
   if (!actor?.guild || !target?.guild || actor.guild.id !== target.guild.id) return false;
   if (actor.id === target.id || target.id === target.guild.ownerId) return false;
   if (actor.id === actor.guild.ownerId) return true;
-  if (target.id === actor.guild.ownerId) return false;
+  // APIInteractionGuildMember objects contain role IDs, not the resolved
+  // highest role. Missing hierarchy data must fail closed, never throw.
+  if (!actor.roles?.highest || !target.roles?.highest) return false;
   return actor.roles.highest.comparePositionTo(target.roles.highest) > 0;
 }
 
@@ -52,18 +54,35 @@ export function getAccessFailure({ member, permissions, target, botMember, db } 
   if (target && botMember && !canManageTarget(botMember, target)) {
     return 'DEMON cannot manage this member. Move the bot role above the target role.';
   }
+  if (target && !botMember) {
+    return 'DEMON could not verify its role hierarchy. Try again after checking the bot member cache.';
+  }
   return null;
 }
 
 export async function requireGuildAccess(interaction, options = {}) {
-  const member = interaction.member?.permissions?.has
-    ? interaction.member
-    : await interaction.guild?.members?.fetch(interaction.user.id).catch(() => null);
+  let member = interaction.member?.permissions?.has ? interaction.member : null;
+  // Target actions require a fully resolved GuildMember so role hierarchy
+  // can be checked. Discord's raw interaction member only carries role IDs.
+  if (options.target && !member?.roles?.highest) {
+    member = await interaction.guild?.members?.fetch(interaction.user.id).catch(() => null);
+  } else if (!member) {
+    member = await interaction.guild?.members?.fetch(interaction.user.id).catch(() => null);
+  }
+
+  let botMember = interaction.guild?.members?.me || null;
+  if (options.target && !botMember?.roles?.highest) {
+    try {
+      botMember = await interaction.guild?.members?.fetchMe();
+    } catch {
+      botMember = null;
+    }
+  }
   const failure = getAccessFailure({
     member,
     permissions: options.permissions,
     target: options.target,
-    botMember: interaction.guild?.members?.me,
+    botMember: options.target ? botMember : undefined,
     db: interaction.client?.database
   });
   if (!failure) return true;
