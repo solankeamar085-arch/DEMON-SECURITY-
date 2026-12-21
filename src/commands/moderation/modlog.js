@@ -18,7 +18,12 @@ export default {
     const member = i.options.getUser('member');
     if (pendingOnly) {
       if (number || member) return i.reply({ content: 'Use pending_only by itself; do not combine it with case or member.', ephemeral: true });
-      const rows = createModerationService(client.database).listPendingCases(i.guildId, 25);
+      let rows;
+      try { rows = createModerationService(client.database).listPendingCases(i.guildId, 25); }
+      catch (error) {
+        client.logger?.error('Pending moderation case lookup failed', { guildId: i.guildId, error: error.message });
+        return i.reply({ content: 'DEMON could not load pending moderation cases because of an internal error. No records were changed; try again later.', ephemeral: true });
+      }
       const description = rows.length
         ? rows.map(row => '**Case #' + row.case_number + ' • ' + row.action.toUpperCase() + '**\nTarget: <@' + row.target_id + '>\nModerator: <@' + row.moderator_id + '>\nReason: ' + row.reason.slice(0, 300)).join('\n\n').slice(0, 3900)
         : 'No pending moderation cases were found.';
@@ -30,9 +35,19 @@ export default {
     if (Boolean(number) === Boolean(member)) {
       return i.reply({ content: 'Provide exactly one option: case OR member.', ephemeral: true });
     }
-    const service = createModerationService(client.database);
+    let service;
+    try { service = createModerationService(client.database); }
+    catch (error) {
+      client.logger?.error('Moderation log service initialization failed', { guildId: i.guildId, error: error.message });
+      return i.reply({ content: 'DEMON could not load moderation records because of an internal error. No records were changed; try again later.', ephemeral: true });
+    }
     if (number) {
-      const row = service.getCase(i.guildId, number);
+      let row;
+      try { row = service.getCase(i.guildId, number); }
+      catch (error) {
+        client.logger?.error('Moderation case lookup failed', { guildId: i.guildId, caseNumber: number, error: error.message });
+        return i.reply({ content: 'DEMON could not load that moderation case because of an internal error. No records were changed; try again later.', ephemeral: true });
+      }
       if (!row) return i.reply({ content: 'Case #' + number + ' was not found in this server.', ephemeral: true });
       const embed = new EmbedBuilder().setColor(0x9f1239).setTitle('Moderation Case #' + row.case_number)
         .addFields(
@@ -46,7 +61,12 @@ export default {
       return i.reply({ embeds: [embed], ephemeral: true, allowedMentions: { parse: [] } });
     }
 
-    const rows = service.listCases(i.guildId, member.id, 15);
+    let rows;
+    try { rows = service.listCases(i.guildId, member.id, 15); }
+    catch (error) {
+      client.logger?.error('Moderation member history lookup failed', { guildId: i.guildId, error: error.message });
+      return i.reply({ content: 'DEMON could not load this member history because of an internal error. No records were changed; try again later.', ephemeral: true });
+    }
     const description = rows.length
       ? rows.map(row => '**#' + row.case_number + ' • ' + row.action.toUpperCase() + '** — <t:' + Math.floor(new Date(row.created_at + ' UTC').getTime() / 1000) + ':R>\nModerator: <@' + row.moderator_id + '>\n' + row.reason).join('\n\n').slice(0, 3900)
       : 'No moderation cases recorded for this member.';
