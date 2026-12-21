@@ -21,7 +21,7 @@ export default {
     if (target?.bannable === false) return i.reply({ content: 'DEMON cannot ban this member. Check bot permissions and role hierarchy.', ephemeral: true });
     await i.deferReply({ ephemeral: true });
     const service=createModerationService(client.database);
-    const caseNumber=service.beginCase({guildId:i.guildId,action:'ban',targetId:user.id,moderatorId:i.user.id,reason});
+    let caseNumber; try { caseNumber=service.beginCase({guildId:i.guildId,action:'ban',targetId:user.id,moderatorId:i.user.id,reason}); } catch(error) { client.logger?.error('Could not create ban case; action was not attempted',{guildId:i.guildId,error:error.message}); return i.editReply('Could not create a moderation case. No ban was attempted; check the bot database and try again.'); }
     try { await i.guild.members.ban(user.id,{reason:`Case #${caseNumber} • ${reason} • Moderator: ${i.user.id}`,deleteMessageSeconds:days*86400}); }
     catch(error) {
       try { service.failCase(i.guildId,caseNumber,i.user.id,error.code??null); }
