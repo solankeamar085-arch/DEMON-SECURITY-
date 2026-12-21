@@ -1,4 +1,10 @@
 import { PermissionsBitField } from 'discord.js';
+import { recordAuditEvent } from './audit.js';
+
+const ID = /^\\d{17,20}$/;
+function requireId(value, label) {
+  if (typeof value !== 'string' || !ID.test(value)) throw new TypeError(`A valid Discord ${label} ID is required.`);
+}
 
 const DANGEROUS = [
   PermissionsBitField.Flags.Administrator, PermissionsBitField.Flags.ManageGuild,
@@ -17,34 +23,53 @@ export function inspectRole(role) {
 
 export function createRoleService(db) {
   function grantStaff({ guildId, subjectId, grantType, level, actorId }) {
+    requireId(guildId, 'guild'); requireId(subjectId, grantType === 'role' ? 'role' : 'user'); requireId(actorId, 'actor');
     if (!['user', 'role'].includes(grantType)) throw new TypeError('Invalid staff grant type.');
     if (!['high', 'moderator', 'support'].includes(level)) throw new TypeError('Invalid staff access level.');
-    db.prepare(`
-      INSERT INTO staff_grants (guild_id, subject_id, grant_type, access_level, granted_by)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(guild_id, subject_id, grant_type) DO UPDATE SET
-        access_level = excluded.access_level, granted_by = excluded.granted_by, created_at = CURRENT_TIMESTAMP
-    `).run(guildId, subjectId, grantType, level, actorId);
+    return db.transaction(() => {
+      db.prepare(`
+        INSERT INTO staff_grants (guild_id, subject_id, grant_type, access_level, granted_by)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(guild_id, subject_id, grant_type) DO UPDATE SET
+          access_level = excluded.access_level, granted_by = excluded.granted_by, created_at = CURRENT_TIMESTAMP
+      `).run(guildId, subjectId, grantType, level, actorId);
+      recordAuditEvent(db, { guildId, actorId, eventType: 'staff.grant_changed', details: { subjectId, grantType, accessLevel: level } });
+      return true;
+    })();
   }
-  function revokeStaff(guildId, subjectId, grantType) {
-    return db.prepare('DELETE FROM staff_grants WHERE guild_id = ? AND subject_id = ? AND grant_type = ?')
-      .run(guildId, subjectId, grantType).changes > 0;
+  function revokeStaff(guildId, subjectId, grantType, actorId = null) {
+    requireId(guildId, 'guild'); requireId(subjectId, grantType === 'role' ? 'role' : 'user');
+    if (!['user', 'role'].includes(grantType)) throw new TypeError('Invalid staff grant type.');
+    if (actorId !== null) requireId(actorId, 'actor');
+    return db.transaction(() => {
+      const removed = db.prepare('DELETE FROM staff_grants WHERE guild_id = ? AND subject_id = ? AND grant_type = ?')
+        .run(guildId, subjectId, grantType).changes > 0;
+      if (removed) recordAuditEvent(db, { guildId, actorId, eventType: 'staff.grant_revoked', details: { subjectId, grantType } });
+      return removed;
+    })();
   }
   function listStaff(guildId) {
     return db.prepare('SELECT subject_id, grant_type, access_level, granted_by, created_at FROM staff_grants WHERE guild_id = ? ORDER BY access_level, subject_id').all(guildId);
   }
   function protectRole(guildId, roleId, reason, actorId) {
-    db.prepare(`INSERT INTO protected_roles (guild_id,role_id,reason,protected_by) VALUES (?,?,?,?)
-      ON CONFLICT(guild_id,role_id) DO UPDATE SET reason=excluded.reason,protected_by=excluded.protected_by,created_at=CURRENT_TIMESTAMP`)
-      .run(guildId, roleId, String(reason || 'Protected by server owner').slice(0,300), actorId);
-    db.prepare('INSERT INTO audit_events (guild_id,actor_id,event_type,details_json) VALUES (?,?,?,?)')
-      .run(guildId, actorId, 'role.protected', JSON.stringify({ roleId, reason: String(reason || 'Protected by server owner').slice(0,300) }));
+    requireId(guildId, 'guild'); requireId(roleId, 'role'); requireId(actorId, 'actor');
+    const safeReason = String(reason || 'Protected by server owner').slice(0, 300);
+    return db.transaction(() => {
+      db.prepare(`INSERT INTO protected_roles (guild_id,role_id,reason,protected_by) VALUES (?,?,?,?)
+        ON CONFLICT(guild_id,role_id) DO UPDATE SET reason=excluded.reason,protected_by=excluded.protected_by,created_at=CURRENT_TIMESTAMP`)
+        .run(guildId, roleId, safeReason, actorId);
+      recordAuditEvent(db, { guildId, actorId, eventType: 'role.protected', details: { roleId, reason: safeReason } });
+      return true;
+    })();
   }
   function unprotectRole(guildId, roleId, actorId = null) {
-    const removed = db.prepare('DELETE FROM protected_roles WHERE guild_id=? AND role_id=?').run(guildId, roleId).changes > 0;
-    if (removed) db.prepare('INSERT INTO audit_events (guild_id,actor_id,event_type,details_json) VALUES (?,?,?,?)')
-      .run(guildId, actorId, 'role.unprotected', JSON.stringify({ roleId }));
-    return removed;
+    requireId(guildId, 'guild'); requireId(roleId, 'role');
+    if (actorId !== null) requireId(actorId, 'actor');
+    return db.transaction(() => {
+      const removed = db.prepare('DELETE FROM protected_roles WHERE guild_id=? AND role_id=?').run(guildId, roleId).changes > 0;
+      if (removed) recordAuditEvent(db, { guildId, actorId, eventType: 'role.unprotected', details: { roleId } });
+      return removed;
+    })();
   }
   function isRoleProtected(guildId, roleId) {
     return Boolean(db.prepare('SELECT 1 FROM protected_roles WHERE guild_id=? AND role_id=?').get(guildId, roleId));
