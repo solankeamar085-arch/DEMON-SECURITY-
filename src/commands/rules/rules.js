@@ -23,8 +23,12 @@ export default {
    row=svc.saveRules({guildId:i.guildId,channelId:channel.id,title:i.options.getString('title',true),description:i.options.getString('description',true),bannerUrl:banner,actorId:i.user.id});
   }else if(!row)return i.reply({content:'Run /rules setup first.',ephemeral:true});
   const channel=sub==='setup'?i.options.getChannel('channel',true):await i.guild.channels.fetch(row.channel_id).catch(()=>null);
-  if(!channel?.isTextBased()||channel.guild?.id!==i.guildId)return i.reply({content:'Configured rules channel is unavailable. Run /rules setup again.',ephemeral:true});
-  await channel.send(buildRulesPanel(row,i.guild.name));
-  return i.reply({content:'Rules panel published in <#'+channel.id+'>. Members must accept it before using DEMON verification.',ephemeral:true});
+  if(!channel||channel.type!==ChannelType.GuildText||channel.guild?.id!==i.guildId)return i.reply({content:'Configured rules channel is unavailable. Run /rules setup again.',ephemeral:true});
+  const bot=await i.guild.members.fetchMe();
+  const required=[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks];
+  if(!channel.permissionsFor(bot)?.has(required))return i.reply({content:'DEMON needs View Channel, Send Messages and Embed Links in the rules channel.',ephemeral:true});
+  const message=await channel.send(buildRulesPanel(row,i.guild.name));
+  svc.setRulesPanelMessage(i.guildId,message.id);
+  return i.reply({content:'Rules panel published in <#'+channel.id+'>. Only this latest panel can record rule acceptance.',ephemeral:true});
  }
 };
