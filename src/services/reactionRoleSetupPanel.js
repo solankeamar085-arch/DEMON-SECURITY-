@@ -11,7 +11,7 @@ function build(i,client,notice='',selectedIndex=null){
   .addFields(
    {name:'Active mappings',value:String(rows.length),inline:true},
    {name:'How it works',value:'Members add or remove the mapped emoji reaction to receive or remove the configured role.'},
-   {name:'Add mapping',value:'Use /reactionrole add to select a message, emoji and safe role. DEMON validates permissions and role hierarchy.'},
+   {name:'Add mapping',value:'Use /roles reactionrole add to select a message, emoji and safe role. DEMON validates permissions and role hierarchy.'},
    {name:'Remove mapping',value:'Select a mapping and choose Remove mapping. Existing member roles are not automatically removed.'}
   ).setFooter({text:i.guild.name+' • Manage Roles required'});
  const options=rows.slice(0,25).map((x,index)=>({label:(x.emoji_display+' → role').slice(0,100),value:String(index),description:('Message '+x.message_id+' • channel '+x.channel_id).slice(0,100)}));
