@@ -354,6 +354,10 @@ export function createDatabase(databasePath) {
   const giveawayColumns = new Set(db.prepare('PRAGMA table_info(giveaways)').all().map(column => column.name));
   if (!giveawayColumns.has('result_message_updated')) db.exec('ALTER TABLE giveaways ADD COLUMN result_message_updated INTEGER NOT NULL DEFAULT 0');
   if (!giveawayColumns.has('result_announcement_sent')) db.exec('ALTER TABLE giveaways ADD COLUMN result_announcement_sent INTEGER NOT NULL DEFAULT 0');
+  const rulesPanelColumns = new Set(db.prepare('PRAGMA table_info(rules_panels)').all().map(column => column.name));
+  if (!rulesPanelColumns.has('panel_message_id')) db.exec('ALTER TABLE rules_panels ADD COLUMN panel_message_id TEXT');
+  const verificationColumns = new Set(db.prepare('PRAGMA table_info(verification_settings)').all().map(column => column.name));
+  if (!verificationColumns.has('panel_message_id')) db.exec('ALTER TABLE verification_settings ADD COLUMN panel_message_id TEXT');
   const ticketSettingColumns = new Set(db.prepare('PRAGMA table_info(ticket_settings)').all().map(column => column.name));
   if (!ticketSettingColumns.has('max_open_tickets')) db.exec('ALTER TABLE ticket_settings ADD COLUMN max_open_tickets INTEGER NOT NULL DEFAULT 1');
   if (!ticketSettingColumns.has('panel_message_id')) db.exec('ALTER TABLE ticket_settings ADD COLUMN panel_message_id TEXT');
