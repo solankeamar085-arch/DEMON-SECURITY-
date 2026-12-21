@@ -16,7 +16,8 @@ export function createRulesVerificationService(db) {
     }
     return getRules(v.guildId);
   };
-  const setRulesPanelMessage = (guildId,messageId) => db.prepare('UPDATE rules_panels SET panel_message_id=? WHERE guild_id=?').run(messageId,guildId).changes>0;\n  const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
+  const setRulesPanelMessage = (guildId,messageId) => db.prepare('UPDATE rules_panels SET panel_message_id=? WHERE guild_id=?').run(messageId,guildId).changes>0;
+  const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
   const saveVerification = v => {
     db.prepare(`INSERT INTO verification_settings (guild_id,channel_id,verified_role_id,unverified_role_id,log_channel_id,message,banner_url,enabled,updated_by)
       VALUES (?,?,?,?,?,?,?,0,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,verified_role_id=excluded.verified_role_id,
