@@ -97,15 +97,41 @@ export async function handleRulesVerificationButton(i,client) {
   const rules=svc.getRules(i.guildId);
   if(rules&&!svc.hasAcceptedRules(i.guildId,i.user.id)){await i.reply({content:'Please read and accept the server rules first.',ephemeral:true});return true;}
   await i.deferReply({ephemeral:true});
-  const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
-  if(!member){await i.editReply('Could not find your server membership.');return true;}
-  if(member.roles.cache.has(cfg.verified_role_id)){await i.editReply('You are already verified.');return true;}
+  let member;
+  try { member=await i.guild.members.fetch(i.user.id); }
+  catch(error) {
+    client.logger?.warn?.('Verification member lookup failed',{guildId:i.guildId,userId:i.user.id,error:error.message});
+    await i.editReply(error.code===10007?'Could not find your server membership.':'Could not check your membership right now. Please try again.');
+    return true;
+  }
   const role=await i.guild.roles.fetch(cfg.verified_role_id).catch(()=>null);
   const bot=await i.guild.members.fetchMe();
   const roleService=createRoleService(client.database);
   if(!role||role.managed||role.id===i.guild.id||roleService.isRoleProtected(i.guildId,role.id)||!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position){await i.editReply('Verification role is unavailable or cannot be managed. Ask an administrator to check role hierarchy and Manage Roles.');return true;}
+  if(member.roles.cache.has(cfg.verified_role_id)){
+    try { svc.recordVerified(i.guildId,i.user.id); }
+    catch(error) {
+      client.logger?.error?.('Existing verification record could not be saved',{guildId:i.guildId,userId:i.user.id,error:error.message});
+      await i.editReply('Your verified role is present, but DEMON could not save the verification record. Please contact a server administrator.');
+      return true;
+    }
+    await i.editReply('You are already verified.');
+    return true;
+  }
   try{
     await member.roles.add(role,'DEMON server verification');
+    try { svc.recordVerified(i.guildId,i.user.id); }
+    catch(recordError) {
+      try {
+        await member.roles.remove(role,'Rollback: DEMON could not save verification record');
+        client.logger?.error?.('Verification record save failed; verified role assignment was rolled back',{guildId:i.guildId,userId:i.user.id,error:recordError.message});
+        await i.editReply('Verification could not be saved. Please try again.');
+      } catch(rollbackError) {
+        client.logger?.error?.('Verification record save and role rollback both failed; manual review required',{guildId:i.guildId,userId:i.user.id,recordError:recordError.message,rollbackError:rollbackError.message});
+        await i.editReply('Your verified role may have been assigned, but DEMON could not save the verification record or safely roll back the role. Please contact a server administrator.');
+      }
+      return true;
+    }
     if(cfg.unverified_role_id&&cfg.unverified_role_id!==role.id){
       const pending=await i.guild.roles.fetch(cfg.unverified_role_id).catch(()=>null);
       if(pending&&!pending.managed&&pending.position<bot.roles.highest.position&&!roleService.isRoleProtected(i.guildId,pending.id)){
@@ -113,7 +139,6 @@ export async function handleRulesVerificationButton(i,client) {
         catch(error){client.logger?.warn?.('Unverified role removal failed after successful verification',{guildId:i.guildId,userId:i.user.id,roleId:pending.id,error:error.message});}
       }
     }
-    svc.recordVerified(i.guildId,i.user.id);
     await i.editReply('Verification complete. Welcome to the server!');
     if(cfg.log_channel_id){
       const logValidation=await validateVerificationLogChannel(i.guild,cfg.log_channel_id);
