@@ -32,8 +32,7 @@ test('exactly the 28 approved public slash-command roots are registered', async 
     assert.ok(client.commands.get('moderation').data.toJSON().options.some(option => option.name === 'setup'), '/moderation setup must be available');
     const routedOptions = name => client.commands.get(name).data.toJSON().options;
     assert.deepEqual(routedOptions('automod').map(option => option.name), ['setup'], '/automod should expose only its setup panel');
-    assert.deepEqual(routedOptions('embeds').map(option => option.name), ['embed'], '/embeds should route to the embed control panel only');
-    assert.deepEqual(routedOptions('embeds')[0].options.map(option => option.name), ['setup'], 'embed management actions must stay inside the panel');
+    assert.deepEqual(routedOptions('embeds').map(option => option.name), ['setup'], '/embeds should expose only its setup control panel');
     assert.deepEqual(routedOptions('welcome').map(option => option.name).sort(), ['goodbye', 'setup'], '/welcome should expose welcome setup and nested goodbye setup only');
     const goodbyeGroup = routedOptions('welcome').find(option => option.name === 'goodbye');
     assert.deepEqual(goodbyeGroup.options.map(option => option.name), ['setup'], 'goodbye management actions must stay inside its panel');
