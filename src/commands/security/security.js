@@ -13,12 +13,8 @@ const canManage = (i, client) => hasInteractionPermission(i, PermissionsBitField
 
 export default {
   category: 'security',
-  data: new SlashCommandBuilder().setName('security').setDescription('Configure and inspect DEMON security modules.')
+  data: new SlashCommandBuilder().setName('security').setDescription('Review DEMON security status, trusted entries and incidents.')
     .addSubcommand(s => s.setName('status').setDescription('View enabled modules and recent incidents.'))
-    .addSubcommand(s => s.setName('module').setDescription('Enable or disable a detection module.')
-      .addStringOption(o => o.setName('name').setDescription('Security module').setRequired(true)
-        .addChoices(...choices.map(([name, value]) => ({ name, value }))))
-      .addBooleanOption(o => o.setName('enabled').setDescription('Enable this module').setRequired(true)))
     .addSubcommand(s => s.setName('incidents').setDescription('Review recent security incidents.')
       .addStringOption(o => o.setName('status').setDescription('Incident status')
         .addChoices({ name: 'Open', value: 'open' }, { name: 'Closed', value: 'closed' }, { name: 'All', value: 'all' }))
@@ -35,13 +31,7 @@ export default {
       .addRoleOption(o => o.setName('role').setDescription('Role to remove')))
     .addSubcommand(s => s.setName('whitelist-list').setDescription('List trusted users and roles.')
       .addStringOption(o => o.setName('module').setDescription('Filter by module').addChoices({name:'All security modules',value:'all'}, ...choices.map(([name,value])=>({name,value})))))
-    .addSubcommand(s => s.setName('nuke-config').setDescription('Configure suspicious administrator activity thresholds.')
-      .addIntegerOption(o => o.setName('threshold').setDescription('Sensitive audit actions before alert (2–15)').setMinValue(2).setMaxValue(15).setRequired(true))
-      .addIntegerOption(o => o.setName('window_seconds').setDescription('Detection window (5–60 seconds)').setMinValue(5).setMaxValue(60).setRequired(true)))
-    .addSubcommand(s => s.setName('raid-config').setDescription('Set this server anti-raid detection thresholds.')
-      .addIntegerOption(o => o.setName('threshold').setDescription('Joins that trigger an alert (3–30)').setMinValue(3).setMaxValue(30).setRequired(true))
-      .addIntegerOption(o => o.setName('window_seconds').setDescription('Join detection window (5–120 seconds)').setMinValue(5).setMaxValue(120).setRequired(true))
-      .addIntegerOption(o => o.setName('min_account_age_hours').setDescription('Flag accounts younger than this (0–720 hours)').setMinValue(0).setMaxValue(720).setRequired(true))),
+,
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     const service = createSecurityService(client.database);
