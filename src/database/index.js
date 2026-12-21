@@ -389,6 +389,43 @@ export function createDatabase(databasePath) {
     END;
   `);
 
+  // Child rows carry guild_id for fast scoped reads; enforce that it always
+  // matches the parent record so a malformed write cannot cross guild boundaries.
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS role_panel_roles_guild_insert_guard
+    BEFORE INSERT ON role_panel_roles
+    WHEN NOT EXISTS (SELECT 1 FROM role_panels WHERE panel_id=NEW.panel_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'role_panel_roles guild_id must match parent panel'); END;
+    CREATE TRIGGER IF NOT EXISTS role_panel_roles_guild_update_guard
+    BEFORE UPDATE OF panel_id, guild_id ON role_panel_roles
+    WHEN NOT EXISTS (SELECT 1 FROM role_panels WHERE panel_id=NEW.panel_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'role_panel_roles guild_id must match parent panel'); END;
+    CREATE TRIGGER IF NOT EXISTS poll_votes_guild_insert_guard
+    BEFORE INSERT ON poll_votes
+    WHEN NOT EXISTS (SELECT 1 FROM community_polls WHERE poll_id=NEW.poll_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'poll_votes guild_id must match parent poll'); END;
+    CREATE TRIGGER IF NOT EXISTS poll_votes_guild_update_guard
+    BEFORE UPDATE OF poll_id, guild_id ON poll_votes
+    WHEN NOT EXISTS (SELECT 1 FROM community_polls WHERE poll_id=NEW.poll_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'poll_votes guild_id must match parent poll'); END;
+    CREATE TRIGGER IF NOT EXISTS giveaway_entries_guild_insert_guard
+    BEFORE INSERT ON giveaway_entries
+    WHEN NOT EXISTS (SELECT 1 FROM giveaways WHERE giveaway_id=NEW.giveaway_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'giveaway_entries guild_id must match parent giveaway'); END;
+    CREATE TRIGGER IF NOT EXISTS giveaway_entries_guild_update_guard
+    BEFORE UPDATE OF giveaway_id, guild_id ON giveaway_entries
+    WHEN NOT EXISTS (SELECT 1 FROM giveaways WHERE giveaway_id=NEW.giveaway_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'giveaway_entries guild_id must match parent giveaway'); END;
+    CREATE TRIGGER IF NOT EXISTS giveaway_winners_guild_insert_guard
+    BEFORE INSERT ON giveaway_winners
+    WHEN NOT EXISTS (SELECT 1 FROM giveaways WHERE giveaway_id=NEW.giveaway_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'giveaway_winners guild_id must match parent giveaway'); END;
+    CREATE TRIGGER IF NOT EXISTS giveaway_winners_guild_update_guard
+    BEFORE UPDATE OF giveaway_id, guild_id ON giveaway_winners
+    WHEN NOT EXISTS (SELECT 1 FROM giveaways WHERE giveaway_id=NEW.giveaway_id AND guild_id=NEW.guild_id)
+    BEGIN SELECT RAISE(ABORT, 'giveaway_winners guild_id must match parent giveaway'); END;
+  `);
+
   const embedColumns = new Set(db.prepare('PRAGMA table_info(embed_templates)').all().map(column => column.name));
   if (!embedColumns.has('components_json')) db.exec("ALTER TABLE embed_templates ADD COLUMN components_json TEXT NOT NULL DEFAULT '{}'");
   return db;
