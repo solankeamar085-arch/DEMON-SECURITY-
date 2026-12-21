@@ -126,7 +126,7 @@ export async function handleVerificationSetupPanel(i,client){
    const updated=service.saveVerification({guildId:i.guildId,channelId:cfg.channel_id,verifiedRoleId:cfg.verified_role_id,unverifiedRoleId:cfg.unverified_role_id,logChannelId:cfg.log_channel_id,message:cfg.message,bannerUrl,actorId:i.user.id});
    if(!cfg.enabled)service.setVerificationEnabled(i.guildId,false,i.user.id);
    const result=await publish(i,client,updated);
-   if(!result.ok)return i.reply({content:result.reason,ephemeral:true});
+   if(!result.ok){service.setVerificationEnabled(i.guildId,false,i.user.id);return i.reply({content:result.reason+' Verification has been disabled until publishing succeeds.',ephemeral:true});}
    return i.update(panelPayload(i,client,state));
   }
  }
