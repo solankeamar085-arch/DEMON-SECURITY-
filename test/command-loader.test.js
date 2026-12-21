@@ -34,6 +34,7 @@ test('exactly the 28 approved public slash-command roots are registered', async 
     assert.deepEqual(routedOptions('automod').map(option => option.name), ['setup'], '/automod should expose only its setup panel');
     assert.deepEqual(routedOptions('verification').map(option => option.name), ['setup'], '/verification should expose only its setup control panel');
     assert.deepEqual(routedOptions('backup').map(option => option.name), ['setup'], '/backup should expose only its setup control panel');
+    assert.deepEqual(routedOptions('logs').map(option => option.name), ['setup'], '/logs should expose only its setup control panel');
     assert.deepEqual(routedOptions('embeds').map(option => option.name), ['setup'], '/embeds should expose only its setup control panel');
     assert.deepEqual(routedOptions('welcome').map(option => option.name).sort(), ['goodbye', 'setup'], '/welcome should expose welcome setup and nested goodbye setup only');
     const goodbyeGroup = routedOptions('welcome').find(option => option.name === 'goodbye');
