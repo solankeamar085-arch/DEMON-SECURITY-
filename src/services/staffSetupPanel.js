@@ -61,7 +61,7 @@ export async function handleStaffSetupPanel(i,client){
  if(action==='revoke'){
   const [,type,id]=parts;
   if(!['role','user'].includes(type)||!/^\d{17,20}$/.test(id))return i.reply({content:'Select a valid staff target first.',ephemeral:true});
-  const removed=service.revokeStaff(i.guildId,id,type);
+  const removed=service.revokeStaff(i.guildId,id,type,i.user.id);
   return i.update(build(i,client,removed?'Staff grant revoked.':'No matching grant was found.'));
  }
 }
