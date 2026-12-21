@@ -13,7 +13,7 @@ import { registerReactionRoleListeners } from './services/reactionRoles.js';
 import { registerMemberMessageListeners } from './services/memberMessages.js';
 import { handleTicketInteraction, handleTicketMemberDeparture, reportPendingTicketTransitions } from './services/tickets.js';
 import { handleTicketSetupPanel, recoverTicketPanelPublishes } from './services/ticketSetupPanel.js';
-import { handleRulesVerificationButton } from './services/rulesVerification.js';
+import { handleRulesVerificationButton, handleVerificationMemberJoin } from './services/rulesVerification.js';
 import { handlePollButton, resumePolls } from './services/community.js';
 import { handleGiveawayButton, resumeGiveaways } from './services/giveaways.js';
 import { registerStarboardListeners } from './services/starboard.js';
@@ -70,6 +70,11 @@ registerInviteTracking(client);
 client.on(Events.GuildMemberRemove, async member => {
   try { await handleTicketMemberDeparture(member, client); }
   catch (error) { logger.error('Ticket member departure cleanup failed', { guildId: member.guild.id, userId: member.id, error: error.message }); }
+});
+
+client.on(Events.GuildMemberAdd, async member => {
+  try { await handleVerificationMemberJoin(member, client); }
+  catch (error) { logger.error('Verification member join handler failed', { guildId: member.guild.id, userId: member.id, error: error.message }); }
 });
 
 client.once(Events.ClientReady, readyClient => {
