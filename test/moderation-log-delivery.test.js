@@ -45,7 +45,7 @@ test('purge reports deleted messages as successful when no moderation log channe
       logger: { warn: (...args) => warnings.push(args), error: () => {} }
     });
     assert.match(replies.at(-1), /Deleted \*\*3\*\*/);
-    assert.equal(warnings.length, 0);
+    assert.equal(warnings.length, 1);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
