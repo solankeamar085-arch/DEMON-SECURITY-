@@ -14,7 +14,7 @@ function fixture({rollbackFails=false}={}){
  svc.saveVerification({guildId,channelId,verifiedRoleId:roleId,message:'Verify',actorId:userId});
  svc.setVerificationEnabled(guildId,true,userId);
  db.exec("CREATE TRIGGER fail_verification_record BEFORE INSERT ON verification_records BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END;");
- const role={id:roleId,managed:false,position:5};
+ const role={id:roleId,guild:{id:guildId},managed:false,position:5};
  const bot={permissions:{has:()=>true},roles:{highest:{position:10}}};
  const assigned=new Set();
  const member={roles:{cache:{has:id=>assigned.has(id)},add:async r=>assigned.add(r.id),remove:async r=>{if(rollbackFails)throw new Error('simulated rollback failure');assigned.delete(r.id);}}};
