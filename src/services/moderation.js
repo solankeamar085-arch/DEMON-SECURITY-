@@ -38,9 +38,9 @@ export function createModerationService(db) {
     return finishPendingCase(guildId,Number(caseNumber),actorId,'failed',{errorCode:errorCode===null?null:String(errorCode).slice(0,40)});
   }
   function reviewPendingCase(guildId,caseNumber,actorId,outcome,note='') {
-    if(!/^\\d{17,20}$/.test(String(guildId))||!/^\\d{17,20}$/.test(String(actorId))||!Number.isSafeInteger(Number(caseNumber))||Number(caseNumber)<1) throw new TypeError('Invalid moderation case reference.');
+    if(!/^\d{17,20}$/.test(String(guildId))||!/^\d{17,20}$/.test(String(actorId))||!Number.isSafeInteger(Number(caseNumber))||Number(caseNumber)<1) throw new TypeError('Invalid moderation case reference.');
     if(!['applied','not_applied'].includes(outcome)) throw new TypeError('Review outcome must be applied or not_applied.');
-    const reviewNote=String(note??'').replace(/[\\u0000-\\u001f\\u007f]/g,' ').trim().slice(0,300);
+    const reviewNote=String(note??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,300);
     return db.transaction(()=>{
       const status=outcome==='applied'?'active':'failed';
       const result=db.prepare("UPDATE moderation_cases SET status=? WHERE guild_id=? AND case_number=? AND status='pending'").run(status,guildId,Number(caseNumber));
