@@ -17,6 +17,7 @@ function setupInteraction({ channel, guildId = '20000000000000001', actorId = '5
   const interaction = {
     guild,
     guildId,
+    member: { id: actorId, guild, permissions: { has: () => false } },
     user: { id: actorId },
     channel,
     inGuild: () => true,
