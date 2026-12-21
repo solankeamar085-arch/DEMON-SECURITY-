@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase } from '../src/database/index.js';
-import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, handleRolePanelButton, deletePublishedRolePanelMessage } from '../src/services/rolePanels.js';
+import { createRolePanelService, isSelfAssignableRole, canManageRoleTarget, handleRolePanelButton, deletePublishedRolePanelMessage, commitRolePanelPublication } from '../src/services/rolePanels.js';
 import { createAutoRoleService, registerAutoRoleListener } from '../src/services/autoRoles.js';
 import { createLogChannelService } from '../src/services/logChannels.js';
 import { createRoleService } from '../src/services/roles.js';
@@ -395,4 +395,58 @@ test('self-service role eligibility blocks additional administrative permissions
   permissions:{has:flag=>flag===PermissionsBitField.Flags.ManageEvents}
  };
  assert.equal(isSelfAssignableRole(role,bot),false);
+});
+
+
+test('RolePanel publication removes the newly sent message when database persistence fails', async () => {
+  let deleted = 0;
+  const result = await commitRolePanelPublication({
+    service: { setPublished() { throw new Error('database unavailable'); } },
+    guild: { id: '20000000000000001' },
+    panel: { panel_id: 'panel12345678901', channel_id: null, message_id: null },
+    channelId: '30000000000000001',
+    message: { id: '40000000000000001', delete: async () => { deleted++; } },
+    logger: { error() {} }
+  });
+  assert.deepEqual(result, { ok: false, reason: 'save_failed', cleanupFailed: false });
+  assert.equal(deleted, 1);
+});
+
+test('RolePanel publication preserves the old reference and removes the new message when old cleanup fails', async () => {
+  const updates = [], deletedNew = [];
+  const service = { setPublished(...args) { updates.push(args); return true; } };
+  const guild = { id: '20000000000000001', channels: { fetch: async () => ({
+    isTextBased: () => true,
+    messages: { fetch: async () => ({ delete: async () => { const error = new Error('Missing permissions'); error.code = 50013; throw error; } }) }
+  }) } };
+  const result = await commitRolePanelPublication({
+    service, guild,
+    panel: { panel_id: 'panel12345678901', channel_id: '30000000000000001', message_id: '40000000000000001' },
+    channelId: '30000000000000002',
+    message: { id: '50000000000000001', delete: async () => { deletedNew.push(true); } }
+  });
+  assert.deepEqual(result, { ok: false, reason: 'old_message_cleanup_failed', rolledBack: true, cleanupFailed: false });
+  assert.deepEqual(updates, [
+    ['panel12345678901', guild.id, '30000000000000002', '50000000000000001'],
+    ['panel12345678901', guild.id, '30000000000000001', '40000000000000001']
+  ]);
+  assert.equal(deletedNew.length, 1);
+});
+
+test('RolePanel publication commits new metadata and retires the previous message', async () => {
+  let saved, oldDeleted = 0;
+  const guild = { id: '20000000000000001', channels: { fetch: async () => ({
+    isTextBased: () => true,
+    messages: { fetch: async () => ({ delete: async () => { oldDeleted++; } }) }
+  }) } };
+  const result = await commitRolePanelPublication({
+    service: { setPublished(...args) { saved = args; return true; } },
+    guild,
+    panel: { panel_id: 'panel12345678901', channel_id: '30000000000000001', message_id: '40000000000000001' },
+    channelId: '30000000000000002',
+    message: { id: '50000000000000001', delete: async () => {} }
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(saved, ['panel12345678901', guild.id, '30000000000000002', '50000000000000001']);
+  assert.equal(oldDeleted, 1);
 });
