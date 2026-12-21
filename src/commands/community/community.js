@@ -86,7 +86,7 @@ export default {
    const rows=svc.listPolls(i.guildId);
    return i.reply({content:rows.length?rows.map(x=>'#'+x.poll_id+' • '+x.status+' • '+x.question).join('\n'):'No polls found.',ephemeral:true,allowedMentions:{parse:[]}});
   }
-  if(!i.memberPermissions.has(manage))return i.reply({content:'You need Manage Server permission to end a poll.',ephemeral:true});
+  if(!hasInteractionPermission(i,manage,client.database))return i.reply({content:'You need Manage Server permission or eligible DEMON High Staff access to end a poll.',ephemeral:true});
   const id=i.options.getInteger('id',true),poll=svc.getPoll(id,i.guildId);
   if(!poll)return i.reply({content:'Poll not found in this server.',ephemeral:true});
   // Expired polls are marked closed by the vote handler; still allow staff to publish their final results.
