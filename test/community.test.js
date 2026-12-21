@@ -12,6 +12,7 @@ function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return 
  if(sql.startsWith('INSERT INTO suggestion_settings')){this.settings??=new Map();this.settings.set(a[0],{guild_id:a[0],channel_id:a[1]});return {changes:1};}
  if(sql.startsWith('INSERT INTO suggestions')){suggestions.push({suggestion_id:++sid,guild_id:a[0],channel_id:a[1],message_id:a[2],author_id:a[3],content:a[4],status:'pending'});return {lastInsertRowid:sid};}
  if(sql.startsWith('DELETE FROM suggestions')){const i=suggestions.findIndex(x=>x.suggestion_id===a[0]&&x.guild_id===a[1]&&x.status==='pending'&&x.message_id===null);if(i<0)return {changes:0};suggestions.splice(i,1);return {changes:1};}
+ if(sql.startsWith('UPDATE suggestions SET message_id')){const r=suggestions.find(x=>x.suggestion_id===a[1]&&x.guild_id===a[2]&&x.status==='pending'&&x.message_id===null);if(!r)return {changes:0};r.message_id=a[0];return {changes:1};}
  if(sql.startsWith('UPDATE suggestions SET status')){const r=suggestions.find(x=>x.suggestion_id===a[2]&&x.guild_id===a[3]&&x.status==='pending');if(r)r.status=a[0];return {changes:r?1:0};}
  if(sql.startsWith('INSERT INTO community_polls')){polls.push({poll_id:++pid,guild_id:a[0],channel_id:a[1],message_id:a[2],creator_id:a[3],question:a[4],options_json:a[5],ends_at:a[6],status:'open'});return {lastInsertRowid:pid};}
  if(sql.startsWith('UPDATE community_polls SET message_id')){const p=polls.find(x=>x.poll_id===a[1]&&x.guild_id===a[2]&&x.status==='open'&&x.message_id===null);if(!p)return {changes:0};p.message_id=a[0];return {changes:1};}
@@ -113,4 +114,25 @@ test('direct community poll command rolls back its record when Discord publishin
  await communityCommand.execute(interaction,{database:db,logger:{error:()=>{}}});
  assert.match(response.content,/rolled back the incomplete poll record/i);
  assert.equal(service.listPolls(interaction.guildId).length,0);
+});
+
+
+test('direct suggestion command rolls back the Discord message and record when its database reference cannot be saved',async()=>{
+ const db=fakeDb(),service=createCommunityService(db),guildId='20000000000000001',userId='50000000000000001';
+ service.setSuggestionChannel(guildId,'70000000000000001',userId);
+ const originalPrepare=db.prepare.bind(db);
+ db.prepare=(sql)=>sql.startsWith('UPDATE suggestions SET message_id')?{run:()=>({changes:0})}:originalPrepare(sql);
+ let deleted=false,response=null;
+ const sent={id:'80000000000000001',delete:async()=>{deleted=true;}};
+ const channel={id:'70000000000000001',guildId,permissionsFor:()=>({has:()=>true}),send:async()=>sent};
+ const interaction={
+  inGuild:()=>true,guildId,user:{id:userId},
+  guild:{channels:{fetch:async()=>channel},members:{fetchMe:async()=>({})}},
+  options:{getSubcommand:()=> 'suggest',getString:()=> 'A useful idea'},
+  deferReply:async()=>{},editReply:async value=>{response=value;return value;}
+ };
+ await communityCommand.execute(interaction,{database:db,logger:{error:()=>{}}});
+ assert.match(response,/rolled back the incomplete suggestion record/i);
+ assert.equal(deleted,true);
+ assert.equal(service.listSuggestions(guildId).length,0);
 });
