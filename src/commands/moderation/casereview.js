@@ -13,7 +13,14 @@ export default {
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!(await requireGuildAccess(i,{permissions:PermissionsBitField.Flags.ManageGuild})))return;
   const number=i.options.getInteger('case_number',true),outcome=i.options.getString('outcome',true),note=i.options.getString('note')||'';
-  const service=createModerationService(client.database),row=service.getCase(i.guildId,number);
+  let service,row;
+  try {
+   service=createModerationService(client.database);
+   row=service.getCase(i.guildId,number);
+  } catch(error) {
+   client.logger?.error('Moderation case review lookup failed',{guildId:i.guildId,caseNumber:number,error:error.message});
+   return i.reply({content:'DEMON could not load this case because of an internal error. No records were changed; try again later.',ephemeral:true});
+  }
   if(!row)return i.reply({content:'That case number was not found in this server.',ephemeral:true});
   if(row.status!=='pending')return i.reply({content:'This case is already resolved as **'+row.status+'**. No change was made.',ephemeral:true});
   try{
