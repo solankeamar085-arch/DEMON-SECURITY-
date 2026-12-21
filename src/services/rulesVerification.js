@@ -9,14 +9,14 @@ export function createRulesVerificationService(db) {
     const previous = getRules(v.guildId);
     db.prepare(`INSERT INTO rules_panels (guild_id,channel_id,title,description,banner_url,updated_by)
       VALUES (?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,title=excluded.title,
-      description=excluded.description,banner_url=excluded.banner_url,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
+      description=excluded.description,banner_url=excluded.banner_url,panel_message_id=NULL,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
       .run(v.guildId,v.channelId,v.title,v.description,v.bannerUrl||null,v.actorId);
     if (previous && (previous.title !== v.title || previous.description !== v.description)) {
       db.prepare('DELETE FROM rules_acceptances WHERE guild_id=?').run(v.guildId);
     }
     return getRules(v.guildId);
   };
-  const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
+  const setRulesPanelMessage = (guildId,messageId) => db.prepare('UPDATE rules_panels SET panel_message_id=? WHERE guild_id=?').run(messageId,guildId).changes>0;\n  const getVerification = guildId => db.prepare('SELECT * FROM verification_settings WHERE guild_id=?').get(guildId) || null;
   const saveVerification = v => {
     db.prepare(`INSERT INTO verification_settings (guild_id,channel_id,verified_role_id,unverified_role_id,log_channel_id,message,banner_url,enabled,updated_by)
       VALUES (?,?,?,?,?,?,?,0,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,verified_role_id=excluded.verified_role_id,
@@ -25,12 +25,12 @@ export function createRulesVerificationService(db) {
       .run(v.guildId,v.channelId,v.verifiedRoleId,v.unverifiedRoleId||null,v.logChannelId||null,v.message,v.bannerUrl||null,v.actorId);
     return getVerification(v.guildId);
   };
-  const setVerificationEnabled = (guildId, enabled, actorId) => db.prepare('UPDATE verification_settings SET enabled=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(enabled?1:0,actorId,guildId).changes>0;
+  const setVerificationPanelMessage = (guildId,messageId) => db.prepare('UPDATE verification_settings SET panel_message_id=? WHERE guild_id=?').run(messageId,guildId).changes>0;\n  const setVerificationEnabled = (guildId, enabled, actorId) => db.prepare('UPDATE verification_settings SET enabled=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE guild_id=?').run(enabled?1:0,actorId,guildId).changes>0;
   const hasAcceptedRules = (guildId,userId) => !!db.prepare('SELECT 1 FROM rules_acceptances WHERE guild_id=? AND user_id=?').get(guildId,userId);
   const acceptRules = (guildId,userId) => db.prepare('INSERT OR IGNORE INTO rules_acceptances (guild_id,user_id) VALUES (?,?)').run(guildId,userId).changes>0;
   const isVerified = (guildId,userId) => !!db.prepare('SELECT 1 FROM verification_records WHERE guild_id=? AND user_id=?').get(guildId,userId);
   const recordVerified = (guildId,userId) => db.prepare('INSERT OR IGNORE INTO verification_records (guild_id,user_id) VALUES (?,?)').run(guildId,userId).changes>0;
-  return {getRules,saveRules,getVerification,saveVerification,setVerificationEnabled,hasAcceptedRules,acceptRules,isVerified,recordVerified};
+  return {getRules,saveRules,setRulesPanelMessage,getVerification,saveVerification,setVerificationPanelMessage,setVerificationEnabled,hasAcceptedRules,acceptRules,isVerified,recordVerified};
 }
 
 function imageAttachment(i,name) {
@@ -87,13 +87,13 @@ export async function handleRulesVerificationButton(i,client) {
   const svc=createRulesVerificationService(client.database);
   if(i.customId==='demon:rules:accept'){
     const rules=svc.getRules(i.guildId);
-    if(!rules||rules.channel_id!==i.channelId){await i.reply({content:'This rules panel is no longer active.',ephemeral:true});return true;}
+    if(!rules||rules.channel_id!==i.channelId||!rules.panel_message_id||rules.panel_message_id!==i.message?.id){await i.reply({content:'This rules panel is no longer active. Please use the latest published rules panel.',ephemeral:true});return true;}
     const fresh=svc.acceptRules(i.guildId,i.user.id);
     await i.reply({content:fresh?'Rules accepted. You can continue to verification.':'You have already accepted these rules.',ephemeral:true});
     return true;
   }
   const cfg=svc.getVerification(i.guildId);
-  if(!cfg||!cfg.enabled||cfg.channel_id!==i.channelId){await i.reply({content:'Verification is not active in this channel.',ephemeral:true});return true;}
+  if(!cfg||!cfg.enabled||cfg.channel_id!==i.channelId||!cfg.panel_message_id||cfg.panel_message_id!==i.message?.id){await i.reply({content:'This verification panel is no longer active. Please use the latest published panel.',ephemeral:true});return true;}
   const rules=svc.getRules(i.guildId);
   if(rules&&!svc.hasAcceptedRules(i.guildId,i.user.id)){await i.reply({content:'Please read and accept the server rules first.',ephemeral:true});return true;}
   await i.deferReply({ephemeral:true});
