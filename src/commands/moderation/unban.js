@@ -14,8 +14,19 @@ export default {
   const reason=i.options.getString('reason')||'No reason provided';await i.deferReply({ephemeral:true});
   try{
    const ban=await i.guild.bans.fetch(id).catch(()=>null);if(!ban)return i.editReply('That user is not currently banned in this server.');
-   await i.guild.members.unban(id,`${reason} • Moderator: ${i.user.id}`);
-   const n=createModerationService(client.database).addCase({guildId:i.guildId,action:'unban',targetId:id,moderatorId:i.user.id,reason});
+   const service=createModerationService(client.database);
+   const n=service.beginCase({guildId:i.guildId,action:'unban',targetId:id,moderatorId:i.user.id,reason});
+   try { await i.guild.members.unban(id,`Case #${n} • ${reason} • Moderator: ${i.user.id}`); }
+   catch(error) {
+    try { service.failCase(i.guildId,n,i.user.id,error.code??null); }
+    catch(recordError) { client.logger?.error('Failed to mark rejected unban case as failed',{guildId:i.guildId,caseNumber:n,error:recordError.message}); }
+    return i.editReply('Unban was not confirmed by Discord. The moderation case records the failed attempt when database logging is available.');
+   }
+   try { service.completeCase(i.guildId,n,i.user.id); }
+   catch(error) {
+    client.logger?.error('Unban applied but case completion could not be recorded',{guildId:i.guildId,caseNumber:n,error:error.message});
+    return i.editReply(`Unban was applied, but case #${n} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
+   }
    await sendGuildLog(client,i.guildId,'moderation',{content:`**UNBAN • Case #${n}**\nUser ID: ${id}\nModerator: <@${i.user.id}>\nReason: ${reason}`,allowedMentions:{users:[i.user.id]}});
    return i.editReply(`Unban successful • Case #${n}\nUser ID: ${id}\nReason: ${reason}`);
   }catch(error){return i.editReply(`Unban failed: ${error.code===50013?'DEMON is missing Ban Members permission.':'Discord rejected the action. Check permissions and try again.'}`);}
