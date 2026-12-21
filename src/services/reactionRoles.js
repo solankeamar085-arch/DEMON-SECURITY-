@@ -7,11 +7,11 @@ export function reactionEmojiKey(emoji) {
 }
 
 export function normalizeReactionEmoji(input) {
-  const custom = input.match(/^<a?:([A-Za-z0-9_]{2,32}):(\\d{17,20})>$/);
+  const custom = input.match(/^<a?:([A-Za-z0-9_]{2,32}):(\d{17,20})>$/);
   if (custom) return { key: `${custom[1]}:${custom[2]}`, display: input };
   const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(input || '')];
   const isEmoji = input && input.length <= 32 && segments.length === 1 &&
-    (/[\\p{Extended_Pictographic}\\p{Regional_Indicator}]/u.test(input) || /[0-9#*]\\uFE0F?\\u20E3/u.test(input)) &&
+    (/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(input) || /[0-9#*]\uFE0F?\u20E3/u.test(input)) &&
     !/[<>]/.test(input);
   if (!isEmoji) throw new TypeError('Use one Unicode emoji or a valid custom emoji.');
   return { key: input, display: input };
