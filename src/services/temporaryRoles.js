@@ -35,13 +35,19 @@ async function expireDue(client) {
   const svc=createTemporaryRoleService(client.database);
   for(const item of svc.due()) {
     try {
-      const guild=client.guilds.cache.get(item.guild_id)||await client.guilds.fetch(item.guild_id).catch(()=>null);
-      if(!guild) continue;
-      const [member,role]=await Promise.all([
-        guild.members.fetch(item.user_id).catch(()=>null),
-        guild.roles.fetch(item.role_id).catch(()=>null)
-      ]);
-      if(member?.roles.cache.has(item.role_id)&&role) {
+      const guild=client.guilds.cache.get(item.guild_id)||await client.guilds.fetch(item.guild_id);
+      let member=null,role=null;
+      try {
+        member=await guild.members.fetch(item.user_id);
+      } catch(error) {
+        if(error?.code!==10007)throw error;
+      }
+      try {
+        role=await guild.roles.fetch(item.role_id);
+      } catch(error) {
+        if(error?.code!==10011)throw error;
+      }
+      if(member&&role&&member.roles.cache.has(item.role_id)) {
         const bot=await guild.members.fetchMe();
         if(!bot.permissions.has(PermissionsBitField.Flags.ManageRoles)||role.position>=bot.roles.highest.position) {
           client.logger?.warn('Temporary role expiry blocked by bot permissions or hierarchy',{guildId:item.guild_id,roleId:item.role_id});
@@ -49,10 +55,17 @@ async function expireDue(client) {
         }
         await member.roles.remove(role,'DEMON temporary role expired');
       }
+      // A missing member or deleted role is a terminal cleanup state. A
+      // transient Discord/API error above leaves the assignment active to retry.
       svc.markExpired(item.temporary_role_id);
-      await sendGuildLog(client,item.guild_id,'roles',{content:'⏱️ Temporary role <@&'+item.role_id+'> expired for <@'+item.user_id+'>.',allowedMentions:{parse:[]}});
+      try {
+        const delivered=await sendGuildLog(client,item.guild_id,'roles',{content:'⏱️ Temporary role <@&'+item.role_id+'> expired for <@'+item.user_id+'>.',allowedMentions:{parse:[]}});
+        if(!delivered)client.logger?.warn('Temporary role expired but role log was not delivered',{guildId:item.guild_id,roleId:item.role_id});
+      } catch(error) {
+        client.logger?.warn('Temporary role expired but role log delivery failed',{guildId:item.guild_id,roleId:item.role_id,error:error.message});
+      }
     } catch(error) {
-      client.logger?.warn('Temporary role expiry will retry',{guildId:item.guild_id,roleId:item.role_id,error:error.message});
+      client.logger?.warn('Temporary role expiry remains active and will retry',{guildId:item.guild_id,roleId:item.role_id,error:error.message});
     }
   }
 }
