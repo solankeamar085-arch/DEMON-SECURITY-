@@ -122,6 +122,6 @@ export function registerReactionRoleListeners(client) {
       client.logger?.warn?.('Reaction role update failed', { error: error.message });
     }
   }
-  client.on('messageReactionAdd', (reaction, user) => { void handle(reaction, user, true); });
-  client.on('messageReactionRemove', (reaction, user) => { void handle(reaction, user, false); });
+  client.on('messageReactionAdd', (reaction, user) => handle(reaction, user, true));
+  client.on('messageReactionRemove', (reaction, user) => handle(reaction, user, false));
 }
