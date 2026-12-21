@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {createDatabase} from '../src/database/index.js';
 import {createRoleService} from '../src/services/roles.js';
 import communityCommand from '../src/commands/community/community.js';
-import {buildCommunitySetupPanel} from '../src/services/communitySetupPanel.js';
+import {buildCommunitySetupPanel,handleCommunitySetupPanel} from '../src/services/communitySetupPanel.js';
 function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return {prepare(sql){return {run(...a){
  if(sql.startsWith('INSERT INTO suggestion_settings')){this.settings??=new Map();this.settings.set(a[0],{guild_id:a[0],channel_id:a[1]});return {changes:1};}
  if(sql.startsWith('INSERT INTO suggestions')){suggestions.push({suggestion_id:++sid,guild_id:a[0],channel_id:a[1],message_id:a[2],author_id:a[3],content:a[4],status:'pending'});return {lastInsertRowid:sid};}
@@ -80,4 +80,20 @@ test('community suggestion setup accepts delegated high staff access', async () 
   assert.match(reply.content,/Suggestion channel set/);
   assert.equal(createCommunityService(db).suggestionSettings(guildId).channel_id,channel.id);
  } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('community setup rolls back a poll record when Discord publishing fails',async()=>{
+ const db=fakeDb(),guildId='20000000000000001',ownerId='30000000000000001';
+ let updated;
+ const channel={id:'40000000000000001',guild:{id:guildId},permissionsFor:()=>({has:()=>true}),send:async()=>{throw new Error('Discord unavailable');}};
+ const interaction={
+  customId:'demon:communitysetup:poll-modal:'+channel.id,isModalSubmit:()=>true,isButton:()=>false,isChannelSelectMenu:()=>false,
+  inGuild:()=>true,guildId,guild:{id:guildId,ownerId,name:'Test Server',channels:{fetch:async()=>channel},members:{fetchMe:async()=>({})}},
+  user:{id:ownerId},member:{permissions:{has:()=>true}},memberPermissions:{has:()=>true},
+  fields:{getTextInputValue:key=>({question:'Choose',options:'A;B',duration:''})[key]},
+  update:async payload=>{updated=payload;}
+ };
+ await handleCommunitySetupPanel(interaction,{database:db,logger:{error:()=>{}}});
+ assert.match(updated.embeds[0].data.description,/could not be published safely/i);
+ assert.deepEqual(createCommunityService(db).listPolls(guildId),[]);
 });
