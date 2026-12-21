@@ -59,8 +59,9 @@ async function publish(i,client,cfg){
   ]);
   if(!channel||channel.guild?.id!==i.guildId||channel.type!==ChannelType.GuildText)return {ok:false,reason:'Verification channel is unavailable.'};
   if(!channel.permissionsFor(bot)?.has([PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.EmbedLinks]))return {ok:false,reason:'DEMON needs View Channel, Send Messages and Embed Links in the verification channel.'};
-  await channel.send(buildVerificationPanel(cfg,i.guild.name));
-  return {ok:true,channel};
+  const message=await channel.send(buildVerificationPanel(cfg,i.guild.name));
+  createRulesVerificationService(client.database).setVerificationPanelMessage(i.guildId,message.id);
+  return {ok:true,channel,message};
  }catch(error){
   client.logger?.warn?.('Verification panel publish failed',{guildId:i.guildId,channelId:cfg.channel_id,error:error.message});
   return {ok:false,reason:'DEMON could not publish the verification panel. Check channel access and try again.'};
