@@ -7,22 +7,7 @@ const filterChoices=[['Discord invite links','invite_links'],['External links','
 export default {
  category:'moderation',
  data:new SlashCommandBuilder().setName('automod').setDescription('Configure DEMON automatic message filters.')
- .addSubcommand(s=>s.setName('setup').setDescription('Open the AutoMod Control Center.'))
- .addSubcommand(s=>s.setName('status').setDescription('View AutoMod status and filters.'))
- .addSubcommand(s=>s.setName('enable').setDescription('Enable configured AutoMod filters.'))
- .addSubcommand(s=>s.setName('disable').setDescription('Disable AutoMod message filtering.'))
- .addSubcommand(s=>s.setName('filter').setDescription('Enable or disable one filter.')
-  .addStringOption(o=>o.setName('name').setDescription('Filter').setRequired(true).addChoices(...filterChoices.map(([name,value])=>({name,value}))))
-  .addBooleanOption(o=>o.setName('enabled').setDescription('Filter state').setRequired(true)))
- .addSubcommand(s=>s.setName('exempt-add').setDescription('Exempt a member or role from AutoMod.')
-  .addMentionableOption(o=>o.setName('target').setDescription('Member or role').setRequired(true)))
- .addSubcommand(s=>s.setName('exempt-remove').setDescription('Remove a member or role exemption.')
-  .addMentionableOption(o=>o.setName('target').setDescription('Member or role').setRequired(true)))
- .addSubcommand(s=>s.setName('channel-exempt-add').setDescription('Exempt a channel from AutoMod.')
-  .addChannelOption(o=>o.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
- .addSubcommand(s=>s.setName('channel-exempt-remove').setDescription('Remove a channel exemption.')
-  .addChannelOption(o=>o.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
- .addSubcommand(s=>s.setName('channel-exempt-list').setDescription('List channels exempt from AutoMod.')),
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the AutoMod Control Center.')),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!canManage(i,client))return i.reply({content:'Server owner or Manage Server permission required.',ephemeral:true});
