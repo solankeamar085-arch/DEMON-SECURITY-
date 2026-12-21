@@ -5,10 +5,7 @@ import {validateVerificationSetup} from '../../services/verificationSafety.js';
 export default {
  category:'verification',
  data:new SlashCommandBuilder().setName('verification').setDescription('Configure the server verification button and roles.')
- .addSubcommand(s=>s.setName('setup').setDescription('Open the Verification Control Center.'))
- .addSubcommand(s=>s.setName('status').setDescription('Show verification configuration.'))
- .addSubcommand(s=>s.setName('enable').setDescription('Enable the configured verification panel.'))
- .addSubcommand(s=>s.setName('disable').setDescription('Disable verification button processing.')),
+ .addSubcommand(s=>s.setName('setup').setDescription('Open the Verification Control Center.')),
  async execute(i,client){
   if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
   if(!i.memberPermissions.has(PermissionsBitField.Flags.ManageRoles))return i.reply({content:'You need Manage Roles permission.',ephemeral:true});
