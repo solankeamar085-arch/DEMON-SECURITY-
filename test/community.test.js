@@ -8,8 +8,8 @@ import {createDatabase} from '../src/database/index.js';
 import {createRoleService} from '../src/services/roles.js';
 import communityCommand from '../src/commands/community/community.js';
 import {buildCommunitySetupPanel,handleCommunitySetupPanel} from '../src/services/communitySetupPanel.js';
-function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return {prepare(sql){return {run(...a){
- if(sql.startsWith('INSERT INTO suggestion_settings')){this.settings??=new Map();this.settings.set(a[0],{guild_id:a[0],channel_id:a[1]});return {changes:1};}
+function fakeDb(){const suggestions=[],polls=[],votes=[],settings=new Map();let sid=0,pid=0;return {prepare(sql){return {run(...a){
+ if(sql.startsWith('INSERT INTO suggestion_settings')){settings.set(a[0],{guild_id:a[0],channel_id:a[1]});return {changes:1};}
  if(sql.startsWith('INSERT INTO suggestions')){suggestions.push({suggestion_id:++sid,guild_id:a[0],channel_id:a[1],message_id:a[2],author_id:a[3],content:a[4],status:'pending'});return {lastInsertRowid:sid};}
  if(sql.startsWith('DELETE FROM suggestions')){const i=suggestions.findIndex(x=>x.suggestion_id===a[0]&&x.guild_id===a[1]&&x.status==='pending'&&x.message_id===null);if(i<0)return {changes:0};suggestions.splice(i,1);return {changes:1};}
  if(sql.startsWith('UPDATE suggestions SET message_id')){const r=suggestions.find(x=>x.suggestion_id===a[1]&&x.guild_id===a[2]&&x.status==='pending'&&x.message_id===null);if(!r)return {changes:0};r.message_id=a[0];return {changes:1};}
@@ -20,7 +20,7 @@ function fakeDb(){const suggestions=[],polls=[],votes=[];let sid=0,pid=0;return 
  if(sql.startsWith('INSERT INTO poll_votes')){const old=votes.find(x=>x.poll_id===a[0]&&x.user_id===a[2]);if(old)old.option_index=a[3];else votes.push({poll_id:a[0],guild_id:a[1],user_id:a[2],option_index:a[3]});return {changes:1};}
  if(sql.startsWith('UPDATE community_polls SET status')){const p=polls.find(x=>x.poll_id===a[1]&&x.guild_id===a[2]&&x.status==='open');if(p)p.status='closed';return {changes:p?1:0};}
  return {changes:0};},
- get(...a){if(sql.includes('suggestion_settings'))return this.settings?.get(a[0]);if(sql.includes('FROM suggestions'))return suggestions.find(x=>x.suggestion_id===a[0]&&x.guild_id===a[1]);if(sql.includes('FROM community_polls'))return polls.find(x=>x.poll_id===a[0]&&x.guild_id===a[1]);},
+ get(...a){if(sql.includes('suggestion_settings'))return settings.get(a[0]);if(sql.includes('FROM suggestions'))return suggestions.find(x=>x.suggestion_id===a[0]&&x.guild_id===a[1]);if(sql.includes('FROM community_polls'))return polls.find(x=>x.poll_id===a[0]&&x.guild_id===a[1]);},
  all(...a){if(sql.includes('FROM suggestions'))return suggestions.filter(x=>x.guild_id===a[0]);if(sql.includes("status='open'"))return polls.filter(x=>x.status==='open'&&x.ends_at).map(x=>({poll_id:x.poll_id,guild_id:x.guild_id,ends_at:x.ends_at}));if(sql.includes('FROM community_polls'))return polls.filter(x=>x.guild_id===a[0]);if(sql.includes('FROM poll_votes'))return votes.filter(x=>x.poll_id===a[0]&&x.guild_id===a[1]).reduce((acc,v)=>{let r=acc.find(x=>x.option_index===v.option_index);if(!r){r={option_index:v.option_index,votes:0};acc.push(r);}r.votes++;return acc;},[]);return [];}
  };}};}
 test('suggestions are guild-scoped and review only once',()=>{const s=createCommunityService(fakeDb());const a=s.createSuggestion({guildId:'g1',authorId:'u',content:'Idea'});assert.equal(s.getSuggestion(a.suggestion_id,'g2'),null);assert.equal(s.setSuggestionStatus(a.suggestion_id,'g1','approved','mod'),true);assert.equal(s.setSuggestionStatus(a.suggestion_id,'g1','rejected','mod'),false);assert.equal(s.getSuggestion(a.suggestion_id,'g1').status,'approved');});
@@ -129,7 +129,7 @@ test('direct suggestion command rolls back the Discord message and record when i
   inGuild:()=>true,guildId,user:{id:userId},
   guild:{channels:{fetch:async()=>channel},members:{fetchMe:async()=>({})}},
   options:{getSubcommand:()=> 'suggest',getString:()=> 'A useful idea'},
-  deferReply:async()=>{},editReply:async value=>{response=value;return value;}
+  reply:async value=>{response=value;return value;},deferReply:async()=>{},editReply:async value=>{response=value;return value;}
  };
  await communityCommand.execute(interaction,{database:db,logger:{error:()=>{}}});
  assert.match(response,/rolled back the incomplete suggestion record/i);
