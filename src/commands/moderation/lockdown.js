@@ -26,8 +26,8 @@ export default {
     svc.saveLockdown({guildId:i.guildId,channelId:channel.id,everyoneRoleId:everyone.id,previousState:previous,actorId:i.user.id});
     await channel.permissionOverwrites.edit(everyone,{SendMessages:false},'Channel lockdown by '+i.user.id);
    }catch(error){
-    svc.discardLockdown(i.guildId,channel.id);
-    return i.reply({content:'Could not lock this channel. Check permissions.',ephemeral:true});
+    client.logger?.warn('Channel lockdown permission update failed; recovery record retained',{guildId:i.guildId,channelId:channel.id,error:error.message});
+    return i.reply({content:'DEMON could not confirm the channel lock. Its saved previous permission state was retained for safety. Use /lockdown unlock to restore that state, or retry after checking permissions.',ephemeral:true});
    }
    try{svc.recordLockdownApplied(i.guildId,channel.id,i.user.id,previous);}
    catch{return i.reply({content:'Channel is locked and its previous permission state is saved, but the audit entry failed. You can still use /lockdown unlock.',ephemeral:true});}
