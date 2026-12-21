@@ -7,6 +7,13 @@ const timers = new WeakMap();
 export function createTemporaryRoleService(db) {
   function add({guildId,userId,roleId,expiresAt,actorId,reason}) {
     return db.transaction(() => {
+      const existing=db.prepare("SELECT temporary_role_id FROM temporary_roles WHERE guild_id=? AND user_id=? AND role_id=? AND status='active' LIMIT 1")
+        .get(guildId,userId,roleId);
+      if(existing) {
+        const error=new Error('An active temporary assignment already exists.');
+        error.code='TEMP_ROLE_ALREADY_ACTIVE';
+        throw error;
+      }
       const result=db.prepare(`INSERT INTO temporary_roles (guild_id,user_id,role_id,expires_at,assigned_by,reason,status)
         VALUES (?,?,?,?,?,?,'active')`).run(guildId,userId,roleId,expiresAt,actorId,reason||'Temporary role');
       return db.prepare('SELECT * FROM temporary_roles WHERE temporary_role_id=?').get(Number(result.lastInsertRowid));
