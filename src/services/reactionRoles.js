@@ -40,6 +40,15 @@ export function createReactionRoleService(db) {
   return { add, remove, list, get };
 }
 
+async function deliverReactionRoleLog(client,guildId,content) {
+  try {
+    const delivered=await sendGuildLog(client,guildId,'roles',{content,allowedMentions:{parse:[]}});
+    if(!delivered)client.logger?.warn?.('Reaction role changed but role log was not delivered',{guildId});
+  } catch(error) {
+    client.logger?.warn?.('Reaction role changed but role log delivery failed',{guildId,error:error.message});
+  }
+}
+
 export function registerReactionRoleListeners(client) {
   async function handle(reaction, user, adding) {
     if (user.bot) return;
@@ -58,10 +67,10 @@ export function registerReactionRoleListeners(client) {
       if (!isSelfAssignableRole(role, botMember, client.database) || !botMember.permissions.has(PermissionsBitField.Flags.ManageRoles)) return;
       if (adding && !member.roles.cache.has(role.id)) {
         await member.roles.add(role, 'DEMON reaction role assignment');
-        void sendGuildLog(client, guild.id, 'roles', { content: `Reaction role added: ${role} to <@${user.id}>.` });
+        await deliverReactionRoleLog(client,guild.id,`Reaction role added: <@&${role.id}> to <@${user.id}>.`);
       } else if (!adding && member.roles.cache.has(role.id)) {
         await member.roles.remove(role, 'DEMON reaction role removal');
-        void sendGuildLog(client, guild.id, 'roles', { content: `Reaction role removed: ${role} from <@${user.id}>.` });
+        await deliverReactionRoleLog(client,guild.id,`Reaction role removed: <@&${role.id}> from <@${user.id}>.`);
       }
     } catch (error) {
       client.logger?.warn?.('Reaction role update failed', { error: error.message });
