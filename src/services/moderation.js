@@ -54,5 +54,9 @@ export function createModerationService(db) {
     if(!/^\d{17,20}$/.test(String(guildId))) return [];
     return db.prepare('SELECT case_number,action,target_id,moderator_id,reason,expires_at,status,created_at FROM moderation_cases WHERE guild_id=? ORDER BY case_number DESC LIMIT ?').all(guildId,Math.min(25,Math.max(1,Number(limit)||10)));
   }
-  return {addCase,beginCase,completeCase,failCase,getCase,listCases,getWarnings,listRecentCases};
+  function listPendingCases(guildId,limit=25) {
+    if(!/^\d{17,20}$/.test(String(guildId))) return [];
+    return db.prepare("SELECT case_number,action,target_id,moderator_id,reason,expires_at,status,created_at FROM moderation_cases WHERE guild_id=? AND status='pending' ORDER BY case_number DESC LIMIT ?").all(guildId,Math.min(25,Math.max(1,Number(limit)||25)));
+  }
+  return {addCase,beginCase,completeCase,failCase,getCase,listCases,getWarnings,listRecentCases,listPendingCases};
 }
