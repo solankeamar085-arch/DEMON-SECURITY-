@@ -10,7 +10,15 @@ const PREFIX='demon:moderationpanel:';
 const MANAGE=PermissionsBitField.Flags.ManageGuild;
 
 function panelPayload(i,client,notice=''){
- const tools=createModerationToolsService(client.database),moderation=createModerationService(client.database);
+ try {
+ let tools,moderation;
+ try { tools=createModerationToolsService(client.database); moderation=createModerationService(client.database); }
+ catch(error) {
+  client.logger?.error('Moderation panel service initialization failed',{guildId:i.guildId,error:error.message});
+  const payload={content:'DEMON could not load moderation settings because of an internal error. No records were changed; try again later.',ephemeral:true};
+  if(i.deferred||i.replied)return i.followUp(payload);
+  return i.reply(payload);
+ }
  const threshold=tools.getWarningThreshold(i.guildId),lockdowns=tools.listLockdowns(i.guildId),cases=moderation.listRecentCases(i.guildId,5);
  const caseLines=cases.length?cases.map(row=>'#'+row.case_number+' • '+row.action.toUpperCase()+' • <@'+row.target_id+'>').join('\n'):'No moderation cases recorded.';
  const lockLines=lockdowns.length?lockdowns.slice(0,10).map(row=>'<#'+row.channel_id+'> • locked by <@'+row.locked_by+'>').join('\n'):'No active DEMON lockdowns.';
@@ -29,6 +37,10 @@ function panelPayload(i,client,notice=''){
   new ButtonBuilder().setCustomId(PREFIX+'refresh').setLabel('Refresh').setStyle(ButtonStyle.Secondary)
  );
  return {embeds:[embed],components:[row],ephemeral:true};
+ } catch(error) {
+  client.logger?.error('Moderation panel data load failed',{guildId:i.guildId,error:error.message});
+  return {content:'DEMON could not load the Moderation Control Center because of an internal error. No records were changed; try again later.',ephemeral:true};
+ }
 }
 
 export function buildModerationSetupPanel(i,client){return panelPayload(i,client);}
@@ -41,7 +53,11 @@ export function createModerationSetupCommand(){
   async execute(i,client){
    if(!i.inGuild())return i.reply({content:'Use this command in a server.',ephemeral:true});
    if(!hasInteractionPermission(i,MANAGE,client.database))return i.reply({content:'You need Manage Server permission.',ephemeral:true});
-   return i.reply(buildModerationSetupPanel(i,client));
+   try { return i.reply(buildModerationSetupPanel(i,client)); }
+   catch(error) {
+    client.logger?.error('Moderation panel could not be opened',{guildId:i.guildId,error:error.message});
+    return i.reply({content:'DEMON could not open the Moderation Control Center because of an internal error. Try again later.',ephemeral:true});
+   }
   }
  };
 }
@@ -69,17 +85,33 @@ export async function handleModerationSetupPanel(i,client){
   const modal=new ModalBuilder().setCustomId(PREFIX+'warning-modal').setTitle('Warning Notification Threshold');
   const input=new TextInputBuilder().setCustomId('count').setLabel('Number of warnings (1–25)')
    .setStyle(TextInputStyle.Short).setRequired(true).setMinLength(1).setMaxLength(2)
-   .setValue(String(tools.getWarningThreshold(i.guildId)));
+   let threshold;
+   try { threshold=tools.getWarningThreshold(i.guildId); }
+   catch(error) {
+    client.logger?.error('Moderation warning threshold lookup failed',{guildId:i.guildId,error:error.message});
+    return i.reply({content:'DEMON could not load the warning threshold because of an internal error. No records were changed; try again later.',ephemeral:true});
+   }
+   .setValue(String(threshold));
   modal.addComponents(new ActionRowBuilder().addComponents(input));
   return i.showModal(modal);
  }
  if(action==='cases'){
-  const rows=moderation.listRecentCases(i.guildId,15);
+  let rows;
+  try { rows=moderation.listRecentCases(i.guildId,15); }
+  catch(error) {
+   client.logger?.error('Moderation panel recent case lookup failed',{guildId:i.guildId,error:error.message});
+   return i.reply({content:'DEMON could not load recent cases because of an internal error. Try again later.',ephemeral:true});
+  }
   const description=rows.length?rows.map(row=>'**#'+row.case_number+' • '+row.action.toUpperCase()+'** • <@'+row.target_id+'>\nModerator: <@'+row.moderator_id+'> • '+row.reason).join('\n\n').slice(0,3900):'No moderation cases recorded.';
   return i.reply({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Recent Moderation Cases').setDescription(description)],ephemeral:true,allowedMentions:{parse:[]}});
  }
  if(action==='lockdowns'){
-  const rows=tools.listLockdowns(i.guildId);
+  let rows;
+  try { rows=tools.listLockdowns(i.guildId); }
+  catch(error) {
+   client.logger?.error('Moderation panel lockdown lookup failed',{guildId:i.guildId,error:error.message});
+   return i.reply({content:'DEMON could not load active lockdowns because of an internal error. Try again later.',ephemeral:true});
+  }
   const description=rows.length?rows.map(row=>'<#'+row.channel_id+'> • locked by <@'+row.locked_by+'> • previous @everyone state: '+row.previous_send_messages).join('\n').slice(0,3900):'No active DEMON lockdowns.';
   return i.reply({embeds:[new EmbedBuilder().setColor(0x9f1239).setTitle('DEMON • Active Lockdowns').setDescription(description)],ephemeral:true,allowedMentions:{parse:[]}});
  }
