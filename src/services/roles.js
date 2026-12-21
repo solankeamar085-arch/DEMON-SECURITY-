@@ -1,7 +1,7 @@
 import { PermissionsBitField } from 'discord.js';
 import { recordAuditEvent } from './audit.js';
 
-const ID = /^\\d{17,20}$/;
+const ID = /^\d{17,20}$/;
 function requireId(value, label) {
   if (typeof value !== 'string' || !ID.test(value)) throw new TypeError(`A valid Discord ${label} ID is required.`);
 }
