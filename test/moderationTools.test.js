@@ -121,3 +121,34 @@ test('lockdown retains its recovery record when Discord permission update fails'
   assert.equal(warnings.length,1);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('moderation panel returns a safe message when initial database reads fail',()=>{
+ const errors=[];
+ const panel=buildModerationSetupPanel({guildId:'20000000000000001',guild:{name:'Test'}},{
+  database:{prepare(){throw new Error('private database failure');}},
+  logger:{error:(message,meta)=>errors.push({message,meta})}
+ });
+ assert.match(panel.content,/internal error/i);
+ assert.doesNotMatch(panel.content,/private database failure/i);
+ assert.equal(errors.length,1);
+});
+
+test('moderation panel case list handles database read failures safely',async()=>{
+ const replies=[],errors=[],guildId='20000000000000001',actorId='50000000000000001';
+ const guild={id:guildId,ownerId:'60000000000000001'};
+ const interaction={
+  inGuild:()=>true,guildId,guild,user:{id:actorId},
+  member:{id:actorId,guild,permissions:{has:()=>true}},
+  customId:'demon:moderationpanel:cases',deferred:false,replied:false,
+  isModalSubmit:()=>false,isButton:()=>true,
+  reply:async payload=>{replies.push(payload);return payload;}
+ };
+ await handleModerationSetupPanel(interaction,{
+  database:{prepare(){throw new Error('private database failure');}},
+  logger:{error:(message,meta)=>errors.push({message,meta})}
+ });
+ assert.match(replies[0].content,/internal error/i);
+ assert.doesNotMatch(replies[0].content,/private database failure/i);
+ assert.equal(errors.length,1);
+});
