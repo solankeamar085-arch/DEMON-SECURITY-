@@ -82,15 +82,15 @@ export async function handleModerationSetupPanel(i,client){
  }
  if(!i.isButton())return;
  if(action==='warning'){
+  let threshold;
+  try { threshold=tools.getWarningThreshold(i.guildId); }
+  catch(error) {
+   client.logger?.error('Moderation warning threshold lookup failed',{guildId:i.guildId,error:error.message});
+   return i.reply({content:'DEMON could not load the warning threshold because of an internal error. No records were changed; try again later.',ephemeral:true});
+  }
   const modal=new ModalBuilder().setCustomId(PREFIX+'warning-modal').setTitle('Warning Notification Threshold');
   const input=new TextInputBuilder().setCustomId('count').setLabel('Number of warnings (1–25)')
    .setStyle(TextInputStyle.Short).setRequired(true).setMinLength(1).setMaxLength(2)
-   let threshold;
-   try { threshold=tools.getWarningThreshold(i.guildId); }
-   catch(error) {
-    client.logger?.error('Moderation warning threshold lookup failed',{guildId:i.guildId,error:error.message});
-    return i.reply({content:'DEMON could not load the warning threshold because of an internal error. No records were changed; try again later.',ephemeral:true});
-   }
    .setValue(String(threshold));
   modal.addComponents(new ActionRowBuilder().addComponents(input));
   return i.showModal(modal);
