@@ -42,8 +42,13 @@ export default {
   if(role.id===i.guild.id||role.managed||role.position>=bot.roles.highest.position)return i.reply({content:'That role cannot be managed by DEMON due to its type or role hierarchy.',ephemeral:true});
   const actor=await i.guild.members.fetch(i.user.id);
   if(!canManageRoleTarget(role,actor))return i.reply({content:'You cannot manage a role at or above your highest role.',ephemeral:true});
-  const member=await i.guild.members.fetch(user.id).catch(()=>null);
-  if(!member)return i.reply({content:'That member is not currently in this server.',ephemeral:true});
+  let member;
+  try { member=await i.guild.members.fetch(user.id); }
+  catch(error) {
+   if(error?.code===10007)return i.reply({content:'That member is not currently in this server.',ephemeral:true});
+   client.logger?.warn('Could not verify temporary role target membership; no role change was attempted',{guildId:i.guildId,targetId:user.id,error:error?.message});
+   return i.reply({content:'Could not verify that member with Discord. No temporary role change was attempted; try again.',ephemeral:true});
+  }
   if(sub==='remove'){
    // Remove the Discord role first. If Discord rejects the operation, keep the
    // database assignment active so the expiry worker can retry safely.
