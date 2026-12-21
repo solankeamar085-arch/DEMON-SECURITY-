@@ -32,7 +32,7 @@ export default {
       client.logger?.error('Kick applied but case completion could not be recorded',{guildId:i.guildId,caseNumber,error:error.message});
       return i.editReply(`Kick was applied, but case #${caseNumber} remains pending because its completion record could not be saved. Check the moderation log before retrying.`);
     }
-    await sendGuildLog(client, i.guildId, 'moderation', { content: `**KICK • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`, allowedMentions: { users: [user.id, i.user.id] } });
+    await sendGuildLog(client, i.guildId, 'moderation', { content: `**KICK • Case #${caseNumber}**\nMember: <@${user.id}>\nModerator: <@${i.user.id}>\nReason: ${reason}`, allowedMentions: { parse: [], users: [user.id, i.user.id] } });
     await i.editReply(`**Kick successful** • Case #${caseNumber}\nMember: <@${user.id}>\nReason: ${reason}`);
   }
 };
