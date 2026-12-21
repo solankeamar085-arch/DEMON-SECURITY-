@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, PermissionsBitField, ChannelType } from 'discord.js';
-import { createReactionRoleService, normalizeReactionEmoji } from '../../services/reactionRoles.js';
+import { createReactionRoleService, normalizeReactionEmoji, reconcileReactionRoleMappings } from '../../services/reactionRoles.js';
 import { isSelfAssignableRole, canManageRoleTarget } from '../../services/rolePanels.js';
 import { buildReactionRoleSetupPanel } from '../../services/reactionRoleSetupPanel.js';
 
@@ -15,17 +15,28 @@ export default {
     .addSubcommand(s => s.setName('remove').setDescription('Remove a reaction role mapping.')
       .addStringOption(o => o.setName('message_id').setDescription('Target message ID').setRequired(true).setMinLength(17).setMaxLength(20))
       .addStringOption(o => o.setName('emoji').setDescription('Mapped emoji').setRequired(true).setMaxLength(100)))
-    .addSubcommand(s => s.setName('list').setDescription('List this server reaction roles.')),
+    .addSubcommand(s => s.setName('list').setDescription('List this server reaction roles.'))
+    .addSubcommand(s => s.setName('cleanup').setDescription('Remove mappings for confirmed-deleted messages, channels or roles.')),
   async execute(i, client) {
     if (!i.inGuild()) return i.reply({ content: 'Use this command in a server.', ephemeral: true });
     if (!i.memberPermissions.has(PermissionsBitField.Flags.ManageRoles)) return i.reply({ content: 'You need Manage Roles permission.', ephemeral: true });
     const service = createReactionRoleService(client.database);
     const sub = i.options.getSubcommand();
     if (sub === 'setup') return i.reply(buildReactionRoleSetupPanel(i, client));
+    if (sub === 'cleanup') {
+      await i.deferReply({ ephemeral: true });
+      try {
+        const result = await reconcileReactionRoleMappings(i.guild, client.database);
+        return i.editReply(`ReactionRole cleanup complete. Checked: ${result.checked}. Removed stale mappings: ${result.removed.length}. Preserved for retry (temporary/API errors): ${result.skipped}. Existing member roles were not changed.`);
+      } catch (error) {
+        client.logger?.warn?.('ReactionRole cleanup failed', { guildId: i.guildId, error: error.message });
+        return i.editReply('ReactionRole cleanup could not complete because of an internal error. No unverified mappings were removed.');
+      }
+    }
     if (sub === 'list') {
       const rows = service.list(i.guildId);
       const lines = rows.slice(0, 20).map(row => `• ${row.emoji_display} → <@&${row.role_id}> on message \`${row.message_id}\` in <#${row.channel_id}>`);
-      return i.reply({ content: rows.length ? lines.join('\n') : 'No reaction roles configured.', ephemeral: true });
+      return i.reply({ content: rows.length ? lines.join('\\n') : 'No reaction roles configured.', ephemeral: true });
     }
     const messageId = i.options.getString('message_id', true);
     let emoji;
