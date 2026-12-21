@@ -38,6 +38,7 @@ import { handleTemporaryRoleSetupPanel } from './services/temporaryRoleSetupPane
 import { handleStaffSetupPanel } from './services/staffSetupPanel.js';
 import { handleProtectedRoleSetupPanel } from './services/protectedRoleSetupPanel.js';
 import { handleFixInteraction } from './commands/security/fix.js';
+import { runStartupRecovery } from './services/startupRecovery.js';
 
 const db = createDatabase(config.databasePath);
 const client = new Client({
@@ -78,12 +79,14 @@ client.on(Events.GuildMemberAdd, async member => {
 });
 
 client.once(Events.ClientReady, readyClient => {
-  resumeTemporaryRoles(client).catch(error => logger.error('Temporary role recovery failed',{error:error.message}));
-  resumeGiveaways(client);
-  resumePolls(client);
-  recoverTicketPanelPublishes(client).catch(error => logger.error('Ticket panel recovery failed', { error: error.message }));
-  reportPendingTicketTransitions(client);
-  initializeInviteTracking(client).catch(error => logger.error('Invite tracking cache initialization failed',{error:error.message}));
+  void runStartupRecovery(client, [
+    { name: 'temporary role recovery', run: () => resumeTemporaryRoles(client) },
+    { name: 'giveaway recovery', run: () => resumeGiveaways(client) },
+    { name: 'poll recovery', run: () => resumePolls(client) },
+    { name: 'ticket panel recovery', run: () => recoverTicketPanelPublishes(client) },
+    { name: 'pending ticket transition report', run: () => reportPendingTicketTransitions(client) },
+    { name: 'invite tracking initialization', run: () => initializeInviteTracking(client) }
+  ]);
   logger.info('DEMON ready', {
     tag: readyClient.user.tag,
     guilds: readyClient.guilds.cache.size,
